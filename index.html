@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>小小的我 · 财务分身与 AI 教练（Demo）</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23e8775a'/><circle cx='16' cy='13' r='6' fill='%23fff'/><rect x='9' y='19' width='14' height='8' rx='4' fill='%23fff'/></svg>">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#e8775a"/><circle cx="16" cy="13" r="6" fill="#fff"/><rect x="9" y="19.5" width="14" height="8" rx="4" fill="#fff"/></svg>
+      <div>
+        <div class="brand-name">小小的我</div>
+        <div class="brand-sub">我的财务分身与 AI 教练 · Demo</div>
+      </div>
+    </div>
+    <div class="topbar-r">
+      <span class="pill" data-tip="地区：加拿大 · 金额单位：加元（CAD）">🇨🇦 加拿大 · CAD</span>
+      <span class="pill pill-muted" data-tip="虚构数据的交互原型：计算和积分会运行；教练文案按规则生成，没有连接真实 AI、银行或 CRA。">虚构数据 · 规则教练 · 不构成投资建议</span>
+      <span class="points" id="points" data-tip="积分只用来装饰房间，不能兑换现金">⭐ <b id="pointsVal">0</b></span>
+      <button type="button" class="btn btn-sm btn-ghost" data-action="reset">重置演示</button>
+    </div>
+  </header>
+
+  <nav class="mtabs" id="mobileTabs" aria-label="切换区域">
+    <button type="button" data-action="mtab" data-tab="room">我的房间</button>
+    <button type="button" data-action="mtab" data-tab="coach" class="on">与教练对话</button>
+    <button type="button" data-action="mtab" data-tab="plan">计划与任务</button>
+  </nav>
+
+  <main class="layout" id="layout" data-mtab="coach">
+    <section class="col col-room" aria-label="我的房间">
+      <div class="col-h"><h2>我的房间</h2></div>
+      <div class="col-scroll" id="roomCol"></div>
+    </section>
+
+    <section class="col col-coach" aria-label="与教练对话">
+      <div class="ttabs" id="threadTabs" role="tablist" aria-label="事项"></div>
+      <div class="thead" id="threadHead"></div>
+      <div class="messages" id="messages" aria-live="polite"></div>
+      <div class="composer">
+        <div class="suggest" id="suggest"></div>
+        <form class="composer-row" id="composer" autocomplete="off">
+          <input id="input" placeholder="直接说，比如：这几样东西能一起买吗？" aria-label="和教练说">
+          <button class="btn btn-primary" type="submit">发送</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="col col-plan" aria-label="当前计划与任务">
+      <div class="col-h"><h2>当前计划与任务</h2></div>
+      <div class="col-scroll" id="planCol"></div>
+    </section>
+  </main>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="tip" id="tip" role="tooltip"></div>
+  <dialog id="dlg"></dialog>
+
+  <script src="js/util.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/room.js"></script>
+  <script src="js/cards.js"></script>
+  <script src="js/coach.js"></script>
+  <script src="js/panel.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

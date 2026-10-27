@@ -1,0 +1,147 @@
+/* 小小的我 · Demo —— 通用工具 */
+'use strict';
+
+const U = (() => {
+  const CUR = '$';   // 加元 CAD
+  const nf = new Intl.NumberFormat('en-CA', { maximumFractionDigits: 0 });
+  const pad = n => String(n).padStart(2, '0');
+
+  function money(n, opt = {}) {
+    if (n == null || !isFinite(n)) return '—';
+    const r = Math.round(n);
+    const body = CUR + nf.format(Math.abs(r));
+    if (r < 0) return '−' + body;
+    return (opt.sign && r > 0 ? '+' : '') + body;
+  }
+  // 坐标轴刻度：0 / $5k / $12.5k
+  function compact(n) {
+    if (n === 0) return '0';
+    if (Math.abs(n) < 1000) return `${n < 0 ? '−' : ''}${CUR}${Math.abs(Math.round(n))}`;
+    const k = n / 1000;
+    return `${k < 0 ? '−' : ''}${CUR}${Number.isInteger(k) ? Math.abs(k) : Math.abs(k).toFixed(1)}k`;
+  }
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+  let seq = 0;
+  const uid = p => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const sum = (arr, f = x => x) => arr.reduce((t, x) => t + (Number(f(x)) || 0), 0);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  function debounce(fn, ms) {
+    let h;
+    return (...a) => { clearTimeout(h); h = setTimeout(() => fn(...a), ms); };
+  }
+
+  // 月份统一用 'YYYY-MM'
+  const ym = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  const parseYM = s => s.split('-').map(Number);
+  const addMonths = (s, k) => { const [y, m] = parseYM(s); return ym(new Date(y, m - 1 + k, 1)); };
+  const monthDiff = (a, b) => { const [ya, ma] = parseYM(a), [yb, mb] = parseYM(b); return (yb - ya) * 12 + (mb - ma); };
+  const monthLabel = s => { if (!s) return '—'; const [y, m] = parseYM(s); return y === DATA.BASE_YEAR ? `${m}月` : `${y}年${m}月`; };
+  const monthShort = s => { const [y, m] = parseYM(s); return `${String(y).slice(2)}.${m}`; };
+  const dateAt = (s, day = 1, hour = 20) => { const [y, m] = parseYM(s); return new Date(y, m - 1, day, hour, 0).toISOString(); };
+  function fmtDT(iso) {
+    const d = new Date(iso);
+    const y = d.getFullYear() !== DATA.NOW.getFullYear() ? `${d.getFullYear()}年` : '';
+    return `${y}${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  const toInput = iso => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const fromInput = v => new Date(v).toISOString();
+  function daysFrom(base, days, hour = 20) {
+    const d = new Date(base);
+    d.setDate(d.getDate() + days);
+    d.setHours(hour, 0, 0, 0);
+    return d.toISOString();
+  }
+
+  // “1.2万”“12k”“12000”都能识别
+  function parseAmount(t) {
+    const m = String(t).replace(/[,，]/g, '').match(/(\d+(?:\.\d+)?)\s*(万|w|千|k)?/i);
+    if (!m) return null;
+    let v = parseFloat(m[1]);
+    const u = (m[2] || '').toLowerCase();
+    if (u === '万' || u === 'w') v *= 10000;
+    else if (u === '千' || u === 'k') v *= 1000;
+    return Math.round(v);
+  }
+
+  /* ---- morph：把新 HTML 合并进已有 DOM，保住焦点、滚动、滑块拖动和 CSS 过渡 ---- */
+  const keyOf = n => (n.nodeType === 1 ? n.getAttribute('data-k') : null);
+  function morph(el, html) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    patchChildren(el, tpl.content);
+  }
+  function patchChildren(from, to) {
+    const keyed = new Map();
+    for (let c = from.firstChild; c; c = c.nextSibling) { const k = keyOf(c); if (k) keyed.set(k, c); }
+    let cur = from.firstChild;
+    for (let t = to.firstChild; t;) {
+      const next = t.nextSibling;
+      const k = keyOf(t);
+      let match = null;
+      if (k) { const c = keyed.get(k); if (c && c.nodeName === t.nodeName) { match = c; keyed.delete(k); } }
+      else if (cur && !keyOf(cur) && cur.nodeType === t.nodeType && cur.nodeName === t.nodeName) match = cur;
+      if (match) {
+        if (match === cur) cur = cur.nextSibling;
+        else from.insertBefore(match, cur);
+        patchNode(match, t);
+      } else {
+        from.insertBefore(t, cur);
+      }
+      t = next;
+    }
+    while (cur) { const nx = cur.nextSibling; from.removeChild(cur); cur = nx; }
+  }
+  function patchNode(a, b) {
+    if (a.nodeType === 3 || a.nodeType === 8) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    if (a.nodeType !== 1) return;
+    const tag = a.nodeName;
+    for (const { name, value } of Array.from(b.attributes)) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+    for (const { name } of Array.from(a.attributes)) {
+      if (name === 'open' && tag === 'DETAILS') continue;   // 展开状态归用户
+      if (!b.hasAttribute(name)) a.removeAttribute(name);
+    }
+    if (tag === 'INPUT') {
+      if (a.hasAttribute('data-keep')) return;              // 用户正在填的草稿
+      if (a.type === 'checkbox' || a.type === 'radio') a.checked = b.hasAttribute('checked');
+      else if (a !== document.activeElement) { const v = b.getAttribute('value') ?? ''; if (a.value !== v) a.value = v; }
+      return;
+    }
+    if (tag === 'TEXTAREA') { if (a !== document.activeElement) a.value = b.textContent; return; }
+    patchChildren(a, b);
+    if (tag === 'SELECT' && a !== document.activeElement) {
+      const sel = b.querySelector('option[selected]');
+      if (sel) a.value = sel.getAttribute('value') ?? sel.textContent;
+    }
+  }
+
+  function toast(html, { actions = [], timeout = 4200, kind = '' } = {}) {
+    const box = document.getElementById('toasts');
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    el.setAttribute('role', 'status');
+    el.innerHTML = `<div class="toast-body">${html}</div>` +
+      (actions.length ? `<div class="toast-actions">${actions.map(a => `<button type="button" class="btn btn-sm ${a.cls || ''}" ${a.attrs || ''}>${esc(a.label)}</button>`).join('')}</div>` : '');
+    box.appendChild(el);
+    const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 260); };
+    el.addEventListener('click', e => { if (e.target.closest('button')) close(); });
+    if (timeout) setTimeout(close, timeout);
+    return close;
+  }
+
+  function download(name, text, type = 'text/plain') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+  }
+
+  return {
+    money, compact, esc, md, uid, clamp, sum, wait, debounce, pad,
+    ym, addMonths, monthDiff, monthLabel, monthShort, dateAt, fmtDT, toInput, fromInput, daysFrom,
+    parseAmount, morph, toast, download,
+  };
+})();
