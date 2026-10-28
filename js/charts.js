@@ -30,7 +30,7 @@ const Charts = (() => {
     const total = opts.total ?? U.sum(items, x => x.amount);
     const segs = items.filter(x => x.amount > 0).map(x => {
       const pct = total ? Math.round((x.amount / total) * 100) : 0;
-      return `<span class="seg${x.color ? '' : ' seg-rest'}" style="flex:${x.amount} 1 0;${x.color ? `background:${x.color}` : ''}" data-tip="${U.esc(`${x.label} ${U.money(x.amount)}（${pct}%）`)}" tabindex="0"></span>`;
+      return `<span class="seg${x.color ? '' : ' seg-rest'}" style="flex:${x.amount} 1 0;${x.color ? `background:${x.color}` : ''}" data-tip="${U.esc($t('charts.seg', { label: x.label, amt: U.money(x.amount), pct }))}" tabindex="0"></span>`;
     }).join('');
     return `<div class="stack" role="img" aria-label="${U.esc(opts.aria || '')}">${segs || '<span class="seg seg-rest" style="flex:1 1 0"></span>'}</div>`;
   }
@@ -43,12 +43,12 @@ const Charts = (() => {
   function hbars(rows) {
     const max = Math.max(...rows.map(r => Math.max(r.value, r.ref))) * 1.12 || 1;
     return `<div class="hbars">
-      <div class="hb-legend"><span><i class="key-bar"></i>实际</span><span><i class="key-tick"></i>预算</span></div>
+      <div class="hb-legend"><span><i class="key-bar"></i>${$t('charts.actual')}</span><span><i class="key-tick"></i>${$t('charts.budget')}</span></div>
       ${rows.map(r => `
-      <div class="hb-row" data-k="${r.key}" data-tip="${U.esc(`${r.label}：实际 ${U.money(r.value)}，预算 ${U.money(r.ref)}${r.note ? '。' + r.note : ''}`)}" tabindex="0">
+      <div class="hb-row" data-k="${r.key}" data-tip="${U.esc($t('charts.row', { label: r.label, a: U.money(r.value), b: U.money(r.ref), note: r.note }))}" tabindex="0">
         <div class="hb-label">${U.esc(r.label)}</div>
         <div class="hb-track"><span class="hb-bar" style="width:${(r.value / max) * 100}%"></span><span class="hb-ref" style="left:${(r.ref / max) * 100}%"></span></div>
-        <div class="hb-val">${U.money(r.value)}${r.value - r.ref > 0 ? `<span class="st st-serious" title="超出预算">▲ ${U.money(r.value - r.ref)}</span>` : ''}</div>
+        <div class="hb-val">${U.money(r.value)}${r.value - r.ref > 0 ? `<span class="st st-serious" title="${U.esc($t('charts.over'))}">▲ ${U.money(r.value - r.ref)}</span>` : ''}</div>
       </div>`).join('')}
     </div>`;
   }
@@ -75,8 +75,10 @@ const Charts = (() => {
     return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
   }
   function line(id, o) {
-    const W = 540, Ht = 220, L = 40, R = 116, T = 20, B = 28;
     const n = o.labels.length;
+    // 右边留给末端标签（“名称 金额”）；英文标签更长，按估算宽度加宽
+    const endW = Math.max(...o.series.map(s => U.textW(`${s.label} ${U.money(s.values[n - 1])}`, 11)));
+    const W = 540, Ht = 220, L = 40, R = Math.max(116, Math.ceil(endW) + 22), T = 20, B = 28;
     const vals = o.series.flatMap(s => s.values).concat(o.ref ? [o.ref.value] : []);
     const vMax = Math.max(...vals, 1), vMin = Math.min(0, ...vals);
     const step = niceStep(vMax - vMin, 4);

@@ -11,7 +11,7 @@ const Room = (() => {
 
   function tipFor(p) {
     if (!p) return '';
-    const st = p.bought ? '已买到 ✓' : p.status === 'planned' ? `已排在 ${U.monthLabel(p.plannedMonth)}` : '购买意向';
+    const st = p.bought ? $t('room.bought') : p.status === 'planned' ? $t('room.plannedFor', { month: U.monthLabel(p.plannedMonth) }) : $t('room.intent');
     return `${p.icon} ${p.name} · ${M(p.plannedPrice ?? p.price)} · ${st}`;
   }
   const isNight = () => { const h = new Date().getHours(); return h < 6 || h >= 19; };
@@ -22,7 +22,7 @@ const Room = (() => {
     const owned = id => s.decor.owned.includes(id) && !s.decor.hidden.includes(id);
     const night = isNight();
     const e = Engine.ef(s.profile);
-    return `<svg class="room-svg" viewBox="0 0 360 250" role="group" aria-label="我的房间">
+    return `<svg class="room-svg" viewBox="0 0 360 250" role="group" aria-label="${U.esc($t('room.aria'))}">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">${night
       ? '<stop offset="0" stop-color="#27325c"/><stop offset="1" stop-color="#4a5486"/>'
@@ -92,12 +92,12 @@ const Room = (() => {
   function calendar(s) {
     const pend = s.tasks.filter(t => t.status === 'todo').sort((a, b) => a.due.localeCompare(b.due));
     const next = pend[0], d = next ? new Date(next.due) : null;
-    const tip = pend.length ? `📅 ${pend.length} 个待办 · 最近：${next.title}（${U.fmtDT(next.due)}）` : '📅 提醒 · 还没有待办';
-    return `<g ${hot('calendar', '提醒', tip)}>
+    const tip = pend.length ? $t('room.calTip', { n: pend.length, title: next.title, when: U.fmtDT(next.due) }) : $t('room.calEmpty');
+    return `<g ${hot('calendar', $t('room.reminders'), tip)}>
       <rect x="124" y="26" width="40" height="46" rx="5" fill="#fff" stroke="#e3cfb3" stroke-width="1.5"/>
       <path d="M124 31a5 5 0 0 1 5-5h30a5 5 0 0 1 5 5v8h-40z" fill="#e8775a"/>
       <circle cx="134" cy="26" r="2.2" fill="#9b7653"/><circle cx="154" cy="26" r="2.2" fill="#9b7653"/>
-      <text x="144" y="36.6" text-anchor="middle" class="t-cal-m">${d ? `${d.getMonth() + 1}月` : '提醒'}</text>
+      <text x="144" y="36.6" text-anchor="middle" class="t-cal-m">${d ? $t('room.calMonth', { m: d.getMonth() + 1 }) : $t('room.calHead')}</text>
       <text x="144" y="62" text-anchor="middle" class="t-cal-d">${d ? d.getDate() : '—'}</text>
       ${pend.length ? `<circle cx="163" cy="28" r="7" fill="#d03b3b"/><text x="163" y="31.4" text-anchor="middle" class="t-badge">${pend.length}</text>` : ''}
     </g>`;
@@ -112,8 +112,9 @@ const Room = (() => {
       <rect x="176" y="24" width="88" height="66" rx="5" fill="#ddb07a"/>
       ${items.map((p, i) => {
         const [x, y, r] = pos[i];
+        const stamp = $t('room.stamp'), sw = Math.max(24, Math.ceil(U.textW(stamp, 6.5)) + 6);
         const badge = p.bought
-          ? `<g transform="rotate(-14 ${x + 13} ${y + 23})"><rect x="${x + 1}" y="${y + 18}" width="24" height="10" rx="2" fill="none" stroke="#d03b3b" stroke-width="1.4"/><text x="${x + 13}" y="${y + 25.6}" text-anchor="middle" class="t-stamp">已买</text></g>`
+          ? `<g transform="rotate(-14 ${x + 13} ${y + 23})"><rect x="${x + 13 - sw / 2}" y="${y + 18}" width="${sw}" height="10" rx="2" fill="none" stroke="#d03b3b" stroke-width="1.4"/><text x="${x + 13}" y="${y + 25.6}" text-anchor="middle" class="t-stamp">${stamp}</text></g>`
           : p.status === 'planned' ? `<circle cx="${x + 23}" cy="${y + 4}" r="5" fill="#1e7a34"/><path d="M${x + 20.6} ${y + 4} l1.8 1.8 l3 -3.4" stroke="#fff" stroke-width="1.4" fill="none"/>` : '';
         return `<g ${hot(p.id, p.name, tipFor(p))} transform="rotate(${r} ${x + 13} ${y + 14})">
           <rect x="${x}" y="${y}" width="26" height="28" rx="2" fill="${colors[i]}" class="note"/>
@@ -122,7 +123,7 @@ const Room = (() => {
           ${badge}
         </g>`;
       }).join('')}
-      <text x="220" y="86" text-anchor="middle" class="t-label">心愿墙</text>
+      <text x="220" y="86" text-anchor="middle" class="t-label">${$t('room.wishWall')}</text>
     </g>`;
   }
 
@@ -132,26 +133,26 @@ const Room = (() => {
     return `<g>
       <rect x="274" y="80" width="82" height="6" rx="2" fill="#b98a5a"/>
       <path d="M284 86 v8 l8 -8z M346 86 v8 l-8 -8z" fill="#a67a4e"/>
-      <g ${hot('ef', '备用金', `🛟 备用金 ${M(e.current)} / 目标 ${M(e.target)}（${Math.round(pct * 100)}%）`)}>
+      <g ${hot('ef', $t('room.ef'), $t('room.efTip', { cur: M(e.current), target: M(e.target), pct: Math.round(pct * 100) }))}>
         <rect x="280" y="46" width="28" height="34" rx="8" fill="#eef7fc" stroke="#a9cde3" stroke-width="1.5"/>
         <rect x="280" y="${79 - h}" width="28" height="${h + 1}" fill="#f2c14e" clip-path="url(#jarClip)"/>
         <path d="M284 ${79 - h * 0.4} h20 M284 ${79 - h * 0.75} h20" stroke="#dca83a" stroke-width="1" opacity="${h > 8 ? 1 : 0}"/>
         <rect x="282" y="41" width="24" height="7" rx="2.5" fill="#c08d5d"/>
         <text x="294" y="66" text-anchor="middle" class="t-jar">${Math.round(pct * 100)}%</text>
       </g>
-      <g ${hot('retire', '未来的我', '🌅 未来的我 · 退休规划')}>
+      <g ${hot('retire', $t('room.futureMe'), $t('room.retireTip'))}>
         <rect x="312" y="55" width="19" height="25" rx="2" fill="#fffaf2" stroke="#c08d5d" stroke-width="2"/>
         <circle cx="321.5" cy="66" r="4.6" fill="${s.user.skin}"/>
         <path d="M316.8 65 q4.7 -6.5 9.4 0" stroke="#bdbdbd" stroke-width="2.2" fill="none"/>
         <path d="M319.6 68.2 q1.9 1.4 3.8 0" stroke="#8a4a3a" stroke-width=".9" fill="none"/>
         <rect x="316" y="71.5" width="11" height="6" rx="2.5" fill="${s.user.top}"/>
       </g>
-      <g ${hot('tax', '报税资料', `🧾 2026 报税资料 · ${ready}/${s.tax.docs.length} 已就绪`)}>
+      <g ${hot('tax', $t('room.taxDocs'), $t('room.taxTip', { ready, n: s.tax.docs.length }))}>
         <rect x="336" y="53" width="5" height="10" fill="#fff" stroke="#d9cbb5" stroke-width=".8"/>
         <rect x="341" y="51" width="5" height="12" fill="#f2c14e"/>
         <rect x="346" y="54" width="5" height="9" fill="#e8775a"/>
         <rect x="334" y="60" width="19" height="20" rx="2" fill="#7d9bc9"/>
-        <text x="343.5" y="74" text-anchor="middle" class="t-box">税</text>
+        <text x="343.5" y="74" text-anchor="middle" class="t-box">${$t('room.taxBox')}</text>
       </g>
     </g>`;
   }
@@ -167,7 +168,7 @@ const Room = (() => {
   }
 
   function kidDrawing() {
-    return `<g ${hot('edu', '孩子的画', '🎒 孩子的画 · 教育金（RESP）')}>
+    return `<g ${hot('edu', $t('room.drawing'), $t('room.drawingTip'))}>
       <g transform="rotate(3 316 120)">
         <rect x="290" y="100" width="52" height="40" rx="2" fill="#fff" stroke="#eadfcd"/>
         <circle cx="301" cy="110" r="4.5" fill="#f7c948"/>
@@ -193,14 +194,14 @@ const Room = (() => {
     return `<g>
       ${lamp ? `<g class="decor-in"><circle cx="30" cy="112" r="28" fill="url(#glow)"/><ellipse cx="30" cy="139" rx="8" ry="2.2" fill="#7a5533"/>
         <path d="M30 139 L26 118 L33 108" stroke="#7a5533" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M27 100 L44 104 L38 114 L23 110 Z" fill="#f2c14e"/></g>` : ''}
-      <g ${hot('laptop', '电脑', lap ? tipFor(lap) : '💻 我的电脑')}>
+      <g ${hot('laptop', $t('room.laptop'), lap ? tipFor(lap) : $t('room.laptopTip'))}>
         <rect x="44" y="104" width="46" height="32" rx="3" fill="${shiny ? '#2d3340' : '#4a505c'}"/>
         <rect x="47.5" y="107.5" width="39" height="25" rx="1.5" fill="${shiny ? 'url(#screen)' : '#7c8aa0'}"/>
         ${shiny
           ? '<path d="M53 113 l3 3 l-3 3 M60 120 h8" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/><text x="80" y="129" text-anchor="middle" class="t-new">NEW</text>'
           : '<path d="M52 114 h20 M52 119 h28 M52 124 h14" stroke="#a9b5c6" stroke-width="2" stroke-linecap="round"/>'}
         <path d="M38 136 h58 l-4 5 h-50z" fill="#aeb6c1"/>
-        ${planned ? `<g transform="rotate(8 92 108)"><rect x="83" y="99" width="19" height="13" fill="#fff1a8"/><text x="92.5" y="108.4" text-anchor="middle" class="t-note">${U.monthShort(lap.plannedMonth)}</text></g>` : ''}
+        ${planned ? `<g transform="rotate(8 92 108)"><rect x="83" y="99" width="19" height="13" fill="#fff1a8"/><text x="92.5" y="108.4" text-anchor="middle" class="t-note">${$t('room.sticky', { y: Number(lap.plannedMonth.slice(0, 4)), m: Number(lap.plannedMonth.slice(5)) })}</text></g>` : ''}
       </g>
       <rect x="100" y="125" width="11" height="13" rx="2" fill="#fff" stroke="#e3cfb3"/>
       <path d="M111 128 q4 0 4 4 q0 4 -4 4" stroke="#e3cfb3" fill="none" stroke-width="1.5"/>
@@ -212,7 +213,7 @@ const Room = (() => {
 
   function suitcase(s) {
     const trip = s.purchases.find(p => p.id === 'trip');
-    return `<g ${hot('trip', '旅行箱', trip ? tipFor(trip) : '🧳 旅行箱')}>
+    return `<g ${hot('trip', $t('room.suitcase'), trip ? tipFor(trip) : $t('room.suitcaseTip'))}>
       <path d="M311 150 v-8 a4 4 0 0 1 4 -4 h12 a4 4 0 0 1 4 4 v8" stroke="#2f6f66" stroke-width="3" fill="none"/>
       <rect x="300" y="149" width="42" height="44" rx="7" fill="#4aa3a2"/>
       <rect x="308" y="149" width="4" height="44" fill="#3c8f8e"/><rect x="330" y="149" width="4" height="44" fill="#3c8f8e"/>
@@ -243,10 +244,10 @@ const Room = (() => {
   function avatar(s) {
     const u = s.user, a = UI.avatar;
     const bubble = a.bubble ? (() => {
-      const w = Math.max(44, [...a.bubble].length * 9 + 18);
+      const w = Math.max(44, Math.ceil(U.textW(a.bubble, 10)) + 18);
       return `<g class="av-bubble" data-k="bubble-${U.esc(a.bubble)}"><rect x="${-w / 2}" y="-97" width="${w}" height="21" rx="10.5" fill="#fff" stroke="#e7d8c3"/><path d="M-4 -76.5 l4 6 l4 -6z" fill="#fff"/><text x="0" y="-82.6" text-anchor="middle" class="t-bubble">${U.esc(a.bubble)}</text></g>`;
     })() : '';
-    return `<g class="avatar${a.walking ? ' walking' : ''}" data-k="avatar" style="transform:translate(${a.x}px,214px)" data-action="room" data-hot="me" role="img" aria-label="${U.esc(u.name)}的小人">
+    return `<g class="avatar${a.walking ? ' walking' : ''}" data-k="avatar" style="transform:translate(${a.x}px,214px)" data-action="room" data-hot="me" role="img" aria-label="${U.esc($t('room.avatarAria', { name: u.name }))}">
       <ellipse cx="0" cy="0" rx="15" ry="3.5" fill="rgba(80,50,20,.18)"/>
       <g class="av-body">
         <rect x="-8" y="-17" width="6.5" height="15" rx="3" fill="#4b5563"/>
@@ -271,29 +272,30 @@ const Room = (() => {
     const u = s.user;
     return `
     <div class="room-who">
-      <div><b>${U.esc(u.name)}</b> 的房间<div class="muted small">${U.esc(s.profile.household)} · 加拿大</div></div>
-      <button type="button" class="btn btn-sm btn-ghost" data-action="avatar-edit">${UI.avatarEdit ? '完成' : '🎨 装扮'}</button>
+      <div>${$t('room.title', { name: `<b>${U.esc(u.name)}</b>` })}<div class="muted small">${U.esc($t('room.household', { household: s.profile.household }))}</div></div>
+      <button type="button" class="btn btn-sm btn-ghost" data-action="avatar-edit">${UI.avatarEdit ? $t('room.done') : $t('room.dressUp')}</button>
     </div>
     ${UI.avatarEdit ? editor(u) : ''}
-    <p class="room-hint">点房间里的东西，教练会带着它的上下文来聊。</p>
-    <div class="mini-sec"><h4>房间里的事项</h4><div class="things">${things(s)}</div></div>
-    <div class="mini-sec"><h4>装饰 <span class="muted">· 积分 ⭐ ${s.points}</span></h4>
+    <p class="room-hint">${$t('room.hint')}</p>
+    <div class="mini-sec"><h4>${$t('room.things')}</h4><div class="things">${things(s)}</div></div>
+    <div class="mini-sec"><h4>${$t('room.decor')} <span class="muted">${$t('room.points', { n: s.points })}</span></h4>
       <div class="shop">${shop(s)}</div>
-      <details class="rules"><summary>积分怎么来？</summary>
+      <details class="rules"><summary>${$t('room.rulesQ')}</summary>
         <ul>${DATA.POINT_RULES.map(([r, n]) => `<li><span>${r}</span><b>+${n}</b></li>`).join('')}</ul>
-        <p>积分只用来装饰房间，不能兑换现金，也不以投资金额或收益作为奖励条件。具体奖励机制尚待确定。</p>
+        <p>${$t('room.rulesNote')}</p>
       </details>
     </div>`;
   }
 
   function editor(u) {
-    const sw = (field, list) => list.map(c => `<button type="button" class="sw${u[field] === c ? ' on' : ''}" style="background:${c}" data-action="avatar" data-f="${field}" data-v="${c}" aria-label="${field} ${c}"></button>`).join('');
+    const E = $t('room.editor');
+    const sw = (field, list) => list.map(c => `<button type="button" class="sw${u[field] === c ? ' on' : ''}" style="background:${c}" data-action="avatar" data-f="${field}" data-v="${c}" aria-label="${U.esc(`${E[field]} ${c}`)}"></button>`).join('');
     return `<div class="av-editor">
-      <label class="av-row"><span>名字</span><input data-change="name" value="${U.esc(u.name)}" maxlength="8"></label>
-      <div class="av-row"><span>发型</span>${DATA.AVATAR.hair.map(([v, l]) => `<button type="button" class="pill-btn${u.hair === v ? ' on' : ''}" data-action="avatar" data-f="hair" data-v="${v}">${l}</button>`).join('')}</div>
-      <div class="av-row"><span>发色</span>${sw('hairColor', DATA.AVATAR.hairColor)}</div>
-      <div class="av-row"><span>衣服</span>${sw('top', DATA.AVATAR.top)}</div>
-      <div class="av-row"><span>肤色</span>${sw('skin', DATA.AVATAR.skin)}</div>
+      <label class="av-row"><span>${E.name}</span><input data-change="name" value="${U.esc(u.name)}" maxlength="${E.nameMax}"></label>
+      <div class="av-row"><span>${E.hair}</span>${DATA.AVATAR.hair.map(([v, l]) => `<button type="button" class="pill-btn${u.hair === v ? ' on' : ''}" data-action="avatar" data-f="hair" data-v="${v}">${l}</button>`).join('')}</div>
+      <div class="av-row"><span>${E.hairColor}</span>${sw('hairColor', DATA.AVATAR.hairColor)}</div>
+      <div class="av-row"><span>${E.top}</span>${sw('top', DATA.AVATAR.top)}</div>
+      <div class="av-row"><span>${E.skin}</span>${sw('skin', DATA.AVATAR.skin)}</div>
     </div>`;
   }
 
@@ -301,13 +303,14 @@ const Room = (() => {
     const e = Engine.ef(s.profile);
     const pend = s.tasks.filter(t => t.status === 'todo').length;
     const ready = s.tax.docs.filter(d => d.status === 'verified' || d.status === 'na').length;
+    const TH = $t('room.list');
     const rows = s.purchases.filter(p => p.status !== 'dropped').map(p => [p.id, p.icon, p.name,
-      p.bought ? '已买到' : p.status === 'planned' ? `已排 ${U.monthLabel(p.plannedMonth)}` : '意向']);
-    rows.push(['ef', '🛟', '备用金', `${Math.round(e.pct * 100)}%`]);
-    rows.push(['edu', '🎒', '孩子教育金', 'RESP']);
-    rows.push(['retire', '🌅', '未来的我', '退休']);
-    rows.push(['tax', '🧾', '2026 报税', `${ready}/${s.tax.docs.length}`]);
-    rows.push(['calendar', '📅', '提醒', pend ? `${pend} 个待办` : '无']);
+      p.bought ? TH.bought : p.status === 'planned' ? $t('room.list.planned', { month: U.monthLabel(p.plannedMonth) }) : TH.intent]);
+    rows.push(['ef', '🛟', TH.ef, `${Math.round(e.pct * 100)}%`]);
+    rows.push(['edu', '🎒', TH.edu, 'RESP']);
+    rows.push(['retire', '🌅', TH.retire, TH.retireSt]);
+    rows.push(['tax', '🧾', TH.tax, `${ready}/${s.tax.docs.length}`]);
+    rows.push(['calendar', '📅', TH.calendar, pend ? $t('room.list.todo', { n: pend }) : TH.none]);
     return rows.map(([id, icon, name, st]) => `<button type="button" class="thing" data-action="room" data-hot="${id}"><span>${icon}</span><b>${U.esc(name)}</b><em>${U.esc(st)}</em></button>`).join('');
   }
 
@@ -315,7 +318,7 @@ const Room = (() => {
     return DATA.DECOR.map(d => {
       const owned = s.decor.owned.includes(d.id), shown = owned && !s.decor.hidden.includes(d.id);
       const btn = owned
-        ? `<button type="button" class="btn btn-xs ${shown ? '' : 'btn-ghost'}" data-action="decor-toggle" data-id="${d.id}">${shown ? '已摆放' : '收起了'}</button>`
+        ? `<button type="button" class="btn btn-xs ${shown ? '' : 'btn-ghost'}" data-action="decor-toggle" data-id="${d.id}">${shown ? $t('room.placed') : $t('room.stored')}</button>`
         : `<button type="button" class="btn btn-xs btn-gold" data-action="decor-buy" data-id="${d.id}"${s.points < d.cost ? ' disabled' : ''}>⭐ ${d.cost}</button>`;
       return `<div class="decor${owned ? ' owned' : ''}"><span class="decor-i">${d.icon}</span><span class="decor-n">${d.name}</span>${btn}</div>`;
     }).join('');

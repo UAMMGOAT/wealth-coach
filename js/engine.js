@@ -42,8 +42,8 @@ const Engine = (() => {
       if (bal >= target) doneIdx = m;
     }
     const reasons = [st.why, fa.why];
-    if (p.ef.months != null && p.ef.months !== recommended) reasons.push(`你选择了 ${months} 个月（建议 ${recommended} 个月）`);
-    if (p.ef.necessary != null && p.ef.necessary !== cf.necessaryCalc) reasons.push(`必要开销按你说的 ${M(necessary)} 计算（账单估算 ${M(cf.necessaryCalc)}）`);
+    if (p.ef.months != null && p.ef.months !== recommended) reasons.push($t('engine.ef.chosen', { months, recommended }));
+    if (p.ef.necessary != null && p.ef.necessary !== cf.necessaryCalc) reasons.push($t('engine.ef.necessary', { amt: M(necessary), calc: M(cf.necessaryCalc) }));
     return {
       necessary, necessaryCalc: cf.necessaryCalc, recommended, months, target, current, gap,
       monthly: p.alloc.ef, doneIdx,
@@ -53,7 +53,7 @@ const Engine = (() => {
       reasons,
     };
   }
-  const doneText = d => (d === 'done' ? '已达标' : d ? `预计 ${U.monthLabel(d)} 补齐` : '按现在的存法补不齐');
+  const doneText = d => (d === 'done' ? $t('engine.done.reached') : d ? $t('engine.done.by', { month: U.monthLabel(d) }) : $t('engine.done.never'));
 
   /* ---------- 每月分配 ---------- */
   function allocation(s) {
@@ -63,10 +63,10 @@ const Engine = (() => {
     return {
       free: cf.free, committed, remainder, over: remainder < 0,
       items: [
-        { key: 'ef', label: '备用金', amount: p.alloc.ef, color: 'var(--s1)' },
-        { key: 'edu', label: '孩子教育金', amount: p.alloc.edu, color: 'var(--s2)' },
-        { key: 'retire', label: '退休', amount: p.alloc.retire, color: 'var(--s3)' },
-        { key: 'fund', label: s.plan ? '购买基金' : '还没分配', amount: Math.max(0, remainder), color: s.plan ? 'var(--s4)' : null },
+        { key: 'ef', label: $t('engine.names.ef'), amount: p.alloc.ef, color: 'var(--s1)' },
+        { key: 'edu', label: $t('engine.names.edu'), amount: p.alloc.edu, color: 'var(--s2)' },
+        { key: 'retire', label: $t('engine.names.retire'), amount: p.alloc.retire, color: 'var(--s3)' },
+        { key: 'fund', label: s.plan ? $t('engine.names.fund') : $t('engine.names.rest'), amount: Math.max(0, remainder), color: s.plan ? 'var(--s4)' : null },
       ],
     };
   }
@@ -160,11 +160,12 @@ const Engine = (() => {
     const cheaper = {};
     items.forEach(it => { if (it.cheaper && it.cheaper.price < it.price) cheaper[it.id] = it.cheaper.price; });
     const base = simulate(s, {});
+    const SC = $t('engine.sc');
     const raw = [
-      ['A', '一起买', '下个月一次买齐', schedule(s, { mode: 'together' })],
-      ['B', '延期', '原预算，存够再买', schedule(s, { mode: 'queue' })],
+      ['A', SC.A.name, SC.A.sub, schedule(s, { mode: 'together' })],
+      ['B', SC.B.name, SC.B.sub, schedule(s, { mode: 'queue' })],
     ];
-    if (Object.keys(cheaper).length) raw.push(['C', '降低预算', '选便宜一档，尽量按时', schedule(s, { mode: 'queue', prices: cheaper })]);
+    if (Object.keys(cheaper).length) raw.push(['C', SC.C.name, SC.C.sub, schedule(s, { mode: 'queue', prices: cheaper })]);
     const bOnTime = raw[1][3].items.every(x => x.late === 0);
     if (!bOnTime && p.alloc.ef > 0) {
       // 备用金每月少存 1/4、1/2、3/4 或全部，最多 6 个月，找“少存总额”最小的组合
@@ -180,16 +181,15 @@ const Engine = (() => {
           }
         }
       }
-      if (best) raw.push(['D', '调整分配', cutText(best.r.efCut, p), best.r]);
+      if (best) raw.push(['D', SC.D.name, U.cap(cutText(best.r.efCut, p)), best.r]);
     }
     const e = ef(p);
     const list = raw.map(([id, name, sub, r]) => decorate(id, name, sub, r, base, e, p));
     return { list, rec: recommend(list, s), individual: individual(s, base), totals: totals(items), base, ef: e };
   }
 
-  const cutText = (cut, p) => (cut.amount >= p.alloc.ef
-    ? `备用金暂停存入 ${cut.months} 个月`
-    : `备用金每月少存 ${M(cut.amount)}，持续 ${cut.months} 个月`);
+  // 英文是小写开头（常放在句中），单独成句时用 U.cap
+  const cutText = (cut, p) => $t(cut.amount >= p.alloc.ef ? 'engine.cut.pause' : 'engine.cut.less', { amt: M(cut.amount), months: cut.months });
 
   function decorate(id, name, sub, r, base, e, p) {
     const late = r.items.filter(x => !x.flexible && x.late > 0 && x.m != null);
@@ -198,17 +198,17 @@ const Engine = (() => {
     const baseIdx = base.efTargetIdx ?? H, idx = r.efTargetIdx ?? H;
     const efDelay = baseIdx < 0 ? 0 : Math.max(0, idx - baseIdx);
     const cons = [], pros = [];
-    if (r.borrowed > 0) cons.push(`要从备用金取出 ${M(r.borrowed)}，最低只剩 ${M(r.efMin)}（约 ${(r.efMin / e.necessary).toFixed(1)} 个月开销）`);
-    if (r.paused > 0) cons.push(`${cutText(r.efCut, p)}（共少存 ${M(r.paused)}，不取出）`);
-    if (efDelay > 0) cons.push(`备用金补齐推迟 ${efDelay} 个月`);
-    late.forEach(x => cons.push(`${x.name}推迟到 ${U.monthLabel(x.month)}`));
-    never.forEach(x => cons.push(`${x.name} 3 年内都排不上`));
-    reduced.forEach(x => cons.push(`${x.name}${x.cheaperNote ? '：' + x.cheaperNote : ''}（少花 ${M(x.basePrice - x.price)}）`));
+    if (r.borrowed > 0) cons.push($t('engine.cons.borrow', { amt: M(r.borrowed), min: M(r.efMin), months: (r.efMin / e.necessary).toFixed(1) }));
+    if (r.paused > 0) cons.push($t('engine.cons.paused', { cut: U.cap(cutText(r.efCut, p)), total: M(r.paused) }));
+    if (efDelay > 0) cons.push($t('engine.cons.efDelay', { n: efDelay }));
+    late.forEach(x => cons.push($t('engine.cons.late', { name: x.name, month: U.monthLabel(x.month) })));
+    never.forEach(x => cons.push($t('engine.cons.never', { name: x.name })));
+    reduced.forEach(x => cons.push($t('engine.cons.reduced', { name: x.name, note: x.cheaperNote || '', save: M(x.basePrice - x.price) })));
     const onTime = !late.length && !never.length;
-    if (onTime) pros.push('要紧的几项都按时');
-    if (!r.borrowed && !r.paused) pros.push('备用金不动');
-    if (!reduced.length) pros.push('原预算、原配置');
-    pros.push('孩子教育金照常存');
+    if (onTime) pros.push($t('engine.pros.onTime'));
+    if (!r.borrowed && !r.paused) pros.push($t('engine.pros.efSafe'));
+    if (!reduced.length) pros.push($t('engine.pros.original'));
+    pros.push($t('engine.pros.edu'));
     const risk = r.borrowed > 0 ? (r.efMin < e.necessary * 1.5 ? 'high' : 'mid') : (r.paused || late.length || never.length || reduced.length ? 'tradeoff' : 'low');
     return {
       ...r, id, name, sub, cons, pros, onTime, late, never, reduced, efDelay, risk,
@@ -219,14 +219,14 @@ const Engine = (() => {
   function recommend(list, s) {
     const by = id => list.find(x => x.id === id);
     const A = by('A'), B = by('B'), C = by('C'), D = by('D');
-    if (A && !A.borrowed) return { id: 'A', why: '现在一起买也不用动备用金，其他目标都不受影响。' };
-    if (B.onTime) return { id: 'B', why: '原预算就能按时买齐，备用金和教育金都不动，不需要任何妥协。' };
-    if (s.urgency === 'wait') return { id: 'B', why: '你说都可以等等，那就不降预算、也不动备用金，存够再买。', alt: C && C.onTime ? 'C' : null };
+    if (A && !A.borrowed) return { id: 'A', why: $t('engine.rec.A') };
+    if (B.onTime) return { id: 'B', why: $t('engine.rec.B') };
+    if (s.urgency === 'wait') return { id: 'B', why: $t('engine.rec.wait'), alt: C && C.onTime ? 'C' : null };
     // 代价最小优先：备用金只晚一两个月补齐，比降配置更容易接受
-    if (D && D.efDelay <= 2) return { id: 'D', why: `原预算、按时买，只是${cutText(D.efCut, s.profile)}——不取出、也不动教育金，备用金${D.efDelay ? `只晚 ${D.efDelay} 个月补齐` : '补齐时间不变'}。`, alt: C && C.onTime ? 'C' : 'B' };
-    if (C && C.onTime) return { id: 'C', why: '要紧的几项都按时，备用金和教育金都不动；代价是预算降一档。', alt: D ? 'D' : 'B' };
-    if (D) return { id: 'D', why: `原预算、按时买，只是${cutText(D.efCut, s.profile)}——不取出、也不动教育金。`, alt: 'B' };
-    return { id: 'B', why: '按现在的结余，要按时买齐就得动备用金，所以先存够再买最稳。', alt: C ? 'C' : null };
+    if (D && D.efDelay <= 2) return { id: 'D', why: $t('engine.rec.D', { cut: cutText(D.efCut, s.profile), delay: D.efDelay }), alt: C && C.onTime ? 'C' : 'B' };
+    if (C && C.onTime) return { id: 'C', why: $t('engine.rec.C'), alt: D ? 'D' : 'B' };
+    if (D) return { id: 'D', why: $t('engine.rec.D2', { cut: cutText(D.efCut, s.profile) }), alt: 'B' };
+    return { id: 'B', why: $t('engine.rec.fallback'), alt: C ? 'C' : null };
   }
 
   // “分别问三次买得起吗” vs “放在一起看”
@@ -251,29 +251,30 @@ const Engine = (() => {
   function checks(s) {
     const p = s.profile, a = allocation(s), e = ef(p);
     const out = [];
-    if (a.over) out.push({ lv: 'risk', text: `每月分配比结余多 ${M(-a.remainder)}：同一笔钱被分了两次`, kind: 'overview' });
-    else out.push({ lv: 'ok', text: `每月分配没有超出结余（剩 ${M(a.remainder)}${s.plan ? ' 进购买基金' : ' 还没分配'}）` });
-    if (e.cover < 1) out.push({ lv: 'risk', text: `备用金只够 ${e.cover.toFixed(1)} 个月必要开销`, kind: 'emergency' });
-    else if (e.gap > 0) out.push({ lv: 'info', text: `备用金还差 ${M(e.gap)}，${doneText(e.doneMonth)}`, kind: 'emergency' });
-    else out.push({ lv: 'ok', text: '备用金已经达到目标', kind: 'emergency' });
+    if (a.over) out.push({ lv: 'risk', text: $t('engine.chk.over', { amt: M(-a.remainder) }), kind: 'overview' });
+    else out.push({ lv: 'ok', text: $t('engine.chk.fits', { amt: M(a.remainder), plan: !!s.plan }) });
+    if (e.cover < 1) out.push({ lv: 'risk', text: $t('engine.chk.efLow', { n: e.cover.toFixed(1) }), kind: 'emergency' });
+    else if (e.gap > 0) out.push({ lv: 'info', text: $t('engine.chk.efGap', { gap: M(e.gap), done: doneText(e.doneMonth) }), kind: 'emergency' });
+    else out.push({ lv: 'ok', text: $t('engine.chk.efOk'), kind: 'emergency' });
     const act = ordered(s);
     if (act.length) {
-      if (!s.plan) out.push({ lv: 'warn', text: `${act.length} 项购买意向还没有方案（合计 ${M(U.sum(act, x => x.price))}）`, kind: 'purchase' });
+      if (!s.plan) out.push({ lv: 'warn', text: $t('engine.chk.noPlan', { n: act.length, total: M(U.sum(act, x => x.price)) }), kind: 'purchase' });
       else {
         const re = replan(s);
         const moved = re.items.filter(x => s.plan.sched[x.id] !== undefined && x.m !== s.plan.sched[x.id]);
         const added = re.items.filter(x => s.plan.sched[x.id] === undefined);
-        if (moved.length) out.push({ lv: 'warn', text: '按最新数字：' + moved.map(x => `${x.name}${x.m == null ? '排不上了' : (x.m > s.plan.sched[x.id] ? '要推迟到 ' : '可以提前到 ') + U.monthLabel(x.month)}`).join('；'), kind: 'purchase' });
-        else out.push({ lv: 'ok', text: `购买计划（方案 ${s.plan.scenario}）按期进行`, kind: 'purchase' });
-        if (added.length) out.push({ lv: 'warn', text: `新增的 ${added.map(x => x.name).join('、')} 还没排进方案`, kind: 'purchase' });
+        const how = x => $t(x.m == null ? 'engine.chk.cant' : x.m > s.plan.sched[x.id] ? 'engine.chk.later' : 'engine.chk.earlier', { name: x.name, month: U.monthLabel(x.month) });
+        if (moved.length) out.push({ lv: 'warn', text: $t('engine.chk.moved', { list: moved.map(how).join($t('fmt.semi')) }), kind: 'purchase' });
+        else out.push({ lv: 'ok', text: $t('engine.chk.onTrack', { id: s.plan.scenario }), kind: 'purchase' });
+        if (added.length) out.push({ lv: 'warn', text: $t('engine.chk.added', { names: U.list(added.map(x => x.name)) }), kind: 'purchase' });
       }
     }
     out.push(p.alloc.edu > 0
-      ? { lv: 'ok', text: `孩子教育金每月 ${M(p.alloc.edu)} 照常存`, kind: 'cat-edu' }
-      : { lv: 'warn', text: '孩子教育金暂停了', kind: 'cat-edu' });
-    p.debts.filter(d => d.months > 0).forEach(d => out.push({ lv: 'info', text: `${d.name}还剩 ${d.months} 期，${U.monthLabel(U.addMonths(DATA.START, d.months))}起每月多出 ${M(d.monthly)}` }));
+      ? { lv: 'ok', text: $t('engine.chk.edu', { amt: M(p.alloc.edu) }), kind: 'cat-edu' }
+      : { lv: 'warn', text: $t('engine.chk.eduPaused'), kind: 'cat-edu' });
+    p.debts.filter(d => d.months > 0).forEach(d => out.push({ lv: 'info', text: $t('engine.chk.debt', { name: d.name, n: d.months, month: U.monthLabel(U.addMonths(DATA.START, d.months)), amt: M(d.monthly) }) }));
     const subs = U.sum(s.purchases.filter(x => x.status === 'planned'), x => x.monthly || 0);
-    if (subs) out.push({ lv: 'info', text: `买完后每月新增 ${M(subs)} 固定支出（订阅、耗材）` });
+    if (subs) out.push({ lv: 'info', text: $t('engine.chk.subs', { amt: M(subs) }) });
     return out;
   }
 
@@ -286,18 +287,18 @@ const Engine = (() => {
   }
   function diff(prev, now, s) {
     const L = [];
-    if (prev.free !== now.free) L.push(`每月可分配：${M(prev.free)} → **${M(now.free)}**`);
-    if (prev.remainder !== now.remainder && now.remainder >= 0) L.push(`${s.plan ? '每月进购买基金' : '每月还没分配的钱'}：${M(Math.max(0, prev.remainder))} → **${M(now.remainder)}**`);
-    if (prev.retire !== now.retire) L.push(`退休月存：${M(prev.retire)} → **${M(now.retire)}**`);
-    if (prev.edu !== now.edu) L.push(`教育金月存：${M(prev.edu)} → **${M(now.edu)}**`);
-    if (prev.efTarget !== now.efTarget) L.push(`备用金目标：${M(prev.efTarget)} → **${M(now.efTarget)}**`);
-    if (prev.efDone !== now.efDone) L.push(`备用金：${doneText(prev.efDone)} → **${doneText(now.efDone)}**`);
-    if (now.over > 0) L.push(`⚠️ 每月分配超出结余 **${M(now.over)}**：同一笔钱被分了两次`);
+    if (prev.free !== now.free) L.push($t('engine.diff.free', { a: M(prev.free), b: M(now.free) }));
+    if (prev.remainder !== now.remainder && now.remainder >= 0) L.push($t('engine.diff.remainder', { plan: !!s.plan, a: M(Math.max(0, prev.remainder)), b: M(now.remainder) }));
+    if (prev.retire !== now.retire) L.push($t('engine.diff.retire', { a: M(prev.retire), b: M(now.retire) }));
+    if (prev.edu !== now.edu) L.push($t('engine.diff.edu', { a: M(prev.edu), b: M(now.edu) }));
+    if (prev.efTarget !== now.efTarget) L.push($t('engine.diff.efTarget', { a: M(prev.efTarget), b: M(now.efTarget) }));
+    if (prev.efDone !== now.efDone) L.push($t('engine.diff.efDone', { a: doneText(prev.efDone), b: doneText(now.efDone) }));
+    if (now.over > 0) L.push($t('engine.diff.over', { amt: M(now.over) }));
     for (const id of Object.keys(now.items)) {
       if (prev.items[id] === now.items[id]) continue;
       const it = s.purchases.find(x => x.id === id);
       if (!it) continue;
-      L.push(`${it.icon} ${it.name}：${prev.items[id] ? U.monthLabel(prev.items[id]) : '—'} → **${now.items[id] ? U.monthLabel(now.items[id]) : '3 年内排不上'}**`);
+      L.push($t('engine.diff.item', { icon: it.icon, name: it.name, a: prev.items[id] ? U.monthLabel(prev.items[id]) : '—', b: now.items[id] ? U.monthLabel(now.items[id]) : $t('engine.diff.never') }));
     }
     return L;
   }
@@ -334,12 +335,12 @@ const Engine = (() => {
     const eduTarget = s.cats.edu.target || null;
     const retireAge = s.cats.retire.age || null;
     return [
-      { id: 'ef', icon: '🛟', name: '备用金', saved: e.current, target: e.target, monthly: p.alloc.ef, color: 'var(--s1)', purpose: 'emergency', open: 'emergency',
-        sub: `每月 ${M(p.alloc.ef)} · ${doneText(e.doneMonth)}` },
-      { id: 'edu', icon: '🎒', name: '孩子教育金（RESP）', saved: p.accounts.edu, target: eduTarget, monthly: p.alloc.edu, color: 'var(--s2)', purpose: 'education', open: 'cat-edu',
-        sub: `每月 ${M(p.alloc.edu)} · 孩子 ${p.kidAge} 岁${eduTarget ? '' : ' · 目标待定'}` },
-      { id: 'retire', icon: '🌅', name: '退休（RRSP）', saved: p.accounts.retire, target: null, monthly: p.alloc.retire, color: 'var(--s3)', purpose: 'retirement', open: 'cat-retire',
-        sub: `每月 ${M(p.alloc.retire)}${retireAge ? ` · 计划 ${retireAge} 岁退休` : ' · 退休年龄待定'}` },
+      { id: 'ef', icon: '🛟', name: $t('engine.goal.ef'), saved: e.current, target: e.target, monthly: p.alloc.ef, color: 'var(--s1)', purpose: 'emergency', open: 'emergency',
+        sub: $t('engine.goal.efSub', { amt: M(p.alloc.ef), done: doneText(e.doneMonth) }) },
+      { id: 'edu', icon: '🎒', name: $t('engine.goal.edu'), saved: p.accounts.edu, target: eduTarget, monthly: p.alloc.edu, color: 'var(--s2)', purpose: 'education', open: 'cat-edu',
+        sub: $t('engine.goal.eduSub', { amt: M(p.alloc.edu), age: p.kidAge, target: !!eduTarget }) },
+      { id: 'retire', icon: '🌅', name: $t('engine.goal.retire'), saved: p.accounts.retire, target: null, monthly: p.alloc.retire, color: 'var(--s3)', purpose: 'retirement', open: 'cat-retire',
+        sub: $t('engine.goal.retireSub', { amt: M(p.alloc.retire), age: retireAge }) },
     ];
   }
 
@@ -366,15 +367,15 @@ const Engine = (() => {
   }
   function strategyRows(s) {
     const p = s.profile, rows = [];
-    rows.push({ name: '备用金', amount: p.accounts.ef, purpose: DATA.PURPOSE.emergency, when: '随时' });
+    rows.push({ name: $t('engine.names.ef'), amount: p.accounts.ef, purpose: DATA.PURPOSE.emergency, when: $t('engine.strat.anytime') });
     const act = ordered(s);
     if (act.length) {
       const last = s.plan ? Math.max(...replan(s).items.map(x => x.m ?? 0)) : Math.max(...act.map(earliest));
-      rows.push({ name: '购买基金', amount: null, purpose: DATA.PURPOSE.short, when: `${last + 1} 个月内用完` });
+      rows.push({ name: $t('engine.names.fund'), amount: null, purpose: DATA.PURPOSE.short, when: $t('engine.strat.within', { n: last + 1 }) });
     }
-    rows.push({ name: '孩子教育金', amount: p.accounts.edu, purpose: DATA.PURPOSE.education, when: `约 ${18 - p.kidAge} 年后` });
+    rows.push({ name: $t('engine.names.edu'), amount: p.accounts.edu, purpose: DATA.PURPOSE.education, when: $t('engine.strat.inYears', { n: 18 - p.kidAge }) });
     const age = s.cats.retire.age || 60;
-    rows.push({ name: '退休', amount: p.accounts.retire, purpose: DATA.PURPOSE.retirement, when: `约 ${age - s.user.age} 年后` });
+    rows.push({ name: $t('engine.names.retire'), amount: p.accounts.retire, purpose: DATA.PURPOSE.retirement, when: $t('engine.strat.inYears', { n: age - s.user.age }) });
     return rows;
   }
 

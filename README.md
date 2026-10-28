@@ -12,6 +12,13 @@
 - 右上角「重置演示」会清空所有进度，回到开场。
 - 演示里的“今天”固定为 2026 年 10 月 27 日（和讨论稿同日），方案从 2026 年 11 月开始排。
 
+## 语言 / Language
+
+- 中英双语：右上角「中文 | EN」切换（会重新载入页面）。默认跟随浏览器语言；网址加 `?lang=en` 或 `?lang=zh` 可直接指定。
+- 两种语言各存一份进度；「重置演示」只清当前语言的进度。
+- 文案在 `js/locales/zh.js` 和 `js/locales/en.js`，两边结构一一对应。加新语言就照着写一份，并在 `js/i18n.js` 的 `LANGS` 里登记；控制台运行 `I18N.check()` 可以查漏掉的词条。
+- English: switch with **中文 | EN** at the top right, or open the page with `?lang=en`.
+
 ## 界面：三个区域
 
 | 区域 | 做什么 |
@@ -67,6 +74,8 @@ demo/
 ├── index.html        页面骨架（三栏）
 ├── css/styles.css    样式
 └── js/
+    ├── i18n.js       多语言：选语言、$t() 取文案、替换页面里写死的文字
+    ├── locales/      文案：zh.js 中文、en.js 英文
     ├── data.js       虚构家庭数据、加拿大相关常量、报税资料、六类规划
     ├── util.js       金额 / 日期格式、DOM 合并更新（morph）、提示
     ├── engine.js     计算：现金流、备用金、方案排期与对比、整体检查、影响试算

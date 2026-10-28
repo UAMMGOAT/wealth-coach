@@ -1,8 +1,10 @@
-/* 小小的我 · Demo —— 共享状态（保存在浏览器 localStorage，刷新后可以接着聊） */
+/* 小小的我 · Demo —— 共享状态（保存在浏览器 localStorage，刷新后可以接着聊）
+ * 每种语言各存一份：中文沿用原来的 key，旧进度不受影响。
+ */
 'use strict';
 
 const Store = (() => {
-  const KEY = 'xiaoxiaodewo-demo';
+  const KEY = I18N.lang === 'zh' ? 'xiaoxiaodewo-demo' : `xiaoxiaodewo-demo-${I18N.lang}`;
   let state = null;
   let queued = false;
   const listeners = [];

@@ -73,16 +73,16 @@ const App = (() => {
         p.bought = true;
         p.status = 'bought';
         s.profile.accounts.checking -= p.plannedPrice ?? p.price;
-        if (p.monthly) s.profile.fixed.push({ id: `sub-${p.id}`, name: `${p.name}${p.monthlyNote}`, amount: p.monthly });
+        if (p.monthly) s.profile.fixed.push({ id: `sub-${p.id}`, name: $t('app.subName', { name: p.name, note: p.monthlyNote }), amount: p.monthly });
       }
     });
     if (bought) Coach.resnap();
-    points(10, `完成：${k.title}`, `task-${id}-${occurrence}`);
+    points(10, $t('app.doneReason', { title: k.title }), `task-${id}-${occurrence}`);
     if (bought) {
-      setTimeout(() => Room.say('买到啦！'), 2700);
-      U.toast(`${bought.icon} ${bought.name}：支票账户 −${U.money(bought.plannedPrice ?? bought.price)}${bought.monthly ? `，${bought.monthlyNote} ${U.money(bought.monthly)}/月 记入固定账单` : ''}`);
+      setTimeout(() => Room.say($t('app.gotIt')), 2700);
+      U.toast($t('app.bought', { icon: bought.icon, name: bought.name, amt: U.money(bought.plannedPrice ?? bought.price), monthly: bought.monthly ? U.money(bought.monthly) : '', note: bought.monthlyNote }));
     }
-    if (k.repeat !== 'none') U.toast(`已记录完成，下一次：${U.fmtDT(k.due)}`);
+    if (k.repeat !== 'none') U.toast($t('app.nextTime', { when: U.fmtDT(k.due) }));
   }
   function snoozeTask(id, days = 1) {
     Store.set(s => {
@@ -101,52 +101,53 @@ const App = (() => {
     const due = S().tasks.filter(k => k.status === 'todo' && k.kind === 'reminder' && !k.notified && new Date(k.due).getTime() <= now);
     if (!due.length) return;
     Store.set(s => due.forEach(k => { s.tasks.find(x => x.id === k.id).notified = true; }));
-    due.slice(0, 3).forEach(k => U.toast(`⏰ <b>提醒</b>：${U.esc(k.title)}`, {
+    const RM = $t('app.rem');
+    due.slice(0, 3).forEach(k => U.toast($t('app.rem.toast', { title: U.esc(k.title) }), {
       timeout: 0, kind: 'toast-rem',
       actions: [
-        { label: '完成', attrs: `data-action="task-done" data-id="${k.id}"`, cls: 'btn-primary' },
-        { label: '延期 1 天', attrs: `data-action="task-snooze" data-id="${k.id}"` },
-        { label: '聊聊', attrs: `data-action="task-chat" data-id="${k.id}"` },
+        { label: RM.done, attrs: `data-action="task-done" data-id="${k.id}"`, cls: 'btn-primary' },
+        { label: RM.snooze, attrs: `data-action="task-snooze" data-id="${k.id}"` },
+        { label: RM.chat, attrs: `data-action="task-chat" data-id="${k.id}"` },
       ],
     }));
   }
 
   function exportICS() {
     const todo = S().tasks.filter(k => k.status === 'todo');
-    if (!todo.length) { U.toast('没有可以导出的提醒'); return; }
+    if (!todo.length) { U.toast($t('app.ics.none')); return; }
     const fmt = iso => { const d = new Date(iso); return `${d.getFullYear()}${U.pad(d.getMonth() + 1)}${U.pad(d.getDate())}T${U.pad(d.getHours())}${U.pad(d.getMinutes())}00`; };
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
     const e = t => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//XiaoXiaoDeWo//Wealth Coach Demo//ZH', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//XiaoXiaoDeWo//Wealth Coach Demo//${I18N.lang.toUpperCase()}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
     for (const k of todo) {
       L.push('BEGIN:VEVENT', `UID:${k.id}@xiaoxiaodewo.demo`, `DTSTAMP:${stamp}`, `DTSTART:${fmt(k.due)}`, 'DURATION:PT15M',
-        `SUMMARY:${e(k.title)}`, `DESCRIPTION:${e('来自「小小的我」Demo')}`);
+        `SUMMARY:${e(k.title)}`, `DESCRIPTION:${e($t('app.ics.desc'))}`);
       if (k.repeat === 'monthly') L.push('RRULE:FREQ=MONTHLY');
       if (k.repeat === 'weekly') L.push('RRULE:FREQ=WEEKLY');
       L.push('BEGIN:VALARM', 'TRIGGER:-PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${e(k.title)}`, 'END:VALARM', 'END:VEVENT');
     }
     L.push('END:VCALENDAR');
     U.download('xiaoxiaodewo-reminders.ics', L.join('\r\n'), 'text/calendar');
-    U.toast(`已导出 ${todo.length} 个提醒（.ics），可以导入手机或电脑日历`);
+    U.toast($t('app.ics.done', { n: todo.length }));
   }
 
   function reminderDialog() {
-    const dlg = $('dlg');
+    const dlg = $('dlg'), D = $t('app.dlg');
     dlg.innerHTML = `<form method="dialog" class="dlg">
-      <h3>新建提醒</h3>
-      <label><span>内容</span><input name="title" required maxlength="40" value="复盘这个月的计划"></label>
-      <label><span>时间</span><input name="due" type="datetime-local" required value="${U.toInput(U.daysFrom(new Date(), 1, 20))}"></label>
-      <label><span>重复</span><select name="repeat"><option value="none">不重复</option><option value="weekly">每周</option><option value="monthly">每月</option></select></label>
-      <label class="chk"><input type="checkbox" name="soon"> 1 分钟后提醒我（测试网页内提醒）</label>
-      <div class="dlg-a"><button value="cancel" class="btn btn-ghost" formnovalidate>取消</button><button value="ok" class="btn btn-primary">保存</button></div>
+      <h3>${D.title}</h3>
+      <label><span>${D.what}</span><input name="title" required maxlength="40" value="${U.esc(D.default)}"></label>
+      <label><span>${D.when}</span><input name="due" type="datetime-local" required value="${U.toInput(U.daysFrom(new Date(), 1, 20))}"></label>
+      <label><span>${D.repeat}</span><select name="repeat"><option value="none">${D.none}</option><option value="weekly">${D.weekly}</option><option value="monthly">${D.monthly}</option></select></label>
+      <label class="chk"><input type="checkbox" name="soon"> ${D.soon}</label>
+      <div class="dlg-a"><button value="cancel" class="btn btn-ghost" formnovalidate>${D.cancel}</button><button value="ok" class="btn btn-primary">${D.save}</button></div>
     </form>`;
     dlg.returnValue = '';
     dlg.onclose = () => {
       if (dlg.returnValue !== 'ok') return;
       const f = new FormData(dlg.querySelector('form'));
       const due = f.get('soon') ? new Date(Date.now() + 60e3).toISOString() : U.fromInput(f.get('due'));
-      addTask({ title: String(f.get('title')).trim() || '提醒', due, repeat: f.get('repeat'), kind: 'reminder', thread: S().active });
-      U.toast(`⏰ 已设提醒：${U.fmtDT(due)}`);
+      addTask({ title: String(f.get('title')).trim() || D.fallback, due, repeat: f.get('repeat'), kind: 'reminder', thread: S().active });
+      U.toast($t('app.dlg.set', { when: U.fmtDT(due) }));
     };
     dlg.showModal();
   }
@@ -155,10 +156,11 @@ const App = (() => {
   const ROOM_OPEN = { ef: ['emergency'], edu: ['cat-edu'], retire: ['cat-retire'], tax: ['tax'] };
   const actions = {
     reset() {
-      if (!confirm('重置演示？所有对话、计划、提醒和积分都会清空。')) return;
+      if (!confirm($t('app.resetConfirm'))) return;
       Store.clear();
       location.reload();
     },
+    lang: el => I18N.set(el.dataset.lang),
     mtab: el => showTab(el.dataset.tab),
     thread: el => Coach.switchTo(el.dataset.id),
     'new-thread': () => { Coach.open('overview'); Coach.act('overview', 'hub'); },
@@ -168,7 +170,7 @@ const App = (() => {
     open: el => Coach.open(el.dataset.kind, el.dataset.focus ? { focus: el.dataset.focus } : {}),
     room(el) {
       const id = el.dataset.hot;
-      if (id === 'me') { Room.say(['今天也要加油！', '嗨～', '一起把钱管好'][Math.floor(Math.random() * 3)]); return; }
+      if (id === 'me') { const hi = $t('app.hi'); Room.say(hi[Math.floor(Math.random() * hi.length)]); return; }
       Room.walkTo(id);
       if (id === 'calendar') return Coach.showReminders();
       if (S().purchases.some(p => p.id === id)) return Coach.open('purchase', { focus: id });
@@ -179,16 +181,16 @@ const App = (() => {
     'decor-buy'(el) {
       const d = DATA.DECOR.find(x => x.id === el.dataset.id), s = S();
       if (!d || s.decor.owned.includes(d.id)) return;
-      if (s.points < d.cost) { U.toast(`还差 ${d.cost - s.points} 积分`); return; }
-      Store.set(st => { st.points -= d.cost; st.decor.owned.push(d.id); st.pointsLog.unshift({ at: new Date().toISOString(), reason: `兑换${d.name}`, delta: -d.cost }); });
-      Room.say(`${d.icon} 好看！`);
-      U.toast(`${d.icon} ${d.name} 摆进房间了`);
+      if (s.points < d.cost) { U.toast($t('app.decor.short', { n: d.cost - s.points })); return; }
+      Store.set(st => { st.points -= d.cost; st.decor.owned.push(d.id); st.pointsLog.unshift({ at: new Date().toISOString(), reason: $t('app.decor.reason', { name: d.name }), delta: -d.cost }); });
+      Room.say($t('app.decor.say', { icon: d.icon }));
+      U.toast($t('app.decor.placed', { icon: d.icon, name: d.name }));
     },
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
     'task-done': el => completeTask(el.dataset.id),
-    'task-snooze': el => { snoozeTask(el.dataset.id); U.toast('已延期 1 天，记下了'); },
+    'task-snooze': el => { snoozeTask(el.dataset.id); U.toast($t('app.snoozed')); },
     'task-chat': el => Coach.discussTask(el.dataset.id),
     'add-reminder': () => reminderDialog(),
     'export-ics': () => exportICS(),
@@ -222,13 +224,13 @@ const App = (() => {
     });
     document.addEventListener('change', e => {
       const el = e.target;
-      if (el.dataset.input === 'alloc') return Coach.recheckSoon({ reason: '调整了每月分配' });
+      if (el.dataset.input === 'alloc') return Coach.recheckSoon({ reason: $t('app.reason.alloc') });
       if (el.dataset.change === 'card') return Coach.cardInput(el, false);
       if (el.dataset.change === 'profile') {
         Store.set(s => setPath(s.profile, el.dataset.path, Math.max(0, Number(el.value) || 0)));
-        return Coach.recheckSoon({ reason: '画像里的数字有变化' });
+        return Coach.recheckSoon({ reason: $t('app.reason.profile') });
       }
-      if (el.dataset.change === 'name') Store.set(s => { s.user.name = el.value.trim().slice(0, 8) || '我'; });
+      if (el.dataset.change === 'name') Store.set(s => { s.user.name = el.value.trim().slice(0, $t('room.editor.nameMax')) || $t('app.me'); });
     });
     $('composer').addEventListener('submit', e => {
       e.preventDefault();
@@ -240,6 +242,7 @@ const App = (() => {
   }
 
   function init() {
+    I18N.apply();
     Store.init();
     Store.on(render);
     Charts.bind();

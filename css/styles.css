@@ -80,6 +80,10 @@ b, strong { font-weight: 600; }
 .points { font-size: 13px; padding: 4px 12px; border-radius: 999px; background: var(--gold-soft); border: 1px solid #f0d79a; color: #6e4b00; }
 .points.pop { animation: pop .6s ease; }
 @keyframes pop { 30% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.lang-switch { display: inline-flex; padding: 2px; border-radius: 999px; background: #fff; border: 1px solid var(--line); flex: none; }
+.lang-switch button { border: 0; background: none; border-radius: 999px; padding: 2px 9px; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
+.lang-switch button:hover:not(.on) { background: var(--sunk); color: var(--ink); }
+.lang-switch button.on { background: var(--ink); color: #fff; }
 
 /* ---------- 三栏布局：我的房间 | 与教练对话 | 当前计划与任务 ---------- */
 .mtabs { display: none; }
@@ -422,7 +426,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .accts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 12px; }
 .accts span { display: flex; justify-content: space-between; gap: 6px; border-bottom: 1px dashed var(--line); padding: 2px 0; min-width: 0; }
 .accts em { font-style: normal; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.accts b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.accts b { font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .editor { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 4px; }
 .ed-g h5 { margin: 10px 0 4px; font-size: 12px; color: var(--ink-3); font-weight: 500; }
 .ed-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; padding: 2px 0; }
@@ -495,6 +499,17 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .dlg .chk { flex-direction: row; }
 .dlg-a { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
+/* ---------- 英文界面：英文字体优先，给更长的标签多留些宽度 ---------- */
+:root:lang(en) { --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif; }
+:lang(en) .av-row > span { width: 76px; }
+:lang(en) .lg-row { grid-template-columns: 12px 112px 62px 1fr; }
+:lang(en) .hb-row { grid-template-columns: 76px 1fr 120px; }
+:lang(en) .thing b { white-space: normal; line-height: 1.25; }
+:lang(en) .tile span { white-space: nowrap; }
+@media (min-width: 1061px) and (max-width: 1320px) {
+  :lang(en) .things, :lang(en) .accts { grid-template-columns: 1fr; }   /* 两侧栏变窄时，英文改成单列 */
+}
+
 /* ---------- 响应式 ---------- */
 @media (max-width: 1320px) {
   .layout { grid-template-columns: 310px minmax(400px, 1fr) 340px; }
@@ -524,8 +539,15 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
   .th-ctx { display: none; }
 }
 @media (max-width: 560px) {
-  .topbar { padding: 8px 12px; }
+  .topbar { padding: 8px 12px; gap: 10px; }
   .brand-sub { display: none; }
+  .brand-name { white-space: nowrap; }
+  /* 手机上顶栏放得下：积分、语言切换、重置按钮都收紧一点 */
+  .brand { gap: 8px; }
+  .topbar-r { gap: 6px; flex-wrap: nowrap; }
+  .points { padding: 4px 7px; white-space: nowrap; }
+  .lang-switch button { padding: 2px 6px; }
+  .topbar-r .btn { padding: 5px 8px; font-size: 12px; }
   .kv3, .form-grid, .tiles { grid-template-columns: 1fr 1fr; }
   .two, .tx-grid { grid-template-columns: 1fr; }
   .add-row { grid-template-columns: 1fr 1fr; }

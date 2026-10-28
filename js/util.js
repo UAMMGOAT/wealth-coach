@@ -37,13 +37,24 @@ const U = (() => {
   const parseYM = s => s.split('-').map(Number);
   const addMonths = (s, k) => { const [y, m] = parseYM(s); return ym(new Date(y, m - 1 + k, 1)); };
   const monthDiff = (a, b) => { const [ya, ma] = parseYM(a), [yb, mb] = parseYM(b); return (yb - ya) * 12 + (mb - ma); };
-  const monthLabel = s => { if (!s) return '—'; const [y, m] = parseYM(s); return y === DATA.BASE_YEAR ? `${m}月` : `${y}年${m}月`; };
-  const monthShort = s => { const [y, m] = parseYM(s); return `${String(y).slice(2)}.${m}`; };
+  // 月份、日期的写法跟着语言走（见 locales 里的 fmt）
+  const monthLabel = s => { if (!s) return '—'; const [y, m] = parseYM(s); return $t('fmt.month', { y, m, cur: y === DATA.BASE_YEAR }); };
+  const monthShort = s => { const [y, m] = parseYM(s); return $t('fmt.monthShort', { y, m }); };
   const dateAt = (s, day = 1, hour = 20) => { const [y, m] = parseYM(s); return new Date(y, m - 1, day, hour, 0).toISOString(); };
   function fmtDT(iso) {
     const d = new Date(iso);
-    const y = d.getFullYear() !== DATA.NOW.getFullYear() ? `${d.getFullYear()}年` : '';
-    return `${y}${d.getMonth() + 1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return $t('fmt.dateTime', { y: d.getFullYear(), cur: d.getFullYear() === DATA.NOW.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), hh: pad(d.getHours()), mi: pad(d.getMinutes()) });
+  }
+  const list = arr => $t('fmt.list', { a: arr });          // 中文用顿号，英文用 and
+  const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);   // 英文句首大写；中文不受影响
+  // 估算文字宽度（SVG 里没法自动撑开）：中文和 emoji 算 1 个字号，英文字母大约一半
+  function textW(s, size) {
+    let w = 0;
+    for (const c of String(s)) {
+      const cp = c.codePointAt(0);
+      w += cp >= 0x2e80 || (cp >= 0x2190 && cp < 0x2c00) ? 1 : /[\sil.,:;'’!|]/.test(c) ? 0.3 : /[A-Z0-9mw$]/.test(c) ? 0.66 : 0.55;
+    }
+    return w * size;
   }
   const toInput = iso => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
   const fromInput = v => new Date(v).toISOString();
@@ -142,6 +153,6 @@ const U = (() => {
   return {
     money, compact, esc, md, uid, clamp, sum, wait, debounce, pad,
     ym, addMonths, monthDiff, monthLabel, monthShort, dateAt, fmtDT, toInput, fromInput, daysFrom,
-    parseAmount, morph, toast, download,
+    list, cap, textW, parseAmount, morph, toast, download,
   };
 })();
