@@ -82,13 +82,13 @@ const Engine = (() => {
   // 支票账户里超出周转底线的部分；低于底线时为负，后面的结余要先补上
   const potStart = p => p.accounts.checking - p.bufferMin;
 
-  // 按月推演：购买基金（活期里可动用的钱 + 每月没分配的结余）与备用金余额
+  // 按月推演：购买基金（活期里可动用的钱 + 每月没分配的结余）与备用金余额。备用金从不自动挪去买东西
   function simulate(s, o = {}) {
     const p = s.profile, cf = cashflow(p), target = ef(p).target;
     const items = ordered(s);
     const sched = o.sched || {}, prices = o.prices || {};
     let pot = potStart(p), efBal = p.accounts.ef;
-    let subs = 0, borrowed = 0, paused = 0;
+    let subs = 0, paused = 0;
     let efTargetIdx = efBal >= target ? -1 : null;
     let minPot = pot, efMin = efBal;
     const series = [];
@@ -105,7 +105,6 @@ const Engine = (() => {
         if (sched[it.id] !== m) continue;
         const price = prices[it.id] ?? it.price;
         pot -= price;
-        if (o.borrow && pot < 0) { borrowed -= pot; efBal += pot; pot = 0; }
         subs += it.monthly || 0;
         events.push({ id: it.id, icon: it.icon, name: it.name, price });
       }
@@ -113,14 +112,15 @@ const Engine = (() => {
       efMin = Math.min(efMin, efBal);
       series.push({ m, month: U.addMonths(DATA.START, m), pot, ef: efBal, events });
     }
-    return { series, minPot, efMin, borrowed, paused, efTargetIdx, subs, target };
+    return { series, minPot, efMin, paused, efTargetIdx, subs, target };
   }
 
-  // 按优先级排期：每一项找“不影响更优先项目”的最早月份
+  // 排期。ontime：每一项都按想要的月份买，钱不够就算出缺口（不延期、不动备用金）；
+  // queue：按优先级，每一项找“不影响更优先项目”的最早月份
   function schedule(s, o = {}) {
     const items = ordered(s);
     const sched = {};
-    if (o.mode === 'together') items.forEach(it => { sched[it.id] = 0; });
+    if (o.mode === 'ontime') items.forEach(it => { sched[it.id] = Math.max(0, wantIdx(it)); });
     else {
       for (const it of items) {
         sched[it.id] = null;
@@ -130,7 +130,11 @@ const Engine = (() => {
         }
       }
     }
-    const r = simulate(s, { ...o, sched, borrow: o.mode === 'together' });
+    const r = simulate(s, { ...o, sched });
+    // 缺口：购买基金比“什么都不买”时的最低点还低多少，以及第一次不够的月份
+    const floor0 = Math.min(0, simulate(s, { ...o, sched: {} }).minPot);
+    const short = Math.max(0, Math.round(floor0 - r.minPot));
+    const shortAt = short ? r.series.find(v => v.pot < floor0 - 0.5) : null;
     const prices = o.prices || {};
     const out = items.map(it => {
       const m = sched[it.id];
@@ -142,7 +146,7 @@ const Engine = (() => {
         reduced: price < it.price, cheaperNote: it.cheaper?.note,
       };
     });
-    return { ...r, sched, prices, efCut: o.efCut || null, mode: o.mode || 'queue', items: out };
+    return { ...r, sched, prices, efCut: o.efCut || null, mode: o.mode || 'queue', items: out, short, shortMonth: shortAt ? shortAt.month : null };
   }
 
   /* ---------- 方案对比（带缓存） ---------- */
@@ -161,22 +165,24 @@ const Engine = (() => {
     items.forEach(it => { if (it.cheaper && it.cheaper.price < it.price) cheaper[it.id] = it.cheaper.price; });
     const base = simulate(s, {});
     const SC = $t('engine.sc');
-    const raw = [
-      ['A', SC.A.name, SC.A.sub, schedule(s, { mode: 'together' })],
-      ['B', SC.B.name, SC.B.sub, schedule(s, { mode: 'queue' })],
-    ];
+    // A 原预算全部按期（钱不够就标出缺口，不能选）；B 原预算、存够再买；C 便宜一档；D 临时少存一点备用金
+    const A = schedule(s, { mode: 'ontime' }), B = schedule(s, { mode: 'queue' });
+    const raw = [['A', SC.A.name, SC.A.sub, A]];
+    if (A.short > 0) raw.push(['B', SC.B.name, SC.B.sub, B]);
     if (Object.keys(cheaper).length) raw.push(['C', SC.C.name, SC.C.sub, schedule(s, { mode: 'queue', prices: cheaper })]);
-    const bOnTime = raw[1][3].items.every(x => x.late === 0);
+    const bOnTime = B.items.every(x => x.late === 0);
     if (!bOnTime && p.alloc.ef > 0) {
-      // 备用金每月少存 1/4、1/2、3/4 或全部，最多 6 个月，找“少存总额”最小的组合
-      const amounts = [...new Set([0.25, 0.5, 0.75, 1].map(f => Math.max(50, Math.round((p.alloc.ef * f) / 50) * 50)))];
+      // 备用金每月少存多少（50 的倍数）、持续几个月（最多 6 个月）能全部按时：先比少存的总额，一样时选每月少存得最少的
+      const amounts = [];
+      for (let a = 50; a < p.alloc.ef; a += 50) amounts.push(a);
+      amounts.push(p.alloc.ef);
       let best = null;
       for (const amount of amounts) {
         for (let months = 1; months <= 6; months++) {
           const r = schedule(s, { mode: 'queue', efCut: { amount, months } });
           if (r.items.every(x => x.late === 0)) {
             const cost = amount * months;
-            if (!best || cost < best.cost || (cost === best.cost && months < best.r.efCut.months)) best = { r, cost };
+            if (!best || cost < best.cost) best = { r, cost };
             break;
           }
         }
@@ -198,20 +204,21 @@ const Engine = (() => {
     const baseIdx = base.efTargetIdx ?? H, idx = r.efTargetIdx ?? H;
     const efDelay = baseIdx < 0 ? 0 : Math.max(0, idx - baseIdx);
     const cons = [], pros = [];
-    if (r.borrowed > 0) cons.push($t('engine.cons.borrow', { amt: M(r.borrowed), min: M(r.efMin), months: (r.efMin / e.necessary).toFixed(1) }));
+    if (r.short > 0) cons.push($t('engine.cons.short', { amt: M(r.short), month: U.monthLabel(r.shortMonth) }));
     if (r.paused > 0) cons.push($t('engine.cons.paused', { cut: U.cap(cutText(r.efCut, p)), total: M(r.paused) }));
     if (efDelay > 0) cons.push($t('engine.cons.efDelay', { n: efDelay }));
     late.forEach(x => cons.push($t('engine.cons.late', { name: x.name, month: U.monthLabel(x.month) })));
     never.forEach(x => cons.push($t('engine.cons.never', { name: x.name })));
     reduced.forEach(x => cons.push($t('engine.cons.reduced', { name: x.name, note: x.cheaperNote || '', save: M(x.basePrice - x.price) })));
-    const onTime = !late.length && !never.length;
+    const feasible = !(r.short > 0);
+    const onTime = feasible && !late.length && !never.length;
     if (onTime) pros.push($t('engine.pros.onTime'));
-    if (!r.borrowed && !r.paused) pros.push($t('engine.pros.efSafe'));
+    if (!r.paused) pros.push($t('engine.pros.efSafe'));
     if (!reduced.length) pros.push($t('engine.pros.original'));
     pros.push($t('engine.pros.edu'));
-    const risk = r.borrowed > 0 ? (r.efMin < e.necessary * 1.5 ? 'high' : 'mid') : (r.paused || late.length || never.length || reduced.length ? 'tradeoff' : 'low');
+    const risk = !feasible ? 'infeasible' : (r.paused || late.length || never.length || reduced.length ? 'tradeoff' : 'low');
     return {
-      ...r, id, name, sub, cons, pros, onTime, late, never, reduced, efDelay, risk,
+      ...r, id, name, sub, cons, pros, onTime, feasible, late, never, reduced, efDelay, risk,
       efTargetMonth: r.efTargetIdx == null ? null : r.efTargetIdx < 0 ? 'done' : U.addMonths(DATA.START, r.efTargetIdx),
     };
   }
@@ -219,9 +226,9 @@ const Engine = (() => {
   function recommend(list, s) {
     const by = id => list.find(x => x.id === id);
     const A = by('A'), B = by('B'), C = by('C'), D = by('D');
-    if (A && !A.borrowed) return { id: 'A', why: $t('engine.rec.A') };
-    if (B.onTime) return { id: 'B', why: $t('engine.rec.B') };
-    if (s.urgency === 'wait') return { id: 'B', why: $t('engine.rec.wait'), alt: C && C.onTime ? 'C' : null };
+    if (A && A.feasible) return { id: 'A', why: $t('engine.rec.A') };
+    if (B && B.onTime) return { id: 'B', why: $t('engine.rec.B') };
+    if (B && s.urgency === 'wait') return { id: 'B', why: $t('engine.rec.wait'), alt: C && C.onTime ? 'C' : null };
     // 代价最小优先：备用金只晚一两个月补齐，比降配置更容易接受
     if (D && D.efDelay <= 2) return { id: 'D', why: $t('engine.rec.D', { cut: cutText(D.efCut, s.profile), delay: D.efDelay }), alt: C && C.onTime ? 'C' : 'B' };
     if (C && C.onTime) return { id: 'C', why: $t('engine.rec.C'), alt: D ? 'D' : 'B' };
@@ -302,23 +309,37 @@ const Engine = (() => {
     }
     return L;
   }
+  // 画像里的路径，比如 'income.0.amount'、'alloc.ef'
+  const getPath = (o, path) => path.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
+  function setPath(o, path, v) {
+    const keys = path.split('.');
+    let x = o;
+    for (let i = 0; i < keys.length - 1; i++) x = x[keys[i]];
+    x[keys[keys.length - 1]] = v;
+  }
   function applyChanges(s, changes) {
     for (const c of changes) {
       if (c.op === 'daily') { const d = s.profile.daily.find(x => x.id === c.id); if (d) d.amount = c.to; }
       else if (c.op === 'daily-add') { if (!s.profile.daily.find(x => x.id === c.id)) s.profile.daily.push({ id: c.id, name: c.name, amount: c.to }); }
       else if (c.op === 'alloc') s.profile.alloc[c.key] = c.to;
       else if (c.op === 'ef') s.profile.ef[c.key] = c.to;
+      else if (c.op === 'path') setPath(s.profile, c.path, c.to);
     }
+  }
+  // 在副本上套用改动（右栏预览用），不动真实数据
+  function withChanges(s, changes) {
+    const clone = JSON.parse(JSON.stringify(s));
+    applyChanges(clone, changes);
+    return clone;
   }
   // 预览一组改动对整个计划的影响（在副本上算，不动真实数据）
   function preview(s, changes) {
-    const clone = JSON.parse(JSON.stringify(s));
-    applyChanges(clone, changes);
+    const clone = withChanges(s, changes);
     return diff(snapshot(s), snapshot(clone), clone);
   }
 
   /* ---------- 月度复盘 ---------- */
-  function review(s, budgets) {
+  function review(s, budgets, alloc) {
     const R = DATA.REVIEW;
     const rows = s.profile.daily.map(d => {
       const budget = budgets?.[d.id] ?? d.amount;
@@ -326,7 +347,13 @@ const Engine = (() => {
       return { id: d.id, name: d.name, budget, actual, over: actual - budget, note: R.notes[d.id] || '' };
     });
     const top = rows.slice().sort((a, b) => b.over - a.over)[0];
-    return { rows, top, totalBudget: U.sum(rows, r => r.budget), totalActual: U.sum(rows, r => r.actual) };
+    // 长期目标：计划每月存多少，对比示例流水里实际转了多少（计划为 0 的不算）
+    const plan = alloc || s.profile.alloc;
+    const goals = ['ef', 'edu', 'retire'].filter(k => plan[k] > 0).map(k => {
+      const actual = R.saved[k] ?? 0;
+      return { key: k, name: $t(`engine.names.${k}`), planned: plan[k], actual, ok: actual >= plan[k] };
+    });
+    return { rows, top, totalBudget: U.sum(rows, r => r.budget), totalActual: U.sum(rows, r => r.actual), goals, goalsOk: goals.filter(g => g.ok).length };
   }
 
   /* ---------- 目标与“按用途定策略” ---------- */
@@ -381,6 +408,6 @@ const Engine = (() => {
 
   return {
     H, cashflow, ef, doneText, allocation, active, ordered, earliest, potStart, simulate, schedule, scenarios, replan,
-    checks, snapshot, diff, applyChanges, preview, review, goals, strategyRows, eduPlan, retirePlan, cutText,
+    checks, snapshot, diff, getPath, applyChanges, withChanges, preview, review, goals, strategyRows, eduPlan, retirePlan, cutText,
   };
 })();

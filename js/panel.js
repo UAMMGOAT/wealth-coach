@@ -23,7 +23,7 @@ const Panel = (() => {
   }
   function editor(p) {
     const ED = $t('panel.editor');
-    const row = (path, name, v, step = 50) => `<label class="ed-row"><span>${U.esc(name)}</span><input type="number" min="0" step="${step}" value="${v}" data-change="profile" data-path="${path}"></label>`;
+    const row = (path, name, v, step = 50) => `<label class="ed-row${path in UI.draft ? ' ed-changed' : ''}"><span>${U.esc(name)}</span><input type="number" min="0" step="${step}" value="${v}" data-change="profile" data-path="${path}"></label>`;
     const group = (title, arr, key) => `<div class="ed-g"><h5>${title}</h5>${arr.map((x, i) => row(`${key}.${i}.amount`, x.name, x.amount)).join('')}</div>`;
     return `<div class="editor">
       <p class="fine">${ED.note}</p>
@@ -117,8 +117,36 @@ const Panel = (() => {
 
   const foot = () => `<p class="boundary">${$t('panel.foot')}</p>`;
 
+  /* ---------- 还没确认的改动：预览影响，确认后才写进画像 ---------- */
+  function draftLabel(p, path) {
+    const [g, i, f] = path.split('.');
+    if (g === 'accounts') return [p.accountNames[i], true];
+    if (g === 'alloc') return [$t('panel.alloc.aria', { label: $t(`engine.names.${i}`) }), true];
+    const item = p[g][Number(i)];
+    if (g === 'debts') return f === 'months' ? [$t('panel.editor.left', { name: item.name }), false] : [$t('panel.editor.monthly', { name: item.name }), true];
+    return [item.name, true];
+  }
+  function draftBar(s, changes) {
+    const DR = $t('panel.draft'), impact = Engine.preview(s, changes);
+    const rows = changes.map(c => {
+      const [label, money] = draftLabel(s.profile, c.path), show = v => (money ? M(v) : U.esc(v));
+      return `<tr><td>${U.esc(label)}</td><td class="num">${show(Engine.getPath(s.profile, c.path))}</td><td class="arrow">→</td><td class="num"><b>${show(c.to)}</b></td></tr>`;
+    }).join('');
+    return `<section class="sec sec-draft" data-k="sec-draft" aria-live="polite">
+      <div class="sec-h"><h3>${DR.title}</h3><span class="muted small">${DR.sub}</span></div>
+      <table class="tbl tbl-compact"><tbody>${rows}</tbody></table>
+      <div class="impact"><div class="impact-h">${DR.impact}</div>${impact.length ? `<ul>${impact.map(l => `<li>${U.md(l)}</li>`).join('')}</ul>` : `<p>${DR.none}</p>`}</div>
+      <p class="fine">${DR.wont}</p>
+      <div class="card-actions"><button type="button" class="btn btn-sm btn-primary" data-action="draft-ok">${DR.ok}</button><button type="button" class="btn btn-sm btn-ghost" data-action="draft-cancel">${DR.cancel}</button></div>
+    </section>`;
+  }
+
   function render(s) {
-    return profile(s) + alloc(s) + checks(s) + goals(s) + tasks(s) + six(s) + foot();
+    const changes = Object.entries(UI.draft).map(([path, to]) => ({ op: 'path', path, to }));
+    if (!changes.length) return profile(s) + alloc(s) + checks(s) + goals(s) + tasks(s) + six(s) + foot();
+    // 有未确认的改动时，画像、分配、检查和目标都显示预览（副本），任务仍是真实状态
+    const v = Engine.withChanges(s, changes);
+    return draftBar(s, changes) + profile(v) + alloc(v) + checks(v) + goals(v) + tasks(s) + six(s) + foot();
   }
 
   return { render };

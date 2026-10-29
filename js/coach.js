@@ -1,6 +1,6 @@
 /* 小小的我 · Demo —— AI 教练（规则版）
  * 一个教练、多个“事项”：每个事项保留自己的进度，共享同一份财务画像和预算。
- * 每次回答都标出它做了哪几步：读取画像 → 补问 → 计算/资料 → 检查冲突 → 调整方案 → 等待确认 → 保存与复盘。
+ * 回答前用一行白话写出刚才实际做了什么（活动记录）；事项头部显示用户走到哪一步：说清情况 → 看清选项 → 你来决定 → 执行与复盘。
  * 文案按规则生成，没有连接真实 AI。各语言的文案和识别用的关键词在 js/locales/<语言>.js 的 coach 部分。
  */
 'use strict';
@@ -156,7 +156,7 @@ const Coach = (() => {
     },
     task_now: (t, id) => taskNow(t, id),
     task_snooze: (t, id) => { App.snoozeTask(id); post(t.id, { text: $t('coach.task.snoozed') }); },
-    task_done: (t, id) => { App.completeTask(id); post(t.id, { text: $t('coach.task.done') }); },
+    task_done: (t, id) => { if (App.completeTask(id)) post(t.id, { text: $t('coach.task.done') }); },
     task_block: (t, id) => post(t.id, { text: $t('coach.task.blockQ'), chips: [
       { label: $t('coach.task.time'), act: 'block', arg: { id, why: 'time' } },
       { label: $t('coach.task.how'), act: 'block', arg: { id, why: 'how' } },
@@ -250,12 +250,13 @@ const Coach = (() => {
   const OB = {
     q1(t) {
       const nec = Engine.cashflow(S().profile).necessaryCalc;
+      const lo = Math.round((nec * 0.8) / 100) * 100, hi = Math.round((nec * 1.25) / 100) * 100;
       post(t.id, [
         { text: $t('coach.ob.hello', { coach: DATA.COACH }), stage: 0 },
         { text: $t('coach.ob.q1'), stage: 1, chips: [
-          { label: $t('coach.ob.about', { amt: M(4500) }), act: 'ob_nec', arg: 4500 },
+          { label: $t('coach.ob.about', { amt: M(lo) }), act: 'ob_nec', arg: lo },
           { label: $t('coach.ob.aboutCalc', { amt: M(nec) }), act: 'ob_nec', arg: nec },
-          { label: $t('coach.ob.about', { amt: M(7500) }), act: 'ob_nec', arg: 7500 },
+          { label: $t('coach.ob.about', { amt: M(hi) }), act: 'ob_nec', arg: hi },
           { label: $t('coach.ob.custom'), act: 'ob_custom' },
           { label: $t('coach.ob.skip'), act: 'ob_skip' },
         ] },
@@ -278,6 +279,20 @@ const Coach = (() => {
     setFam(t, k) {
       Store.set(s => { s.profile.ef.family = k; });
       post(t.id, { text: $t(`coach.ob.fam.${k}`) });
+      OB.q4(t);
+    },
+    // ④ 月数由用户确认：建议值只是起点（验收夹具里用户确认的是 3 个月）
+    q4(t) {
+      const ef = S().profile.ef, rec = DATA.STABILITY[ef.stability].base + DATA.FAMILY[ef.family].add;
+      post(t.id, { text: $t('coach.ob.q4', { rec }), chips: [
+        { label: $t('coach.ob.monthsRec', { n: rec }), act: 'ob_months', arg: rec },
+        rec > 1 ? { label: $t('coach.ob.monthsLess', { n: rec - 1 }), act: 'ob_months', arg: rec - 1 } : null,
+        { label: $t('coach.ob.monthsMore', { n: rec + 2 }), act: 'ob_months', arg: rec + 2 },
+      ].filter(Boolean) });
+    },
+    setMonths(t, n) {
+      Store.set(s => { const ef = s.profile.ef; ef.months = n === DATA.STABILITY[ef.stability].base + DATA.FAMILY[ef.family].add ? null : n; });
+      post(t.id, { text: $t('coach.ob.monthsSet', { n }) });
       OB.finish(t, false);
     },
     finish(t, skipped) {
@@ -298,6 +313,7 @@ const Coach = (() => {
       if (a === 'ob_custom') { Store.set(() => { t.ctx.awaiting = 'nec'; }); return post(t.id, { text: $t('coach.ov.typeAmount') }); }
       if (a === 'ob_stab') return OB.setStab(t, arg);
       if (a === 'ob_fam') return OB.setFam(t, arg);
+      if (a === 'ob_months') return OB.setMonths(t, arg);
       if (a === 'ob_skip') { Store.set(() => { t.ctx.awaiting = null; }); return OB.finish(t, true); }
     },
     awaiting(t, txt) {
@@ -341,7 +357,7 @@ const Coach = (() => {
     const r = by(sc.rec.id), alt = sc.rec.alt && by(sc.rec.alt), A = by('A');
     let s = $t('coach.pu.rec', { id: r.id, name: r.name, why: sc.rec.why });
     if (alt) s += '\n' + $t('coach.pu.alt', { reason: ALT_REASON[alt.id] || $t('coach.pu.altDefault'), id: alt.id, name: alt.name, cost: costText(alt) });
-    if (A && A.borrowed > 0 && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.borrowed), n: (A.efMin / sc.ef.necessary).toFixed(1) });
+    if (A && !A.feasible && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.short), month: ML(A.shortMonth) });
     return s + '\n' + $t('coach.pu.yourCall');
   }
   function chooseChips(sc) {
@@ -360,7 +376,7 @@ const Coach = (() => {
     post(t.id, [
       { trace: [
           { k: 'calc', label: TR.calc, detail: $t('coach.pu.calcDetail', { n: sc.list.length, h: DATA.HORIZON }) },
-          A && A.borrowed > 0 ? { k: 'warn', label: TR.conflict, detail: $t('coach.pu.conflictA', { amt: M(A.borrowed) }) } : { k: 'ok', label: TR.conflict, detail: $t('coach.pu.conflictOk') },
+          A && !A.feasible ? { k: 'warn', label: TR.conflict, detail: $t('coach.pu.conflictA', { amt: M(A.short), month: ML(A.shortMonth) }) } : { k: 'ok', label: TR.conflict, detail: $t('coach.pu.conflictOk') },
           { k: 'ok', label: TR.promise, detail: $t('coach.pu.promise', { amt: M(s.profile.alloc.edu) }) },
         ],
         text: o.reason === 'edit' ? $t('coach.pu.recalced') : $t('coach.pu.compared', { n: sc.list.length }), card: { type: 'scenarios' }, stage: 3 },
@@ -370,22 +386,23 @@ const Coach = (() => {
   function choose(t, id) {
     const s = S(), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === id);
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
+    // 原预算做不到的方案不能选，也不会悄悄动备用金去补
+    if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
     Store.set(() => {
       t.ctx.chosen = id;
       t.status = 'waiting';
       t.messages.forEach(mm => { if (mm.card && mm.card.type === 'confirm' && !mm.card.done) mm.card.done = 'superseded'; });
     });
-    const warn = x.risk === 'high' ? '\n' + $t('coach.pu.riskWarn', { amt: M(x.efMin) }) : '';
     post(t.id, [
       { trace: [{ k: 'plan', label: TR.plan, detail: $t('coach.pu.planDetail', { id }) }, { k: 'recheck', label: TR.recheck, detail: $t('coach.pu.recheckDetail') }],
-        text: $t('coach.pu.chosen', { id, name: x.name }) + warn, card: { type: 'cashflow', sc: id }, stage: 4 },
+        text: $t('coach.pu.chosen', { id, name: x.name }), card: { type: 'cashflow', sc: id }, stage: 4 },
       { text: $t('coach.pu.confirmFirst'), card: { type: 'confirm', what: 'purchase', sc: id, remindAt: U.dateAt('2026-12', 1, 20) }, stage: 5, status: 'waiting' },
     ]);
   }
   function confirmPurchase(t, m) {
     const s = S(), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === m.card.sc);
     if (!x || m.card.done) return;
-    const fund = Math.max(0, Engine.allocation(s).remainder);
+    const fund = Cards.fundParams(s, x.efCut);
     Store.set(st => {
       m.card.done = 'confirmed';
       st.plan = { scenario: x.id, name: x.name, mode: x.mode, prices: x.prices, efCut: x.efCut, sched: x.sched, confirmedAt: new Date().toISOString() };
@@ -394,7 +411,7 @@ const Coach = (() => {
       t.ctx.confirmed = true;
     });
     const ids = [];
-    ids.push(App.addTask({ title: $t('coach.pu.taskFund', { amt: M(fund) }), due: U.dateAt(DATA.START, 5), thread: 'purchase', group: 'purchase-plan' }));
+    ids.push(App.addTask({ title: $t('coach.pu.taskFund', fund), due: U.dateAt(DATA.START, 5), thread: 'purchase', group: 'purchase-plan' }));
     x.items.forEach((i, k) => {
       if (!i.month) return;
       if (k === 0 && !i.flexible) ids.push(App.addTask({ title: $t('coach.pu.taskCompare', { name: i.name, amt: M(i.price) }), due: U.dateAt(U.addMonths(i.month, -1), 20), thread: 'purchase', group: 'purchase-plan' }));
@@ -436,7 +453,8 @@ const Coach = (() => {
       return post(t.id, { text: $t('coach.pu.hes.futureReply', { debt: !!debt, name: debt ? debt.name : '', n: debt ? debt.months : 0, month: debt ? ML(U.addMonths(DATA.START, debt.months)) : '', amt: debt ? M(debt.monthly) : '' }),
         chips: [{ label: H.addCost, act: 'edit_budget' }, { label: H.noMore, act: 'compare' }] });
     }
-    return post(t.id, { text: H.saleReply,
+    const laptop = s.purchases.find(p => p.id === 'laptop');
+    return post(t.id, { text: $t('coach.pu.hes.saleReply', { month: laptop ? ML(laptop.plannedMonth || laptop.wantBy) : '—' }),
       chips: [{ label: H.remindCompare, act: 'remind', arg: { title: H.compareTask, due: U.dateAt('2026-11', 20) } }, { label: H.noThanks, act: 'compare' }] });
   }
   function cooloff(t, id) {
@@ -610,13 +628,18 @@ const Coach = (() => {
     },
     faster(t) {
       const s = S(), p = s.profile, e = Engine.ef(p), debt = p.debts.find(d => d.months > 0);
+      // 办法①只在“债务还完后转进备用金”真能让它早点补齐时才提
       let ad = null;
-      if (debt && !p.ef.afterDebt) { const c = JSON.parse(JSON.stringify(s)); c.profile.ef.afterDebt = true; ad = Engine.ef(c.profile); }
+      if (debt && !p.ef.afterDebt) {
+        const c = JSON.parse(JSON.stringify(s)); c.profile.ef.afterDebt = true;
+        const r = Engine.ef(c.profile);
+        if (r.doneMonth !== e.doneMonth) ad = r;
+      }
       const more = JSON.parse(JSON.stringify(s));
       more.profile.alloc.ef += 250;
       const em = Engine.ef(more.profile);
-      const one = debt
-        ? (ad ? $t('coach.ef.one', { name: debt.name, month: ML(U.addMonths(DATA.START, debt.months)), amt: M(debt.monthly), from: Engine.doneText(e.doneMonth), to: Engine.doneText(ad.doneMonth) }) : $t('coach.ef.oneDone', { name: debt.name }))
+      const one = ad ? $t('coach.ef.one', { name: debt.name, month: ML(U.addMonths(DATA.START, debt.months)), amt: M(debt.monthly), from: Engine.doneText(e.doneMonth), to: Engine.doneText(ad.doneMonth) })
+        : debt && p.ef.afterDebt ? $t('coach.ef.oneDone', { name: debt.name })
         : $t('coach.ef.oneNone');
       post(t.id, { trace: [{ k: 'calc', label: TR.calc, detail: $t('coach.ef.fasterDetail') }],
         text: $t('coach.ef.fasterText', { one, three: Engine.doneText(em.doneMonth) }),
@@ -685,10 +708,10 @@ const Coach = (() => {
   }
   const RV = {
     start(t) {
-      const s = S(), r = Engine.review(s);
+      const s = S(), r = Engine.review(s, null, s.profile.alloc);
       post(t.id, [
-        { trace: [{ k: 'read', label: TR.readTx, detail: $t('coach.rv.readDetail', { n: DATA.REVIEW.txCount }) }, { k: 'calc', label: TR.budget, detail: $t('coach.rv.calcDetail') }],
-          text: $t('coach.rv.intro'), stage: 2,
+        { trace: [{ k: 'read', label: TR.readTx, detail: $t('coach.rv.readDetail', { n: DATA.REVIEW.txCount }) }, { k: 'calc', label: TR.budget, detail: $t('coach.rv.calcDetail', { daily: r.rows.length, goals: r.goals.length }) }],
+          text: $t('coach.rv.intro', { ok: r.goalsOk, n: r.goals.length }), stage: 2,
           card: { type: 'review', budgets: Object.fromEntries(s.profile.daily.map(d => [d.id, d.amount])), alloc: { ...s.profile.alloc } } },
         { text: $t('coach.rv.ask', { name: r.top.name, amt: M(r.top.over), note: r.top.note || $t('coach.rv.higher') }), stage: 1,
           chips: Object.entries(OBST).map(([k, o]) => ({ label: o.label, act: 'obst', arg: k })) },
@@ -925,7 +948,6 @@ const Coach = (() => {
   /* =================== 渲染：事项标签、头部、消息、建议 =================== */
   const STATUS = $t('coach.status');
   const FACE = $t('coach.face');
-  const TRACE_ICON = { read: '📖', find: '🔎', calc: '🧮', tool: '🗂', warn: '⚠️', ok: '✅', plan: '📝', save: '💾', recheck: '🔁' };
   function titleOf(t) {
     if (t.kind !== 'purchase') return t.title;
     const names = Engine.active(S()).map(p => p.name);
@@ -948,11 +970,14 @@ const Coach = (() => {
     }).join('') + `<button type="button" class="ttab ttab-new" data-action="new-thread" title="${U.esc($t('coach.newTopic'))}">＋</button>`;
   }
   function headHTML(t, s) {
-    const stepper = t.kind === 'overview' ? '' : `<ol class="stepper" aria-label="${U.esc($t('coach.stepsAria'))}">${DATA.STAGES.map((n, i) => `<li class="${i < t.stage ? 'done' : i === t.stage ? 'cur' : ''}"><i></i><span>${n}</span></li>`).join('')}</ol>`;
+    const ph = DATA.PHASE_OF[t.stage] ?? 0;
+    const stepper = t.kind === 'overview' ? '' : `<ol class="stepper" aria-label="${U.esc($t('coach.stepsAria'))}">${DATA.PHASES.map((n, i) => `<li class="${i < ph ? 'done' : i === ph ? 'cur' : ''}"><i></i><span>${n}</span></li>`).join('')}</ol>`;
     return `<div class="th-row"><span class="th-i">${t.icon}</span><b class="th-t">${U.esc(titleOf(t))}</b><span class="badge badge-${t.status}">${STATUS[t.status]}</span><span class="th-ctx">${U.esc(ctxLine(t, s))}</span></div>${stepper}`;
   }
+  // 活动记录：一行白话写出刚才实际做了什么（读了什么、算了什么），每一项都来自这次真的跑过的计算
   function traceHTML(tr) {
-    return `<div class="trace">${tr.map(x => `<span class="tr tr-${x.k}"><i>${TRACE_ICON[x.k] || '•'}</i><b>${U.esc(x.label)}</b>${x.detail ? `<em>${U.esc(x.detail)}</em>` : ''}</span>`).join('<span class="tr-sep" aria-hidden="true">→</span>')}</div>`;
+    const sep = $t('fmt.detail');
+    return `<div class="trace"><span class="tr-h">🗒 ${$t('coach.did')}</span>${tr.map(x => `<span class="tr tr-${x.k}"><b>${U.esc(x.label)}</b>${x.detail ? `${sep}${U.esc(x.detail)}` : ''}</span>`).join(`<span class="tr-sep" aria-hidden="true">${$t('fmt.semi')}</span>`)}</div>`;
   }
   function chipsHTML(t, m, live) {
     return `<div class="chips">${m.chips.map((c, i) => {

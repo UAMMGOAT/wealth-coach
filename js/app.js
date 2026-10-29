@@ -2,7 +2,8 @@
 'use strict';
 
 // 只在页面里用、不需要保存的界面状态
-const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, showDone: false };
+// draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
+const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, showDone: false, draft: {} };
 
 const App = (() => {
   const $ = id => document.getElementById(id);
@@ -53,36 +54,70 @@ const App = (() => {
     return id;
   }
   const nextDue = (iso, rep) => { const d = new Date(iso); if (rep === 'weekly') d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + 1); return d.toISOString(); };
+  // 返回 true 表示已经完成；购买类任务要先请用户确认实际花了多少，返回 false
   function completeTask(id) {
     const k = S().tasks.find(x => x.id === id);
-    if (!k) return;
+    if (!k) return false;
     if (k.status === 'done') {
       Store.set(() => { k.status = 'todo'; k.history.push({ a: 'reopen', at: new Date().toISOString() }); });
-      return;
+      return true;
     }
+    const p = k.link && k.link.purchase && S().purchases.find(x => x.id === k.link.purchase);
+    if (p && !p.bought) { purchaseDialog(k, p); return false; }
+    finishTask(k);
+    return true;
+  }
+  // rec：用户确认的购买记录 { amount, date, monthly }。这里只记账，不发起任何转账
+  function finishTask(k, rec) {
     const occurrence = k.due;
     let bought = null;
     Store.set(s => {
       k.history.push({ a: 'done', at: new Date().toISOString(), due: k.due });
       if (k.repeat === 'monthly' || k.repeat === 'weekly') { k.due = nextDue(k.due, k.repeat); k.notified = false; }
       else { k.status = 'done'; k.doneAt = new Date().toISOString(); }
-      // 买到了：钱从支票账户出，后续订阅变成固定账单，这一项退出购买计划
-      const p = k.link && k.link.purchase && s.purchases.find(x => x.id === k.link.purchase);
+      // 用户确认买到了：按记录从支票账户余额里减去实际金额，后续费用记入固定账单，这一项退出购买计划
+      const p = rec && k.link && k.link.purchase && s.purchases.find(x => x.id === k.link.purchase);
       if (p && !p.bought) {
         bought = p;
         p.bought = true;
         p.status = 'bought';
-        s.profile.accounts.checking -= p.plannedPrice ?? p.price;
-        if (p.monthly) s.profile.fixed.push({ id: `sub-${p.id}`, name: $t('app.subName', { name: p.name, note: p.monthlyNote }), amount: p.monthly });
+        p.record = { amount: rec.amount, date: rec.date, monthly: rec.monthly, recordedAt: new Date().toISOString() };
+        p.monthly = rec.monthly;
+        s.profile.accounts.checking -= rec.amount;
+        if (rec.monthly) s.profile.fixed.push({ id: `sub-${p.id}`, name: $t('app.subName', { name: p.name, note: p.monthlyNote || $t('app.buy.follow') }), amount: rec.monthly });
       }
     });
     if (bought) Coach.resnap();
-    points(10, $t('app.doneReason', { title: k.title }), `task-${id}-${occurrence}`);
+    points(10, $t('app.doneReason', { title: k.title }), `task-${k.id}-${occurrence}`);
     if (bought) {
       setTimeout(() => Room.say($t('app.gotIt')), 2700);
-      U.toast($t('app.bought', { icon: bought.icon, name: bought.name, amt: U.money(bought.plannedPrice ?? bought.price), monthly: bought.monthly ? U.money(bought.monthly) : '', note: bought.monthlyNote }));
+      U.toast($t('app.bought', { icon: bought.icon, name: U.esc(bought.name), amt: U.money(rec.amount), date: U.fmtDate(rec.date), monthly: rec.monthly ? U.money(rec.monthly) : '', note: bought.monthlyNote || $t('app.buy.follow') }), { timeout: 6000 });
     }
     if (k.repeat !== 'none') U.toast($t('app.nextTime', { when: U.fmtDT(k.due) }));
+  }
+  // 标记“买到了”之前，先请用户确认实际金额、日期和之后每月的费用
+  function purchaseDialog(k, p) {
+    const dlg = $('dlg'), D = $t('app.buy');
+    const today = new Date();
+    const ymd = `${today.getFullYear()}-${U.pad(today.getMonth() + 1)}-${U.pad(today.getDate())}`;
+    dlg.innerHTML = `<form method="dialog" class="dlg">
+      <h3>${$t('app.buy.title', { icon: p.icon, name: U.esc(p.name) })}</h3>
+      <p class="dlg-note">${$t('app.buy.note', { amt: U.money(p.plannedPrice ?? p.price) })}</p>
+      <label><span>${D.amount}</span><input name="amount" type="number" min="0" step="1" required value="${p.plannedPrice ?? p.price}"></label>
+      <label><span>${D.date}</span><input name="date" type="date" required value="${ymd}"></label>
+      <label><span>${D.monthly}</span><input name="monthly" type="number" min="0" step="1" value="${p.monthly || 0}"></label>
+      <p class="dlg-note">${D.wont}</p>
+      <div class="dlg-a"><button value="cancel" class="btn btn-ghost" formnovalidate>${D.cancel}</button><button value="ok" class="btn btn-primary">${D.ok}</button></div>
+    </form>`;
+    dlg.returnValue = '';
+    dlg.onclose = () => {
+      if (dlg.returnValue !== 'ok') { render(); return; }   // 没确认：勾选框恢复原样
+      const f = new FormData(dlg.querySelector('form'));
+      const amount = Math.max(0, Math.round(Number(f.get('amount')) || 0));
+      const monthly = Math.max(0, Math.round(Number(f.get('monthly')) || 0));
+      finishTask(k, { amount, date: String(f.get('date') || ymd), monthly });
+    };
+    dlg.showModal();
   }
   function snoozeTask(id, days = 1) {
     Store.set(s => {
@@ -194,13 +229,23 @@ const App = (() => {
     'task-chat': el => Coach.discussTask(el.dataset.id),
     'add-reminder': () => reminderDialog(),
     'export-ics': () => exportICS(),
+    'draft-ok': () => confirmDraft(),
+    'draft-cancel': () => { UI.draft = {}; render(); },
   };
 
-  function setPath(obj, path, v) {
-    const keys = path.split('.');
-    let o = obj;
-    for (let i = 0; i < keys.length - 1; i++) o = o[keys[i]];
-    o[keys[keys.length - 1]] = v;
+  /* ---------- 右栏改动：先预览，确认后才生效 ---------- */
+  function setDraft(path, v) {
+    if (v === Engine.getPath(S().profile, path)) delete UI.draft[path];
+    else UI.draft[path] = v;
+    render();
+  }
+  function confirmDraft() {
+    const changes = Object.entries(UI.draft).map(([path, to]) => ({ op: 'path', path, to }));
+    if (!changes.length) return;
+    UI.draft = {};
+    Store.set(s => Engine.applyChanges(s, changes));
+    U.toast($t('panel.draft.done'));
+    Coach.recheckSoon({ reason: $t('app.reason.profile') });
   }
 
   function bind() {
@@ -219,17 +264,14 @@ const App = (() => {
     });
     document.addEventListener('input', e => {
       const el = e.target;
-      if (el.dataset.input === 'alloc') Store.set(s => { s.profile.alloc[el.dataset.key] = Number(el.value); });
+      if (el.dataset.input === 'alloc') setDraft(`alloc.${el.dataset.key}`, Number(el.value));
       else if (el.dataset.change === 'card' && el.dataset.live) Coach.cardInput(el, true);
     });
     document.addEventListener('change', e => {
       const el = e.target;
-      if (el.dataset.input === 'alloc') return Coach.recheckSoon({ reason: $t('app.reason.alloc') });
+      if (el.dataset.input === 'alloc') return;
       if (el.dataset.change === 'card') return Coach.cardInput(el, false);
-      if (el.dataset.change === 'profile') {
-        Store.set(s => setPath(s.profile, el.dataset.path, Math.max(0, Number(el.value) || 0)));
-        return Coach.recheckSoon({ reason: $t('app.reason.profile') });
-      }
+      if (el.dataset.change === 'profile') return setDraft(el.dataset.path, Math.max(0, Number(el.value) || 0));
       if (el.dataset.change === 'name') Store.set(s => { s.user.name = el.value.trim().slice(0, $t('room.editor.nameMax')) || $t('app.me'); });
     });
     $('composer').addEventListener('submit', e => {

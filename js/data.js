@@ -6,7 +6,7 @@
 
 const DATA = (() => {
   const L = k => $t(`data.${k}`);
-  const VERSION = 2;
+  const VERSION = 3;   // v3：示例家庭改用验收夹具的数字（见 wealth-coach-product 的 FLOWS-AND-ACCEPTANCE 第 1 节）
   const NOW = new Date(2026, 9, 27, 10, 0);   // 演示里的“今天”，与讨论稿同日
   const START = '2026-11';                     // 方案从下个月开始排
   const BASE_YEAR = 2026;
@@ -28,8 +28,10 @@ const DATA = (() => {
     'cat-invest':  { title: L('kinds.cat-invest'), icon: '🌱' },
   };
 
-  // 教练的工作步骤（讨论稿里的 Agent 流程）
-  const STAGES = L('stages');
+  // 事项头部的进度：站在用户这边看还差几步做决定。
+  // 事项内部的 stage（0–6）对应到这 4 步：0–1 说清情况，2–3 看清选项，4–5 你来决定，6 执行与复盘
+  const PHASES = L('phases');
+  const PHASE_OF = [0, 0, 1, 1, 2, 2, 3];
 
   // label / short / why 来自文案
   const STABILITY = {
@@ -84,10 +86,11 @@ const DATA = (() => {
       need: need('invest', [() => true, () => true, s => s.cats.invest.answer != null, () => false]), decide: C.invest.decide },
   ];
 
-  // 10 月流水（示例）：日常消费的实际金额
+  // 10 月流水（示例）：日常消费的实际金额，以及转进各长期目标的钱
   const REVIEW = {
     month: '2026-10', label: L('review.label'), txCount: 74,
-    actual: { d1: 1380, d2: 230, d3: 520, d4: 160, d5: 140 },
+    actual: { d1: 900, d2: 140, d3: 380, d4: 230, d5: 210 },
+    saved: { ef: 500, edu: 300, retire: 0 },
     notes: L('review.notes'),
   };
 
@@ -96,12 +99,12 @@ const DATA = (() => {
   const X = L('tax');
   const TAX_DOCS = [
     { id: 'noa', name: X.noa, status: 'extracted',
-      fields: [[X.rrspRoom, 18400], [X.lastResult, X.lastResultVal], [X.filingStatus, X.filed]] },
-    { id: 'pay1', name: X.pay1, status: 'extracted', fields: [[X.ytdIncome, 72000], [X.taxPaid, 14100]] },
-    { id: 'pay2', name: X.pay2, status: 'extracted', fields: [[X.ytdIncome, 52000], [X.taxPaid, 8900]] },
+      fields: [[X.rrspRoom, 9600], [X.lastResult, X.lastResultVal], [X.filingStatus, X.filed]] },
+    { id: 'pay1', name: X.pay1, status: 'extracted', fields: [[X.ytdIncome, 41500], [X.taxPaid, 6300]] },
+    { id: 'pay2', name: X.pay2, status: 'extracted', fields: [[X.ytdIncome, 27500], [X.taxPaid, 3100]] },
     { id: 't4', name: X.t4, status: 'pending', expect: X.t4Expect, remindMonth: '2027-03',
-      file: X.t4File, sample: [[X.meIncome, 86400], [X.meTax, 16900], [X.paIncome, 62400], [X.paTax, 10700]] },
-    { id: 'rrsp', name: X.rrsp, status: 'missing', file: X.rrspFile, sample: [[X.rrspAmt, 6000], [X.inLimit, X.inLimitYes]] },
+      file: X.t4File, sample: [[X.meIncome, 50000], [X.meTax, 7600], [X.paIncome, 33000], [X.paTax, 3700]] },
+    { id: 'rrsp', name: X.rrsp, status: 'missing', file: X.rrspFile, sample: [[X.rrspAmt, 2000], [X.inLimit, X.inLimitYes]] },
     { id: 'care', name: X.care, status: 'missing', file: X.careFile, sample: [[X.careAmt, 3600], [X.whoClaims, X.lowerEarner]] },
     { id: 't5', name: X.t5, status: 'missing', optional: true, naNote: X.t5Note,
       file: 'T5_2026.pdf', sample: [[X.interest, 85]] },
@@ -126,43 +129,47 @@ const DATA = (() => {
       awarded: {},
       user: { name: I.userName, age: 34, hair: 'short', hairColor: '#3a2a22', top: '#e8775a', skin: '#f8dcc2' },
       decor: { owned: [], hidden: [] },
+      // 验收夹具：税后月收入 6,000；必付支出 3,700（账单 2,500 + 必要日常 800 + 车贷 400）；可选支出 800；
+      // 每月可分配 1,500 = 备用金 500 + 教育金 300 + 购买预算 700。备用金现有 6,000，按用户确认的 3 个月算目标 11,100
       profile: {
         household: I.household,
         kidAge: 6,
         income: [
-          { id: 'i1', name: N.i1, amount: 5400 },
-          { id: 'i2', name: N.i2, amount: 3900 },
-          { id: 'i3', name: N.i3, amount: 150 },
+          { id: 'i1', name: N.i1, amount: 3300 },
+          { id: 'i2', name: N.i2, amount: 2300 },
+          { id: 'i3', name: N.i3, amount: 400 },
         ],
         fixed: [
-          { id: 'f1', name: N.f1, amount: 2450 },
-          { id: 'f2', name: N.f2, amount: 520 },
-          { id: 'f3', name: N.f3, amount: 330 },
-          { id: 'f4', name: N.f4, amount: 170 },
-          { id: 'f5', name: N.f5, amount: 300 },
-          { id: 'f6', name: N.f6, amount: 250 },
+          { id: 'f1', name: N.f1, amount: 1450 },
+          { id: 'f2', name: N.f2, amount: 330 },
+          { id: 'f3', name: N.f3, amount: 250 },
+          { id: 'f4', name: N.f4, amount: 120 },
+          { id: 'f5', name: N.f5, amount: 150 },
+          { id: 'f6', name: N.f6, amount: 200 },
         ],
         daily: [
-          { id: 'd1', name: N.d1, amount: 1100, essential: true },
-          { id: 'd2', name: N.d2, amount: 250, essential: true },
-          { id: 'd3', name: N.d3, amount: 400 },
-          { id: 'd4', name: N.d4, amount: 200 },
-          { id: 'd5', name: N.d5, amount: 150 },
+          { id: 'd1', name: N.d1, amount: 650, essential: true },
+          { id: 'd2', name: N.d2, amount: 150, essential: true },
+          { id: 'd3', name: N.d3, amount: 300 },
+          { id: 'd4', name: N.d4, amount: 250 },
+          { id: 'd5', name: N.d5, amount: 250 },
         ],
-        debts: [{ id: 'b1', name: N.b1, monthly: 450, months: 6 }],
-        accounts: { checking: 5000, ef: 14000, edu: 16000, retire: 52000 },
+        debts: [{ id: 'b1', name: N.b1, monthly: 400, months: 24 }],
+        accounts: { checking: 3000, ef: 6000, edu: 9000, retire: 30000 },
         accountNames: { ...I.accounts },
-        bufferMin: 3000,   // 支票账户里留着周转、不拿来买东西的钱
+        bufferMin: 3000,   // 支票账户里留着周转、不拿来买东西的钱；夹具里专门的购买资金从 0 开始
         ef: { stability: 'stable', family: 'kids', months: null, necessary: null, afterDebt: false },
-        alloc: { ef: 1000, edu: 210, retire: 500 },
+        alloc: { ef: 500, edu: 300, retire: 0 },
       },
+      // 夹具：电脑第 3 月、旅行和扫地机器人第 6 月（从 2026 年 11 月算起），都有固定日期，买完没有额外月费；
+      // 只有电脑有便宜一档（1,200）
       purchases: [
-        { id: 'laptop', name: P.laptop.name, icon: '💻', price: 2400, monthly: 15, monthlyNote: P.laptop.monthlyNote, wantBy: '2026-12', flexible: false,
-          why: P.laptop.why, cheaper: { price: 1800, note: P.laptop.cheaper }, status: 'intent' },
-        { id: 'trip', name: P.trip.name, icon: '✈️', price: 6500, monthly: 0, monthlyNote: '', wantBy: '2027-03', flexible: false,
-          why: P.trip.why, cheaper: { price: 4200, note: P.trip.cheaper }, status: 'intent' },
-        { id: 'robot', name: P.robot.name, icon: '🤖', price: 1100, monthly: 10, monthlyNote: P.robot.monthlyNote, wantBy: '2026-11', flexible: true,
-          why: P.robot.why, cheaper: { price: 600, note: P.robot.cheaper }, status: 'intent' },
+        { id: 'laptop', name: P.laptop.name, icon: '💻', price: 1800, monthly: 0, monthlyNote: P.laptop.monthlyNote, wantBy: '2027-01', flexible: false,
+          why: P.laptop.why, cheaper: { price: 1200, note: P.laptop.cheaper }, status: 'intent' },
+        { id: 'trip', name: P.trip.name, icon: '✈️', price: 2400, monthly: 0, monthlyNote: '', wantBy: '2027-04', flexible: false,
+          why: P.trip.why, status: 'intent' },
+        { id: 'robot', name: P.robot.name, icon: '🤖', price: 600, monthly: 0, monthlyNote: P.robot.monthlyNote, wantBy: '2027-04', flexible: false,
+          why: P.robot.why, status: 'intent' },
       ],
       priority: ['laptop', 'trip', 'robot'],
       urgency: null,
@@ -178,7 +185,7 @@ const DATA = (() => {
   }
 
   return {
-    VERSION, NOW, START, BASE_YEAR, COACH, HORIZON, REGION, KINDS, STAGES, STABILITY, FAMILY, PURPOSE,
+    VERSION, NOW, START, BASE_YEAR, COACH, HORIZON, REGION, KINDS, PHASES, PHASE_OF, STABILITY, FAMILY, PURPOSE,
     DECOR, POINT_RULES, AVATAR, CATEGORIES, REVIEW, TAX_DOCS, PROVINCES, newThread, initialState,
   };
 })();

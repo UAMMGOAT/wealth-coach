@@ -112,15 +112,16 @@ const Cards = (() => {
     const yMax = Math.max(e.target, ...sc.list.flatMap(x => x.series.slice(0, H).map(v => v.ef))) * 1.06;
     const cols = sc.list.map(x => {
       const isRec = sc.rec.id === x.id;
-      const tag = isRec ? `<span class="tag tag-coach">${SC.rec}</span>` : x.risk === 'high' ? `<span class="tag tag-risk">${SC.risk}</span>` : '';
+      const tag = isRec ? `<span class="tag tag-coach">${SC.rec}</span>` : !x.feasible ? `<span class="tag tag-risk">${SC.short}</span>` : '';
       const pick = locked
         ? (chosen === x.id ? `<div class="sc-picked">${SC.saved}</div>` : '')
+        : !x.feasible ? `<div class="sc-no">${SC.cant}</div>`
         : btn(chosen === x.id ? SC.picked : SC.pick, A(t, m, 'pick', x.id), `btn-sm${isRec ? ' btn-primary' : ''}`);
       return `<div class="sc risk-${x.risk}${isRec ? ' sc-rec' : ''}${chosen === x.id ? ' sc-on' : ''}" data-k="${x.id}">
         <div class="sc-h"><span class="sc-id">${x.id}</span><b>${x.name}</b>${tag}</div>
         <div class="sc-sub">${U.esc(x.sub)}</div>
         <ul class="sc-tl">${x.items.map(i => `<li><span class="sc-ic">${i.icon}</span><span>${i.month ? ML(i.month) : SC.never}${i.reduced ? ` · ${M(i.price)}` : ''}</span>${i.late ? `<em class="late">${$t('card.sc.late', { n: i.late })}</em>` : ''}</li>`).join('')}</ul>
-        <div class="sc-spark" data-tip="${U.esc($t('card.sc.sparkTip', { min: M(x.efMin), done: Engine.doneText(x.efTargetMonth) }))}" tabindex="0">${Charts.spark(x.series.slice(0, H).map(v => v.ef), e.target, yMax, { markMin: x.borrowed > 0, aria: $t('card.sc.sparkAria', { id: x.id }) })}<span>${SC.spark}</span></div>
+        <div class="sc-spark" data-tip="${U.esc($t('card.sc.sparkTip', { min: M(x.efMin), done: Engine.doneText(x.efTargetMonth) }))}" tabindex="0">${Charts.spark(x.series.slice(0, H).map(v => v.ef), e.target, yMax, { aria: $t('card.sc.sparkAria', { id: x.id }) })}<span>${SC.spark}</span></div>
         <ul class="sc-pros">${x.pros.map(p => `<li>${U.esc(p)}</li>`).join('')}</ul>
         ${x.cons.length ? `<ul class="sc-cons">${x.cons.map(p => `<li>${U.esc(p)}</li>`).join('')}</ul>` : ''}
         <div class="sc-act">${pick}</div>
@@ -153,8 +154,9 @@ const Cards = (() => {
       markers, events: ser.map(v => v.events),
       aria: $t('card.cf.aria', { id: x.id, n: DATA.HORIZON }),
     });
+    const fundText = x.efCut ? $t('card.cf.fundCut', fundParams(s, x.efCut)) : M(fund);
     const rows = [
-      [CF.toFund, $t('card.cf.toFundVal', { fund: M(fund), debt: !!debt, month: debt ? ML(U.addMonths(DATA.START, debt.months)) : '', name: debt ? debt.name : '', after: debt ? M(fund + debt.monthly) : '' })],
+      [CF.toFund, $t('card.cf.toFundVal', { fund: fundText, debt: !!debt, month: debt ? ML(U.addMonths(DATA.START, debt.months)) : '', name: debt ? debt.name : '', after: debt ? M(fund + debt.monthly) : '' })],
       [CF.ef, x.efCut ? $t('card.cf.efCut', { cut: U.cap(Engine.cutText(x.efCut, p)), amt: M(p.alloc.ef) }) : $t('card.cf.efSame', { amt: M(p.alloc.ef) })],
       [CF.newFixed, subs.length ? $t('card.cf.subs', { amt: M(U.sum(subs, i => i.monthly)), notes: U.list(subs.map(i => i.monthlyNote)) }) : CF.none],
       [CF.efFull, $t('card.cf.efFullVal', { done: U.cap(Engine.doneText(x.efTargetMonth)), delay: x.efDelay })],
@@ -169,6 +171,11 @@ const Cards = (() => {
 
   /* ---------- 等待确认 ---------- */
   const DONE = $t('card.done');
+  // 每月进购买基金的钱：方案 D 前几个月备用金少存的部分也进购买基金（每月总分配不变）
+  function fundParams(s, cut) {
+    const rest = Math.max(0, Engine.allocation(s).remainder);
+    return cut ? { amt: M(rest), first: M(rest + Math.min(cut.amount, s.profile.alloc.ef)), months: cut.months } : { amt: M(rest) };
+  }
   R.confirm = (c, t, m) => {
     const s = Store.s, done = c.done, CO = $t('card.confirm');
     let body = '';
@@ -177,7 +184,7 @@ const Cards = (() => {
       if (!x) return '';
       body = `<ul class="todo-list">
         <li>${$t('card.confirm.schedule', { id: x.id, name: x.name, items: x.items.map(i => `${i.icon} ${i.month ? ML(i.month) : CO.tbd} ${M(i.price)}`).join(CO.itemSep) })}</li>
-        <li>${$t('card.confirm.fund', { amt: M(Math.max(0, Engine.allocation(s).remainder)) })}</li>
+        <li>${$t('card.confirm.fund', fundParams(s, x.efCut))}</li>
         ${x.efCut ? `<li>${$t('card.confirm.cut', { cut: U.cap(Engine.cutText(x.efCut, s.profile)), month: ML(U.addMonths(DATA.START, x.efCut.months)) })}</li>` : ''}
         <li>${CO.tasks}</li>
         <li class="li-input"><span>${CO.reviewAt}</span><input type="datetime-local" value="${U.toInput(c.remindAt)}" ${I(t, m, 'remind-at')}${done ? ' disabled' : ''}></li>
@@ -222,16 +229,17 @@ const Cards = (() => {
 
   /* ---------- 月度复盘 ---------- */
   R.review = (c) => {
-    const r = Engine.review(Store.s, c.budgets), a = c.alloc, RV = $t('card.review');
+    const r = Engine.review(Store.s, c.budgets, c.alloc), RV = $t('card.review');
     const rows = r.rows.map(x => ({ key: x.id, label: x.name, value: x.actual, ref: x.budget, note: x.note }));
+    const allOk = r.goalsOk === r.goals.length;
     return `<div class="card">${head('📅', $t('card.review.title', { label: DATA.REVIEW.label }), $t('card.review.sub', { n: DATA.REVIEW.txCount }))}
       <div class="kv3">
         <div><span>${RV.daily}</span><b>${M(r.totalActual)}</b><small>${$t('card.review.budget', { amt: M(r.totalBudget) })}</small></div>
         <div><span>${RV.over}</span><b>${M(r.totalActual - r.totalBudget)}</b><small>${$t('card.review.mostly', { name: U.esc(r.top.name) })}</small></div>
-        <div><span>${RV.goals}</span><b>3 / 3</b><small>${RV.onTime}</small></div>
+        <div><span>${RV.goals}</span><b>${r.goalsOk} / ${r.goals.length}</b><small>${allOk ? RV.onTime : RV.someShort}</small></div>
       </div>
       ${Charts.hbars(rows)}
-      <ul class="goals-done"><li>✓ ${RV.ef} +${M(a.ef)}</li><li>✓ RESP +${M(a.edu)}</li><li>✓ RRSP +${M(a.retire)}</li></ul>
+      <ul class="goals-done">${r.goals.map(g => `<li class="${g.ok ? '' : 'short'}">${g.ok ? '✓' : '✗'} ${U.esc(g.name)} +${M(g.actual)}${g.ok ? '' : ` ${$t('card.review.of', { amt: M(g.planned) })}`}</li>`).join('')}</ul>
     </div>`;
   };
 
@@ -306,8 +314,7 @@ const Cards = (() => {
       <div class="tx-result">${D.result}</div>
       <h5 class="h5">${D.checklist}</h5>
       <ul class="checklist">${checks.map((x, i) => `<li><label><input type="checkbox"${chk[i] ? ' checked' : ''} ${A(t, m, 'chk', i)}><span>${U.esc(x)}</span></label></li>`).join('')}</ul>
-      <div class="card-actions"><button type="button" class="btn btn-sm" disabled data-tip="${U.esc(D.submitTip)}">${D.submit}</button>
-        <span class="muted small">${D.submitNote}</span></div>
+      <div class="user-only"><h5>${D.userOnly}</h5><ol>${D.userSteps.map(x => `<li>${U.esc(x)}</li>`).join('')}</ol><p class="fine">${D.userNote}</p></div>
     </div>`;
   };
 
@@ -373,5 +380,5 @@ const Cards = (() => {
     </div>`;
   };
 
-  return { render, REPEAT };
+  return { render, REPEAT, fundParams };
 })();

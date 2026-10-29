@@ -45,6 +45,11 @@ const U = (() => {
     const d = new Date(iso);
     return $t('fmt.dateTime', { y: d.getFullYear(), cur: d.getFullYear() === DATA.NOW.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), hh: pad(d.getHours()), mi: pad(d.getMinutes()) });
   }
+  // 'YYYY-MM-DD' → 只有日期的写法
+  function fmtDate(ymd) {
+    const [y, m, d] = String(ymd).split('-').map(Number);
+    return $t('fmt.date', { y, m, d, cur: y === DATA.NOW.getFullYear() });
+  }
   const list = arr => $t('fmt.list', { a: arr });          // 中文用顿号，英文用 and
   const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);   // 英文句首大写；中文不受影响
   // 估算文字宽度（SVG 里没法自动撑开）：中文和 emoji 算 1 个字号，英文字母大约一半
@@ -152,7 +157,7 @@ const U = (() => {
 
   return {
     money, compact, esc, md, uid, clamp, sum, wait, debounce, pad,
-    ym, addMonths, monthDiff, monthLabel, monthShort, dateAt, fmtDT, toInput, fromInput, daysFrom,
+    ym, addMonths, monthDiff, monthLabel, monthShort, dateAt, fmtDT, fmtDate, toInput, fromInput, daysFrom,
     list, cap, textW, parseAmount, morph, toast, download,
   };
 })();
