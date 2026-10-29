@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en-CA">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title data-i18n="app.title">小小的我 · 财务分身与 AI 教练（Demo）</title>
+  <title data-i18n="app.title">Little Me · Your Financial Twin &amp; AI Coach (Demo)</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23e8775a'/><circle cx='16' cy='13' r='6' fill='%23fff'/><rect x='9' y='19' width='14' height='8' rx='4' fill='%23fff'/></svg>">
   <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -12,49 +12,46 @@
     <div class="brand">
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#e8775a"/><circle cx="16" cy="13" r="6" fill="#fff"/><rect x="9" y="19.5" width="14" height="8" rx="4" fill="#fff"/></svg>
       <div>
-        <div class="brand-name" data-i18n="app.brandName">小小的我</div>
-        <div class="brand-sub" data-i18n="app.brandSub">我的财务分身与 AI 教练 · Demo</div>
+        <div class="brand-name" data-i18n="app.brandName">Little Me</div>
+        <div class="brand-sub" data-i18n="app.brandSub">My financial twin &amp; AI coach · Demo</div>
       </div>
     </div>
     <div class="topbar-r">
-      <span class="pill" data-tip="地区：加拿大 · 金额单位：加元（CAD）" data-i18n="app.regionPill" data-i18n-attr="data-tip:app.regionTip">🇨🇦 加拿大 · CAD</span>
-      <span class="pill pill-muted" data-tip="虚构数据的交互原型：计算和积分会运行；教练文案按规则生成，没有连接真实 AI、银行或 CRA。" data-i18n="app.protoPill" data-i18n-attr="data-tip:app.protoTip">虚构数据 · 规则教练 · 不构成投资建议</span>
-      <span class="points" id="points" data-tip="积分只用来装饰房间，不能兑换现金" data-i18n-attr="data-tip:app.pointsTip">⭐ <b id="pointsVal">0</b></span>
-      <div class="lang-switch" role="group" aria-label="语言 / Language" data-tip="切换语言会重新载入页面；每种语言各自保存演示进度" data-i18n-attr="data-tip:app.langTip">
-        <button type="button" data-action="lang" data-lang="zh" lang="zh-CN">中文</button>
-        <button type="button" data-action="lang" data-lang="en" lang="en">EN</button>
-      </div>
-      <button type="button" class="btn btn-sm btn-ghost" data-action="reset" data-i18n="app.reset">重置演示</button>
+      <span class="pill" data-tip="Region: Canada · All amounts in Canadian dollars (CAD)" data-i18n="app.regionPill" data-i18n-attr="data-tip:app.regionTip">🇨🇦 Canada · CAD</span>
+      <span class="pill pill-muted" data-tip="An interactive prototype with fictional data: the calculations and points are real, but the coach’s replies are rule-based — no real AI, bank or CRA connection." data-i18n="app.protoPill" data-i18n-attr="data-tip:app.protoTip">Fictional data · Rule-based coach · Not investment advice</span>
+      <span class="points" id="points" data-tip="Points only decorate your room and can’t be exchanged for cash" data-i18n-attr="data-tip:app.pointsTip">⭐ <b id="pointsVal">0</b></span>
+      <!-- 语言切换先去掉（2026-10-29 起只维护英文版）。接回来的办法见 js/i18n.js 开头 -->
+      <button type="button" class="btn btn-sm btn-ghost" data-action="reset" data-i18n="app.reset">Reset demo</button>
     </div>
   </header>
 
-  <nav class="mtabs" id="mobileTabs" aria-label="切换区域" data-i18n-attr="aria-label:app.tabsAria">
-    <button type="button" data-action="mtab" data-tab="room" data-i18n="app.tabRoom">我的房间</button>
-    <button type="button" data-action="mtab" data-tab="coach" class="on" data-i18n="app.tabCoach">与教练对话</button>
-    <button type="button" data-action="mtab" data-tab="plan" data-i18n="app.tabPlan">计划与任务</button>
+  <nav class="mtabs" id="mobileTabs" aria-label="Switch section" data-i18n-attr="aria-label:app.tabsAria">
+    <button type="button" data-action="mtab" data-tab="room" data-i18n="app.tabRoom">My room</button>
+    <button type="button" data-action="mtab" data-tab="coach" class="on" data-i18n="app.tabCoach">Coach</button>
+    <button type="button" data-action="mtab" data-tab="plan" data-i18n="app.tabPlan">Plan &amp; tasks</button>
   </nav>
 
   <main class="layout" id="layout" data-mtab="coach">
-    <section class="col col-room" aria-label="我的房间" data-i18n-attr="aria-label:app.colRoom">
-      <div class="col-h"><h2 data-i18n="app.colRoom">我的房间</h2></div>
+    <section class="col col-room" aria-label="My room" data-i18n-attr="aria-label:app.colRoom">
+      <div class="col-h"><h2 data-i18n="app.colRoom">My room</h2></div>
       <div class="col-scroll" id="roomCol"></div>
     </section>
 
-    <section class="col col-coach" aria-label="与教练对话" data-i18n-attr="aria-label:app.colCoach">
-      <div class="ttabs" id="threadTabs" role="tablist" aria-label="事项" data-i18n-attr="aria-label:app.threadsAria"></div>
+    <section class="col col-coach" aria-label="Talk to your coach" data-i18n-attr="aria-label:app.colCoach">
+      <div class="ttabs" id="threadTabs" role="tablist" aria-label="Topics" data-i18n-attr="aria-label:app.threadsAria"></div>
       <div class="thead" id="threadHead"></div>
       <div class="messages" id="messages" aria-live="polite"></div>
       <div class="composer">
         <div class="suggest" id="suggest"></div>
         <form class="composer-row" id="composer" autocomplete="off">
-          <input id="input" placeholder="直接说，比如：这几样东西能一起买吗？" aria-label="和教练说" data-i18n-attr="placeholder:app.inputPh;aria-label:app.inputAria">
-          <button class="btn btn-primary" type="submit" data-i18n="app.send">发送</button>
+          <input id="input" placeholder="Just ask, e.g. “Can I buy all of these together?”" aria-label="Message the coach" data-i18n-attr="placeholder:app.inputPh;aria-label:app.inputAria">
+          <button class="btn btn-primary" type="submit" data-i18n="app.send">Send</button>
         </form>
       </div>
     </section>
 
-    <section class="col col-plan" aria-label="当前计划与任务" data-i18n-attr="aria-label:app.colPlan">
-      <div class="col-h"><h2 data-i18n="app.colPlan">当前计划与任务</h2></div>
+    <section class="col col-plan" aria-label="Current plan &amp; tasks" data-i18n-attr="aria-label:app.colPlan">
+      <div class="col-h"><h2 data-i18n="app.colPlan">Current plan &amp; tasks</h2></div>
       <div class="col-scroll" id="planCol"></div>
     </section>
   </main>
@@ -64,7 +61,6 @@
   <dialog id="dlg"></dialog>
 
   <script src="js/i18n.js"></script>
-  <script src="js/locales/zh.js"></script>
   <script src="js/locales/en.js"></script>
   <script src="js/util.js"></script>
   <script src="js/data.js"></script>
