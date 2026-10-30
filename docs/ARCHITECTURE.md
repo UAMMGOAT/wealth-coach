@@ -25,21 +25,22 @@
 ┌──────────────────────────────┐      ┌──────────────────┐     ┌────────────┐
 │ 原 demo（ES 模块）              │      │ /api/coach        │     │ DeepSeek   │
 │   engine · store · 卡片 · 房间  │      │   固定系统提示词    │ ──► │ Qwen       │
-│ agent.ts                       │ ──►  │   固定工具定义      │     │ 可切 Claude │
+│ src/agent/                     │ ──►  │   固定工具定义      │     │ 可切 Claude │
 │   工具循环，工具在这里执行        │ ◄──  │   请求校验、转发    │ ◄── │            │
 └──────────────────────────────┘      └──────────────────┘     └────────────┘
 ```
 
-API key 只在服务端；服务端不存数据。
+API key 只在服务端；服务端不存数据。没配 key 时，`GET /api/coach` 返回没开，页面全部走规则流程，顶栏写 “Rule-based coach”；配了就写 “AI coach”。
 
 ### 2.2 一次自由输入怎么走
 
-1. 输入框的文字交给 `agent.ts`。按钮、卡片和快捷选项照旧走 demo 的规则流程：结果确定，也不花钱。
-2. `agent.ts` 把当前事项的对话发给 `/api/coach`，服务端加上系统提示词和工具定义后转给模型。
-3. 模型要调工具时，工具在浏览器里执行，因为状态和 engine 都在浏览器。每执行一次，就写进活动记录（What I just did）。
-4. 工具结果发回模型，最多 6 轮（可配置），然后模型写出回答。
-5. 数字校验：回答里的金额必须能在这一轮的工具结果里找到。对不上就让模型重写一次；还对不上，只显示卡片和计算结果。
-6. 回答标上 “AI” 后显示。模型出错或超时，提示一句，退回规则流程。
+1. 输入框的文字交给 `src/agent/`。按钮、卡片和建议问题照旧走 demo 的规则流程：结果确定，也不花钱。规则流程正在等用户输入一个数（开场的“自己填”）时，也交给规则流程。
+2. agent 把当前事项的对话发给 `/api/coach`，每轮开头加一行 `[app] Topic: …` 说明用户在哪个事项。服务端校验对话，加上系统提示词和工具定义后转给模型。
+3. 模型要调工具时，工具在浏览器里执行，因为状态和 engine 都在浏览器。处理函数拿到的是状态的副本，只返回结果和要贴的卡片，不写数据。每执行一次，就写进活动记录（What I just did）。
+4. 工具结果发回模型，最多 6 轮（`LLM_MAX_TOOL_ROUNDS`），然后模型写出回答。到了上限先在结果里让模型停下，还不停就算失败。
+5. 数字校验：回答、选项按钮和卡片标题里的金额，必须能在这一轮的工具结果或用户这句话里找到。对不上就让模型重写一次；还对不上，不显示文字，只显示卡片（D-17）。
+6. 回答标上 “AI”，和卡片、对话一起写进状态。模型出错、超时或断网，提示一句，这一轮的对话作废，退回规则流程。
+7. 用户点了 AI 贴的卡片（选方案、确认保存、应用改动、暂不），以 `[app]` 开头记进这个事项的对话，模型下一轮就知道（D-18）。
 
 ### 2.3 目录
 
@@ -48,13 +49,25 @@ wealth-coach/
 ├── index.html
 ├── src/
 │   ├── legacy/          原 demo 的模块；engine、data、store 已转 TS，types.ts 描述状态
-│   ├── agent.ts         工具循环、数字校验、退回规则流程（M1）
+│   ├── agent/
+│   │   ├── index.ts     接界面：交给模型、贴回答和卡片、退回规则流程、记下用户点了什么
+│   │   ├── loop.ts      工具循环，不碰界面，测试里用假模型跑
+│   │   ├── tools.ts     工具的处理函数：拿状态副本，只读、只算
+│   │   ├── numbers.ts   数字校验
+│   │   └── api.ts       调用 /api/coach
 │   ├── main.ts          入口；调试用的对象挂在 window.LM 下
 │   └── styles.css
-├── shared/tools.ts      工具定义，服务端和前端共用（M1）
-├── server/              模型调用、系统提示词、请求校验、本地开发接口（M1）
-├── api/coach.ts         部署入口，Vercel Functions（M1）
-├── tests/               engine 测试
+├── shared/
+│   ├── tools.ts         工具定义，服务端和前端共用
+│   └── coach-api.ts     /api/coach 的请求和回答格式
+├── server/
+│   ├── coach.ts         校验、加提示词和工具、调 SDK、归类错误
+│   ├── prompt.ts        系统提示词
+│   ├── validate.ts      请求校验
+│   ├── config.ts        读环境变量
+│   └── vite-plugin.ts   npm run dev 时提供 /api/coach
+├── api/coach.ts         部署入口，Vercel Functions（#29 接部署）
+├── tests/               engine、工具、工具循环、服务端的测试，不调真实模型
 ├── docs/                架构、决策、协作流程、路线图
 └── .github/             CI、issue 和 PR 模板、CODEOWNERS
 ```
@@ -65,9 +78,10 @@ wealth-coach/
 |---|---|---|
 | 语言 | TypeScript 6.0 | 新代码一律 TS；engine、data、store 已转，其余改到时再转。暂不升 7：typescript-eslint 还不支持（D-14） |
 | 前端构建 | Vite | demo 先改成 ES 模块再打包，逻辑不动 |
-| 模型接入 | `@anthropic-ai/sdk` 加各家的 Anthropic 兼容接口 | DeepSeek、Qwen 起步，换服务商只改环境变量 |
+| 模型接入 | `@anthropic-ai/sdk` 加各家的 Anthropic 兼容接口 | DeepSeek、Qwen 起步，换服务商只改环境变量；SDK 只在服务端，不打进前端 |
+| 工具输入 | zod | 同一份定义生成发给模型的 JSON schema、前端处理函数的类型和运行时校验（D-15） |
 | 状态 | 浏览器 localStorage（demo 原有的 Store） | 只放虚构数据 |
-| 测试 | Vitest | engine 以验收夹具为标准答案 |
+| 测试 | Vitest | engine 以验收夹具为标准答案；工具循环和服务端用假模型测 |
 | CI | GitHub Actions | 类型检查、lint、测试、构建；不调真实模型。lint 对 TS 用 typescript-eslint，对旧 JS 只查未定义的变量（漏写的 import） |
 | 部署 | Vercel | 免费版不能部署组织的私有仓库，等仓库公开后再接 |
 
@@ -75,25 +89,28 @@ wealth-coach/
 
 | 工具 | 做什么 | 级别 |
 |---|---|---|
-| `get_financial_snapshot` | 读收支、分配、备用金、账户和目标 | auto |
-| `list_purchases` | 读购买清单、价格、期望时间、优先级 | auto |
-| `compare_purchase_options` | 跑方案 A–D 比较，在对话里贴出方案卡 | auto |
-| `preview_change` | 在副本上试算改动，返回影响 | auto |
-| `choose_option`、`propose_change` | 贴出确认卡，用户点了才写入 | 提议 |
-| `open_topic` | 打开备用金、月度复盘、报税、六类规划等事项 | auto |
-| `offer_choices` | 补问时给出可点的选项 | auto |
+| `get_financial_snapshot` | 读收支、分配、备用金、账户、债务、目标和已确认的计划，以及演示里的“今天” | auto |
+| `list_purchases` | 读购买清单、价格、期望时间、便宜一档；单看和合起来买不买得起 | auto |
+| `compare_purchase_options` | 跑方案 A–D 比较，在对话里贴出方案卡。补问出的优先级（`most_urgent`、`rather_wait`）作为假设传进来（D-16） | auto |
+| `preview_change` | 在副本上试算改动，返回前后对比。能改：购买预算、购买月份、每月存多少、日常开销、备用金月数 | auto |
+| `choose_option` | 贴出现金流图和确认卡，用户点“Confirm & save”才保存；做不到的方案不能选 | 提议 |
+| `propose_change` | 贴出改动卡，写明前后和对整个计划的影响，用户点了才写入 | 提议 |
+| `open_topic` | 打开备用金、月度复盘、报税、六类规划等事项，那里有规则流程接着走 | auto |
+| `offer_choices` | 补问时给出 2–5 个可点的选项，点了就把选项文字交回给模型 | auto |
 
-工具定义只有一份，在 `shared/tools.ts`：服务端发给模型，前端按名字执行。前端少写一个处理函数，类型检查就会报错。
+工具定义只有一份，在 `shared/tools.ts`：服务端发给模型，前端按名字执行。前端少写一个处理函数，类型检查就会报错。模型传错参数时，校验错误写进工具结果，模型可以自己改。
+
+“提议”级的工具也不写数据，只贴卡片；写入是用户点卡片触发的 confirm 级动作（技术契约第 3 节）。所以这 8 个工具都标只读，处理函数拿到的是状态副本，测试里在冻结的状态上逐个跑过。工具名、JSON schema 和只读标记可以原样转成 MCP 的工具格式（3.13）。
 
 ### 2.6 服务商差异
 
 | 服务商 | 地址和模型 | 注意 |
 |---|---|---|
-| DeepSeek | `https://api.deepseek.com/anthropic`，`deepseek-flash` | 忽略工具结果的 `is_error`，错误要写进结果文本 |
-| Qwen（阿里云百炼，新加坡） | `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/apps/anthropic`，如 `qwen3.7-plus` | 部分模型默认开思考；多轮工具调用时把思考块原样带回 |
-| Claude | 官方地址 | 不接受 temperature 等采样参数；Opus 5.5 不接受 `thinking: disabled` |
+| DeepSeek | `https://api.deepseek.com/anthropic`，`deepseek-flash` | 忽略工具结果的 `is_error`，错误要写进结果文本；忽略 `anthropic-version` 和 `budget_tokens`；对话里不收 `redacted_thinking` |
+| Qwen（阿里云百炼，新加坡） | `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/apps/anthropic`，如 `qwen3.7-plus` | 部分模型默认开思考；多轮工具调用时把思考块原样带回（`signature` 是空字符串）；用户和教练必须严格交替 |
+| Claude | 官方地址，如 `claude-opus-5-5` | 不接受 temperature 等采样参数；Opus 5.5 的 `thinking` 不能设 enabled 或 disabled，`LLM_THINKING` 留空 |
 
-请求只发 `model`、`max_tokens`、`system`、`messages`、`tools`，三家通用；思考模式用 `LLM_THINKING` 单独开。来源：[DeepSeek](https://api-docs.deepseek.com/guides/anthropic_api)、[阿里云百炼](https://www.alibabacloud.com/help/en/model-studio/anthropic-api-messages)，2026-10-29 核对。
+请求只发 `model`、`max_tokens`、`system`、`messages`、`tools`，三家通用；思考模式用 `LLM_THINKING` 单独开。SDK 1.3 默认发 `anthropic-version: 2026-10-21`，这一版只是不再接受采样参数，我们本来也不发。为了兼容：对话只往后追加，空文字块不放回对话，连着的用户内容合成一条。来源：[DeepSeek](https://api-docs.deepseek.com/guides/anthropic_api)、[阿里云百炼](https://www.alibabacloud.com/help/en/model-studio/anthropic-api-messages)，2026-10-30 核对。
 
 ### 2.7 环境变量
 
@@ -103,7 +120,10 @@ wealth-coach/
 | `LLM_API_KEY` | key，只放 `.env.local` 和部署平台 |
 | `LLM_MODEL` | 模型名 |
 | `LLM_THINKING` | 可选，`on` 或 `off`；不设就不发 `thinking` |
-| `ACCESS_CODE` | 可选，公开部署时的访问码 |
+| `LLM_MAX_TOOL_ROUNDS` | 可选，一次回答最多几轮工具调用，默认 6 |
+| `ACCESS_CODE` | 可选，公开部署时的访问码（#29） |
+
+`.env.example` 写了三家的地址和模型。本地复制成 `.env.local` 填 key，改了要重启 `npm run dev`。
 
 ## 3. 目标架构
 
@@ -145,7 +165,7 @@ wealth-coach/
 
 ### 3.3 模型接入与教练
 
-- **现在：** 服务端转发，不流式；一份系统提示词；所有事项共用全部工具。
+- **现在：** 服务端转发，不流式；一份系统提示词（`server/prompt.ts`，v1）；所有事项共用全部 8 个工具。
 - **目标：**
   - 流式输出：先显示活动记录，再逐字显示回答；
   - 按事项限定工具和上下文；
@@ -157,13 +177,13 @@ wealth-coach/
 
 ### 3.4 治理与确认
 
-- **现在：** 模型的工具只能读、算、贴确认卡；写入沿用 demo 的确认卡。
+- **现在：** 模型的工具只能读、算、贴确认卡；写入沿用 demo 的确认卡。处理函数拿状态副本，测试在冻结的状态上逐个跑过；补问出的优先级也是确认方案时才写入（D-16）。
 - **目标：** 每个工具和 domain action 标明 auto、confirm 或 user_only。confirm 类写入必须带界面产生的确认事件，由业务层校验后才写入；模型生成的 `confirmation=true` 无效（技术契约第 3 节）。确认卡写明会改什么、不会动什么。
 - **对应：** GOV-01、ACTION-01。
 
 ### 3.5 数字可信
 
-- **现在：** 事后校验，回答里的金额必须出现在这一轮的工具结果里。
+- **现在：** 事后校验，回答、选项按钮和卡片标题里的金额必须出现在这一轮的工具结果或用户这句话里；对不上重写一次，还对不上只显示卡片（D-17）。
 - **目标：** 数字引用。模型在回答里引用 calcRef，界面用 engine 的结果把数字填进去，点开就能看到算式、输入和假设。报告里的数字按技术契约第 9 节处理。
 - **对应：** NUM-01、NUM-02、TRUST-01、TRUST-02。
 
@@ -209,7 +229,7 @@ wealth-coach/
 
 ### 3.12 可观测性
 
-- **现在：** 工具调用写进活动记录和浏览器控制台。
+- **现在：** 工具调用写进活动记录和浏览器控制台；服务端每次模型调用打一行日志：模型、耗时、token、停止原因、调了哪些工具，出错时写错误类别。
 - **目标：** 记录每次模型调用的耗时、token、工具和错误；需要时接 Langfuse 一类的追踪工具。
 
 ### 3.13 对外接口
