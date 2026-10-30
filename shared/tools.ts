@@ -1,0 +1,145 @@
+/* 小小的我 —— 教练的工具定义（ARCHITECTURE 2.5）
+ * 只有这一份：服务端发给模型，前端按名字执行（src/agent/tools.ts）。
+ * 输入用 zod 写，同一份定义生成三样东西：发给模型的 JSON schema、前端处理函数的类型、运行时校验。
+ * 级别（技术契约第 3 节）：auto 只读、计算；propose 只贴确认卡，写入要用户在卡片上点了才发生。
+ * 所以这些工具都不写数据（readOnly）。名字、JSON schema 和只读标记能原样转成 MCP 的工具格式（ARCHITECTURE 3.13）。
+ * 改这个文件要另一个人审（CODEOWNERS）。
+ */
+import { z } from 'zod';
+
+export type ToolLevel = 'auto' | 'propose';
+
+interface ToolSpec<S extends z.ZodObject> {
+  level: ToolLevel;
+  description: string;
+  input: S;
+}
+const tool = <S extends z.ZodObject>(spec: ToolSpec<S>) => spec;
+
+const purchaseId = z.string().min(1).max(40).describe('A purchase id from list_purchases, e.g. "laptop"');
+const priority = {
+  most_urgent: purchaseId.optional().describe('The purchase the user said matters most; omit if they haven’t said'),
+  rather_wait: z.boolean().optional().describe('True if the user would rather wait than save less or buy a cheaper option'),
+};
+
+// 改动：一个扁平的对象，用 field 区分。模型对扁平结构比 oneOf 更稳
+const CHANGE_FIELDS = ['purchase_price', 'purchase_month', 'monthly_saving', 'spending', 'emergency_fund_months'] as const;
+const NEEDS: Record<(typeof CHANGE_FIELDS)[number], string[]> = {
+  purchase_price: ['purchase_id', 'amount'],
+  purchase_month: ['purchase_id', 'month'],
+  monthly_saving: ['goal', 'amount'],
+  spending: ['spending_id', 'amount'],
+  emergency_fund_months: ['months'],
+};
+const change = z.object({
+  field: z.enum(CHANGE_FIELDS).describe(
+    'What to change: purchase_price (purchase_id, amount), purchase_month (purchase_id, month), '
+    + 'monthly_saving (goal, amount), spending (spending_id, amount), emergency_fund_months (months)',
+  ),
+  purchase_id: purchaseId.optional(),
+  goal: z.enum(['emergency_fund', 'education', 'retirement']).optional().describe('Which monthly saving to change'),
+  spending_id: z.string().min(1).max(40).optional().describe('An everyday spending id from get_financial_snapshot, e.g. "d3"'),
+  amount: z.number().min(0).max(1_000_000).optional().describe('New amount in whole Canadian dollars'),
+  month: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/).optional().describe('New month as YYYY-MM'),
+  months: z.number().int().min(1).max(12).optional().describe('New emergency fund size in months of essential spending'),
+}).superRefine((c, ctx) => {
+  for (const k of NEEDS[c.field]) {
+    if ((c as Record<string, unknown>)[k] === undefined) ctx.addIssue({ code: 'custom', path: [k], message: `${c.field} needs ${k}` });
+  }
+});
+const changes = z.array(change).min(1).max(5);
+
+export const TOOLS = {
+  get_financial_snapshot: tool({
+    level: 'auto',
+    description: 'Read the household’s finances from the app’s calculator: monthly income and spending, free cash flow, '
+      + 'how it is allocated each month, the emergency fund (target, saved, gap, full-by month), accounts, debts, goals and '
+      + 'any confirmed plan. Also returns today’s date in the demo. Amounts are whole Canadian dollars.',
+    input: z.object({}),
+  }),
+  list_purchases: tool({
+    level: 'auto',
+    description: 'List the purchases the user is planning: price, monthly follow-on cost, the month they want it, whether '
+      + 'the date is flexible, a cheaper option if any, and status. Also checks each purchase alone and all of them together '
+      + 'against the money available.',
+    input: z.object({}),
+  }),
+  compare_purchase_options: tool({
+    level: 'auto',
+    description: 'Compare ways to fit the planned purchases into the budget and show the comparison card to the user. '
+      + 'A = everything on time with the original budget; B = postpone some purchases; C = buy the cheaper option; '
+      + 'D = save a little less into the emergency fund for a few months. Returns each option’s schedule, shortfall, '
+      + 'pros, cons and the recommended option. If the user hasn’t said which purchase matters most, ask first.',
+    input: z.object(priority),
+  }),
+  preview_change: tool({
+    level: 'auto',
+    description: 'Try up to 5 changes on a copy of the plan and return the impact: cash flow, emergency fund and the '
+      + 'purchase options before and after. Nothing is saved and nothing is shown to the user. To let the user apply '
+      + 'the change, call propose_change.',
+    input: z.object({ changes }),
+  }),
+  choose_option: tool({
+    level: 'propose',
+    description: 'Show the cash-flow chart and a confirmation card for one purchase option from compare_purchase_options. '
+      + 'Nothing is saved until the user clicks Confirm on the card. Pass the same most_urgent and rather_wait you used '
+      + 'when comparing. Only feasible options can be chosen.',
+    input: z.object({ option: z.enum(['A', 'B', 'C', 'D']), ...priority }),
+  }),
+  propose_change: tool({
+    level: 'propose',
+    description: 'Show the user a card with up to 5 changes and their impact on the whole plan, with buttons to apply them '
+      + 'or keep things as they are. Nothing changes until the user clicks.',
+    input: z.object({ title: z.string().min(1).max(60).describe('Short card title, e.g. "Lower the laptop budget"'), changes }),
+  }),
+  open_topic: tool({
+    level: 'auto',
+    description: 'Open a topic tab so the user can continue with the app’s guided flow there: the emergency fund, the '
+      + 'monthly review, taxes, or one of the planning areas (retirement, education, family protection, estate, investing).',
+    input: z.object({
+      topic: z.enum(['purchase', 'emergency', 'review', 'tax', 'cat-retire', 'cat-edu', 'cat-protect', 'cat-estate', 'cat-invest']),
+    }),
+  }),
+  offer_choices: tool({
+    level: 'auto',
+    description: 'Attach 2–5 tappable answers to the question in your reply. Ask one question at a time, then end your '
+      + 'turn; the user’s pick comes back as their next message.',
+    input: z.object({ options: z.array(z.string().min(1).max(40)).min(2).max(5) }),
+  }),
+};
+
+export type ToolName = keyof typeof TOOLS;
+export type ToolInput<N extends ToolName> = z.infer<(typeof TOOLS)[N]['input']>;
+export type ChangeInput = z.infer<typeof change>;
+export const TOOL_NAMES = Object.keys(TOOLS) as ToolName[];
+export const isToolName = (n: unknown): n is ToolName => typeof n === 'string' && Object.hasOwn(TOOLS, n);
+
+type JsonSchema = { type: 'object'; [k: string]: unknown };
+function jsonSchema(s: z.ZodObject): JsonSchema {
+  const out = { ...z.toJSONSchema(s) } as JsonSchema;
+  delete out.$schema;   // 有的兼容接口不认这个字段
+  return out;
+}
+
+/** 发给模型的格式（Anthropic Messages API 的 tools） */
+export function modelTools(): { name: ToolName; description: string; input_schema: JsonSchema }[] {
+  return TOOL_NAMES.map(name => ({ name, description: TOOLS[name].description, input_schema: jsonSchema(TOOLS[name].input) }));
+}
+
+/** MCP 的工具格式。以后做 MCP server 时，把只读、和界面无关的那几个开放出去 */
+export function mcpTools() {
+  return TOOL_NAMES.map(name => ({
+    name,
+    description: TOOLS[name].description,
+    inputSchema: jsonSchema(TOOLS[name].input),
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+  }));
+}
+
+/** 校验模型传来的参数；出错时返回给模型看的说明 */
+export function parseToolInput<N extends ToolName>(name: N, raw: unknown):
+  { ok: true; input: ToolInput<N> } | { ok: false; error: string } {
+  const r = TOOLS[name].input.safeParse(raw ?? {});
+  if (r.success) return { ok: true, input: r.data as ToolInput<N> };
+  return { ok: false, error: z.prettifyError(r.error) };
+}

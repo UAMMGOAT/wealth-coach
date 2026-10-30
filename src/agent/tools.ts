@@ -1,0 +1,309 @@
+/* 小小的我 —— 工具在浏览器里怎么执行（定义在 shared/tools.ts）
+ * 处理函数拿到的是状态的副本，只读、只算：返回给模型的结果，以及要贴进对话的卡片、选项和要打开的事项。
+ * 卡片怎么贴、事项怎么打开，由 agent/index.ts 去做；写入只发生在用户点了卡片以后（coach.js 里的确认处理）。
+ * 返回给模型的金额都来自 engine，单位是整数加元。
+ */
+import { $t } from '../legacy/i18n';
+import { U } from '../legacy/util';
+import { DATA } from '../legacy/data';
+import { Engine } from '../legacy/engine';
+import type { Assumptions, State, TraceItem } from '../legacy/types';
+import type { ChangeInput, ToolInput, ToolName } from '../../shared/tools';
+
+export interface Card { type: string; [k: string]: unknown }
+
+export interface ToolContext {
+  /** 状态的副本 */
+  state: State;
+  /** 这个事项里最近一次比较用的假设（优先级），没有就用状态里的 */
+  assume: Assumptions | null;
+}
+
+export interface ToolOutcome {
+  /** 返回给模型，转成 JSON 文字 */
+  result: unknown;
+  /** 活动记录（What I just did）里的一行 */
+  trace?: TraceItem;
+  /** 回答之后贴出的卡片 */
+  cards?: Card[];
+  /** 挂在回答上的快捷选项 */
+  choices?: string[];
+  /** 回答之后打开的事项 */
+  open?: string;
+  /** 这次比较用的假设，记在事项里给后面的工具用 */
+  assume?: Assumptions | null;
+}
+
+/** 模型能看懂、能据此改正的错误：写进工具结果 */
+export class ToolError extends Error {}
+
+/** 每个工具一个处理函数；少写一个，类型检查就报错 */
+export type ToolHandlers = { [N in ToolName]: (input: ToolInput<N>, ctx: ToolContext) => ToolOutcome };
+
+const TR = () => $t('agent.tr');
+const ymd = (d: Date) => `${d.getFullYear()}-${U.pad(d.getMonth() + 1)}-${U.pad(d.getDate())}`;
+
+function activePurchase(s: State, id: string) {
+  const it = Engine.active(s).find(p => p.id === id);
+  if (!it) {
+    const ids = Engine.active(s).map(p => `"${p.id}" (${p.name})`).join(', ') || 'none';
+    throw new ToolError(`Unknown purchase id "${id}". Planned purchases: ${ids}.`);
+  }
+  return it;
+}
+
+// 补问出的优先级。两个参数都没给，就沿用这个事项上一次的假设
+function assumptionsFrom(s: State, input: ToolInput<'compare_purchase_options'>, prev: Assumptions | null): Assumptions | null {
+  const { most_urgent, rather_wait } = input;
+  if (most_urgent === undefined && rather_wait === undefined) return prev;
+  if (most_urgent) activePurchase(s, most_urgent);
+  return {
+    urgency: rather_wait ? 'wait' : most_urgent ?? null,
+    priority: most_urgent ? [most_urgent, ...s.priority.filter(x => x !== most_urgent)] : s.priority,
+  };
+}
+
+function optionView(x, s: State) {
+  const rest = Math.max(0, Engine.allocation(s).remainder);
+  return {
+    option: x.id,
+    name: x.name,
+    summary: x.sub,
+    feasible: x.feasible,
+    everything_on_time: x.onTime,
+    shortfall: x.short || 0,
+    shortfall_month: x.shortMonth,
+    schedule: x.items.map(i => ({ purchase: i.id, name: i.name, month: i.month, price: i.price, months_late: i.m == null ? null : i.late })),
+    purchase_fund_per_month: rest,
+    emergency_saving_cut: x.efCut
+      ? { less_per_month: Math.min(x.efCut.amount, s.profile.alloc.ef), months: x.efCut.months, total: x.paused, purchase_fund_per_month_meanwhile: rest + Math.min(x.efCut.amount, s.profile.alloc.ef) }
+      : null,
+    emergency_fund_full_by: x.efTargetMonth,
+    emergency_fund_delay_months: x.efDelay,
+    pros: x.pros,
+    cons: x.cons,
+  };
+}
+
+function compareView(s: State, assume: Assumptions | null) {
+  const v = Engine.withAssumptions(s, assume);
+  const sc = Engine.scenarios(v);
+  if (!sc) return null;
+  return {
+    assumptions: { priority_order: v.priority, rather_wait: v.urgency === 'wait' },
+    months_compared: DATA.HORIZON,
+    emergency_fund_target: sc.ef.target,
+    options: sc.list.map(x => optionView(x, v)),
+    recommended: { option: sc.rec.id, why: sc.rec.why, alternative: sc.rec.alt ?? null },
+  };
+}
+
+// 方案比较的简要对比，用在改动前后
+function optionsBrief(s: State, assume: Assumptions | null) {
+  const c = compareView(s, assume);
+  if (!c) return null;
+  return {
+    recommended: c.recommended.option,
+    options: c.options.map(o => ({ option: o.option, feasible: o.feasible, everything_on_time: o.everything_on_time, shortfall: o.shortfall, shortfall_month: o.shortfall_month })),
+  };
+}
+
+/* ---------- 改动：模型的参数 → engine 的 applyChanges ---------- */
+const ALLOC_KEY = { emergency_fund: 'ef', education: 'edu', retirement: 'retire' } as const;
+
+function toOp(c: ChangeInput, s: State) {
+  const C = $t('agent.change');
+  switch (c.field) {
+    case 'purchase_price': {
+      const it = activePurchase(s, c.purchase_id);
+      if (!(c.amount >= 1)) throw new ToolError('purchase_price needs an amount of at least 1.');
+      return { op: 'purchase', id: it.id, key: 'price', to: Math.round(c.amount), from: it.price, label: $t('agent.change.price', { name: it.name }) };
+    }
+    case 'purchase_month': {
+      const it = activePurchase(s, c.purchase_id);
+      if (U.monthDiff(DATA.START, c.month) < 0) throw new ToolError(`Plans start in ${DATA.START}; pick that month or later.`);
+      return { op: 'purchase', id: it.id, key: 'wantBy', to: c.month, from: null, fromText: U.monthLabel(it.wantBy), toText: U.monthLabel(c.month), label: $t('agent.change.month', { name: it.name }) };
+    }
+    case 'monthly_saving': {
+      const key = ALLOC_KEY[c.goal];
+      return { op: 'alloc', key, to: Math.round(c.amount), from: s.profile.alloc[key], label: $t('agent.change.saving', { name: $t(`engine.names.${key}`) }) };
+    }
+    case 'spending': {
+      const d = s.profile.daily.find(x => x.id === c.spending_id);
+      if (!d) throw new ToolError(`Unknown spending_id "${c.spending_id}". Everyday spending: ${s.profile.daily.map(x => `"${x.id}" (${x.name})`).join(', ')}.`);
+      return { op: 'daily', id: d.id, to: Math.round(c.amount), from: d.amount, label: $t('coach.rv.budgetOf', { name: d.name }) };
+    }
+    case 'emergency_fund_months': {
+      const e = Engine.ef(s.profile);
+      return { op: 'ef', key: 'months', to: c.months, from: null, fromText: C.months({ n: e.months }), toText: C.months({ n: c.months }), label: C.efMonths };
+    }
+  }
+}
+
+// 购买方案受到的影响（engine 的 diff 只在有计划时比较购买）
+function purchaseImpact(before, after) {
+  if (!before || !after) return [];
+  const I = $t('agent.impact');
+  const A0 = before.options.find(o => o.option === 'A'), A1 = after.options.find(o => o.option === 'A');
+  const aText = o => (o.feasible ? I.fits : $t('agent.impact.short', { amt: U.money(o.shortfall), month: U.monthLabel(o.shortfall_month) }));
+  const lines = [];
+  if (A0 && A1 && (A0.feasible !== A1.feasible || A0.shortfall !== A1.shortfall)) lines.push($t('agent.impact.allOnTime', { a: aText(A0), b: aText(A1) }));
+  if (before.recommended !== after.recommended) lines.push($t('agent.impact.rec', { a: before.recommended, b: after.recommended }));
+  return lines;
+}
+
+function changeView(op) {
+  return { what: op.label, from: op.fromText ?? op.from, to: op.toText ?? op.to };
+}
+
+/* ---------- 处理函数 ---------- */
+export const handlers: ToolHandlers = {
+  get_financial_snapshot(_, { state: s }) {
+    const p = s.profile, cf = Engine.cashflow(p), a = Engine.allocation(s), e = Engine.ef(p);
+    return {
+      result: {
+        today: ymd(DATA.NOW),
+        plans_start: DATA.START,
+        currency: DATA.REGION.currency,
+        household: p.household,
+        user_age: s.user.age,
+        child_age: p.kidAge,
+        monthly: {
+          income_after_tax: cf.income, bills: cf.fixed, everyday_spending: cf.daily, of_which_essential: cf.essential,
+          debt_payments: cf.debt, free_cash_flow: cf.free,
+        },
+        monthly_allocation: {
+          emergency_fund: p.alloc.ef, education: p.alloc.edu, retirement: p.alloc.retire,
+          left_for_purchases: a.remainder, over_allocated: a.over,
+        },
+        emergency_fund: {
+          target: e.target, saved: e.current, gap: e.gap, months_of_essentials: e.months, recommended_months: e.recommended,
+          essentials_per_month: e.necessary, full_by: e.doneMonth, why: e.reasons,
+        },
+        accounts: Object.entries(p.accounts).map(([k, amount]) => ({ name: p.accountNames[k], amount })),
+        chequing_kept_as_buffer: p.bufferMin,
+        income: p.income.map(x => ({ name: x.name, amount: x.amount })),
+        bills: p.fixed.map(x => ({ name: x.name, amount: x.amount })),
+        everyday_spending: p.daily.map(x => ({ id: x.id, name: x.name, amount: x.amount, essential: !!x.essential })),
+        debts: p.debts.filter(d => d.months > 0).map(d => ({ name: d.name, monthly: d.monthly, months_left: d.months, ends: U.addMonths(DATA.START, d.months) })),
+        goals: { education_target: s.cats.edu.target ?? null, retirement_age: s.cats.retire.age ?? null },
+        confirmed_plan: s.plan
+          ? { option: s.plan.scenario, name: s.plan.name, schedule: Engine.replan(s).items.map(i => ({ name: i.name, month: i.month, price: i.price })) }
+          : null,
+        plan_checks: Engine.checks(s).map(c => c.text),
+      },
+      trace: { k: 'read', label: TR().read, detail: $t('agent.tr.readDetail', { free: U.money(cf.free), saved: U.money(e.current), target: U.money(e.target) }) },
+    };
+  },
+
+  list_purchases(_, { state: s }) {
+    const sc = Engine.scenarios(s);
+    const list = s.purchases.filter(p => p.status !== 'dropped');
+    return {
+      result: {
+        purchases: list.map(p => ({
+          id: p.id, name: p.name, price: p.price, monthly_cost_after: p.monthly || 0, wanted_by: p.wantBy, date_flexible: p.flexible,
+          cheaper_option: p.cheaper && p.cheaper.price < p.price ? { price: p.cheaper.price, note: p.cheaper.note } : null,
+          status: p.bought ? 'bought' : p.status === 'planned' ? 'planned' : 'wish',
+          planned_month: p.plannedMonth ?? null, planned_price: p.plannedPrice ?? null,
+        })),
+        priority_order: s.priority,
+        totals: sc ? { one_off: sc.totals.oneOff, monthly: sc.totals.monthly } : null,
+        affordability: sc
+          ? {
+            each_alone: sc.individual.each.map(x => ({ purchase: x.id, affordable_alone: x.ok })),
+            all_together: { by: sc.individual.deadline, money_available: sc.individual.available, total: sc.individual.total, shortfall: sc.individual.short },
+          }
+          : null,
+      },
+      trace: { k: 'find', label: TR().find, detail: $t('agent.tr.findDetail', { n: list.length }) },
+    };
+  },
+
+  compare_purchase_options(input, { state: s, assume: prev }) {
+    const assume = assumptionsFrom(s, input, prev);
+    const view = compareView(s, assume);
+    if (!view) throw new ToolError('There are no planned purchases to compare. Ask the user what they want to buy.');
+    return {
+      result: { ...view, shown_to_user: 'The comparison card with these options is now in the chat.' },
+      trace: { k: 'calc', label: TR().compare, detail: $t('coach.pu.calcDetail', { n: view.options.length, h: DATA.HORIZON }) },
+      cards: [{ type: 'scenarios', assume }],
+      assume,
+    };
+  },
+
+  preview_change(input, { state: s, assume }) {
+    const ops = input.changes.map(c => toOp(c, s));
+    const clone = Engine.withChanges(s, ops);
+    const summary = (st: State) => {
+      const a = Engine.allocation(st), e = Engine.ef(st.profile);
+      return {
+        free_cash_flow: a.free, left_for_purchases: a.remainder,
+        emergency_fund: { target: e.target, full_by: e.doneMonth },
+        purchase_options: optionsBrief(st, assume),
+      };
+    };
+    return {
+      result: {
+        changes: ops.map(changeView),
+        impact: Engine.preview(s, ops),
+        before: summary(s),
+        after: summary(clone),
+        saved: false,
+        next: 'Nothing was saved. To let the user apply this, call propose_change.',
+      },
+      trace: { k: 'recheck', label: TR().preview, detail: $t('coach.onCopy') },
+    };
+  },
+
+  choose_option(input, { state: s, assume }) {
+    const view = compareView(s, assume);
+    if (!view) throw new ToolError('There are no planned purchases to choose from.');
+    const x = view.options.find(o => o.option === input.option);
+    if (!x) throw new ToolError(`Option ${input.option} isn’t available. Available: ${view.options.map(o => o.option).join(', ')}.`);
+    if (!x.feasible) {
+      const ok = view.options.filter(o => o.feasible).map(o => o.option).join(', ');
+      throw new ToolError(`Option ${x.option} can’t be chosen: it falls short by ${U.money(x.shortfall)} in ${x.shortfall_month}. Feasible options: ${ok}.`);
+    }
+    return {
+      result: { option: x, saved: false, shown_to_user: 'The cash-flow chart and a confirmation card. Nothing is saved until the user clicks Confirm & save.' },
+      trace: { k: 'plan', label: TR().plan, detail: $t('coach.pu.planDetail', { id: x.option }) },
+      cards: [
+        { type: 'cashflow', sc: x.option, assume },
+        { type: 'confirm', what: 'purchase', sc: x.option, remindAt: U.dateAt('2026-12', 1, 20), assume },
+      ],
+    };
+  },
+
+  propose_change(input, { state: s, assume }) {
+    const ops = input.changes.map(c => toOp(c, s));
+    const clone = Engine.withChanges(s, ops);
+    const impact = [...Engine.preview(s, ops), ...purchaseImpact(optionsBrief(s, assume), optionsBrief(clone, assume))];
+    return {
+      result: { changes: ops.map(changeView), impact, saved: false, shown_to_user: 'A card with the changes and their impact. Nothing changes until the user clicks Confirm changes.' },
+      trace: { k: 'plan', label: TR().propose, detail: input.title },
+      cards: [{ type: 'adjust', title: input.title, changes: ops, impact, group: 'ai' }],
+    };
+  },
+
+  open_topic(input) {
+    const title = DATA.KINDS[input.topic].title;
+    return {
+      result: { opened: title, next: 'The topic tab opens after your reply and the app guides the user there.' },
+      trace: { k: 'tool', label: TR().open, detail: title },
+      open: input.topic,
+    };
+  },
+
+  offer_choices(input) {
+    return {
+      result: { shown: input.options.length, next: 'End your turn now with your question; the user’s pick comes back as their next message.' },
+      choices: input.options,
+    };
+  },
+};
+
+/** 执行一个工具：结果都是能放进 tool_result 的文字 */
+export function runTool<N extends ToolName>(name: N, input: ToolInput<N>, ctx: ToolContext): ToolOutcome {
+  return (handlers[name] as (i: ToolInput<N>, c: ToolContext) => ToolOutcome)(input, ctx);
+}
