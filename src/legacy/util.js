@@ -1,6 +1,9 @@
 /* 小小的我 · Demo —— 通用工具 */
 'use strict';
 
+import { $t } from './i18n';
+import { DATA } from './data';
+
 export const U = (() => {
   const CUR = '$';   // 加元 CAD
   const nf = new Intl.NumberFormat('en-CA', { maximumFractionDigits: 0 });
