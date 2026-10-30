@@ -61,8 +61,16 @@
 
 ### 自动化
 
-- issue 关闭、PR 合并 → Status 改成 Done。
-- 本仓库新开的 issue 自动加入 Project。免费计划每个 Project 只能设 1 条自动添加规则；文档仓库的 issue 手动加。
+| 触发 | 结果 |
+|---|---|
+| 条目加入 Project | Status 设为 Backlog |
+| PR 关联到 issue | Status 改成 In review |
+| issue 关闭、PR 合并 | Status 改成 Done |
+| Status 改成 Done | 自动关闭 issue |
+| 本仓库新开的 issue 或 PR | 自动加入 Project（`is:issue,pr is:open`） |
+| 子 issue | 跟着父 issue 自动加入 |
+
+免费计划每个 Project 只能设 1 条自动添加规则，用在了本仓库；文档仓库的 issue 要手动加入 Project。
 
 ## 4. 领任务
 
