@@ -9,6 +9,7 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
 import { Charts } from './charts';
+import { inspectFinancialData, inspectProfile, FinancialDataError } from './data-contract';
 
 export const Cards = (() => {
   const M = n => U.money(n);
@@ -25,7 +26,10 @@ export const Cards = (() => {
   function render(c, t, m) {
     const f = R[c.type];
     if (!f) return '';
-    try { return f(c, t, m); } catch (e) { console.error(e); return `<div class="card">${$t('card.error', { msg: U.esc(e.message) })}</div>`; }
+    try { return f(c, t, m); } catch (e) {
+      if (e instanceof FinancialDataError) return `<div class="card" role="status">${$t('dataQuality.incomplete')}</div>`;
+      console.error(e); return `<div class="card">${$t('card.error', { msg: U.esc(e.message) })}</div>`;
+    }
   }
 
   /* ---------- 备用金 ---------- */
@@ -40,12 +44,12 @@ export const Cards = (() => {
     <ul class="why">${e.reasons.map(r => `<li>${U.esc(r)}</li>`).join('')}</ul>`;
   }
   R.gap = () => {
-    const e = Engine.ef(Store.s.profile);
+    const e = Engine.currentEf(Store.s);
     return `<div class="card">${head('🛟', $t('card.gap.title'))}${efNumbers(e)}
-      <p class="fine">${$t('card.gap.fine', { amt: M(e.monthly) })}</p></div>`;
+      <p class="fine">${e.adjustment ? $t('dataQuality.planEf', { amt: M(Math.max(0, e.monthly - e.adjustment.amount)), months: e.adjustment.months, normal: M(e.monthly) }) : $t('card.gap.fine', { amt: M(e.monthly) })}</p></div>`;
   };
   R.ef = (c, t, m) => {
-    const p = Store.s.profile, e = Engine.ef(p), st = DATA.PURPOSE.emergency;
+    const p = Store.s.profile, e = Engine.currentEf(Store.s), st = DATA.PURPOSE.emergency;
     const custom = p.ef.months != null || p.ef.necessary != null;
     return `<div class="card">${head('🛟', $t('card.ef.title'), $t('card.ef.live'))}
       <div class="form-grid">
@@ -56,6 +60,7 @@ export const Cards = (() => {
           <input type="range" min="1" max="12" step="1" value="${e.months}" ${I(t, m, 'ef-months', null, true)}></label>
       </div>
       ${efNumbers(e)}
+      ${e.adjustment ? `<p class="fine">${$t('dataQuality.planEf', { amt: M(Math.max(0, e.monthly - e.adjustment.amount)), months: e.adjustment.months, normal: M(e.monthly) })}</p>` : ''}
       <div class="strategy">${$t('card.ef.strategy', { keep: U.esc(st.keep), why: U.esc(st.why) })}</div>
       ${custom ? `<div class="card-actions">${btn($t('card.ef.reset'), A(t, m, 'ef-reset'), 'btn-sm btn-ghost')}</div>` : ''}
     </div>`;
@@ -63,15 +68,17 @@ export const Cards = (() => {
 
   /* ---------- 购买清单：共用同一笔钱 ---------- */
   R.purchases = (c, t, m) => {
-    const s = Store.s, items = Engine.ordered(s), sc = Engine.scenarios(s);
+    const s = Store.s, items = Engine.ordered(s), ready = inspectFinancialData(s).status === 'ready';
+    if (inspectProfile(s.profile).status !== 'ready') return `<div class="card">${$t('dataQuality.incomplete')}</div>`;
+    const sc = ready ? Engine.scenarios(s) : null;
     const P = $t('card.pu');
     if (!items.length) return `<div class="card">${head('🛒', P.title)}<p class="muted">${P.empty}</p>${c.editable ? addRow(t, m) : ''}</div>`;
-    const ind = sc.individual, tot = sc.totals, ed = !!c.editable;
+    const ind = sc?.individual, tot = sc?.totals, ed = !!c.editable || !ready;
     const rows = items.map(it => (ed ? `
       <tr data-k="${it.id}">
         <td>${it.icon} ${U.esc(it.name)}</td>
-        <td><input type="number" min="0" step="50" value="${it.price}" ${I(t, m, 'p-price', it.id)} aria-label="${U.esc($t('card.pu.ariaPrice', { name: it.name }))}"></td>
-        <td><input type="number" min="0" step="5" value="${it.monthly || 0}" ${I(t, m, 'p-monthly', it.id)} aria-label="${U.esc($t('card.pu.ariaMonthly', { name: it.name }))}"></td>
+        <td><input type="number" min="0" step="50" value="${it.price ?? ''}" ${I(t, m, 'p-price', it.id)} aria-label="${U.esc($t('card.pu.ariaPrice', { name: it.name }))}"></td>
+        <td><input type="number" min="0" step="5" value="${it.monthly ?? ''}" ${I(t, m, 'p-monthly', it.id)} aria-label="${U.esc($t('card.pu.ariaMonthly', { name: it.name }))}"></td>
         <td><input type="month" value="${it.wantBy}" ${I(t, m, 'p-want', it.id)} aria-label="${U.esc($t('card.pu.ariaWant', { name: it.name }))}"></td>
         <td><label class="chk"><input type="checkbox"${it.flexible ? ' checked' : ''} ${I(t, m, 'p-flex', it.id)}>${P.canWait}</label></td>
         <td>${btn(P.remove, A(t, m, 'p-drop', it.id), 'btn-xs btn-ghost')}</td>
@@ -86,15 +93,15 @@ export const Cards = (() => {
       <div class="tbl-wrap"><table class="tbl">
         <thead><tr><th>${P.item}</th><th class="num">${P.budget}</th><th class="num">${P.after}</th><th>${P.want}</th>${ed ? '<th></th><th></th>' : ''}</tr></thead>
         <tbody>${rows}</tbody>
-        <tfoot><tr><td>${P.total}</td><td class="num">${M(tot.oneOff)}</td><td class="num">${$t('card.pu.perMonth', { amt: M(tot.monthly) })}</td><td${ed ? ' colspan="3"' : ''}></td></tr></tfoot>
+        <tfoot><tr><td>${P.total}</td><td class="num">${M(tot?.oneOff)}</td><td class="num">${$t('card.pu.perMonth', { amt: M(tot?.monthly) })}</td><td${ed ? ' colspan="3"' : ''}></td></tr></tfoot>
       </table></div>
       ${ed ? addRow(t, m) : ''}
-      <div class="insight">
+      ${ready ? `<div class="insight">
         <div class="ind"><span>${P.each}</span>${ind.each.map(x => `<span class="ok-chip ${x.ok ? 'ok' : 'no'}">${x.icon} ${x.ok ? P.ok : P.no}</span>`).join('')}</div>
         ${ind.short > 0
           ? `<p>${$t('card.pu.short', { deadline: ML(ind.deadline), avail: M(ind.available), usable: M(Math.max(0, Engine.potStart(s.profile))), total: M(ind.total), short: M(ind.short) })}</p>`
           : `<p>${$t('card.pu.enough', { deadline: ML(ind.deadline), avail: M(ind.available), total: M(ind.total) })}</p>`}
-      </div>
+      </div>` : `<p role="status">${$t('dataQuality.incomplete')}</p>`}
       ${ed ? `<div class="card-actions">${btn(P.recalc, A(t, m, 'recalc'), 'btn-sm btn-primary')}</div>` : ''}
     </div>`;
   };
@@ -103,7 +110,7 @@ export const Cards = (() => {
     return `<div class="add-row">
     <input data-new="name" data-keep placeholder="${U.esc(P.newName)}" maxlength="${P.newNameMax}" aria-label="${U.esc(P.name)}">
     <input data-new="price" data-keep type="number" min="0" step="50" placeholder="${U.esc(P.budget)}" aria-label="${U.esc(P.budget)}">
-    <input data-new="monthly" data-keep type="number" min="0" step="5" placeholder="${U.esc(P.after)}" aria-label="${U.esc(P.after)}">
+    <input data-new="monthly" data-keep type="number" min="0" step="5" value="0" placeholder="${U.esc(P.after)}" aria-label="${U.esc(P.after)}">
     <input data-new="want" data-keep type="month" value="${U.addMonths(DATA.START, 4)}" aria-label="${U.esc(P.wantAria)}">
     ${btn(P.add, A(t, m, 'p-add'), 'btn-xs')}
   </div>`;

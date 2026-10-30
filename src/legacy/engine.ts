@@ -8,6 +8,7 @@ import { $t } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
 import type { Profile, ScheduleOptions, SimOptions, State } from './types';
+import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady } from './data-contract';
 
 export const Engine = (() => {
   const H = 36;   // 模拟 36 个月，图表只画前 18 个月
@@ -18,6 +19,7 @@ export const Engine = (() => {
   const debtEnded = (p, m) => U.sum(p.debts.filter(d => m >= d.months), d => d.monthly);
 
   function cashflow(p: Profile) {
+    requireReady(inspectCashflow(p));
     const income = U.sum(p.income, x => x.amount);
     const fixed = U.sum(p.fixed, x => x.amount);
     const daily = U.sum(p.daily, x => x.amount);
@@ -32,6 +34,7 @@ export const Engine = (() => {
 
   /* ---------- 个性化备用金 ---------- */
   function ef(p: Profile) {
+    requireReady(inspectProfile(p));
     const cf = cashflow(p);
     const st = DATA.STABILITY[p.ef.stability] || DATA.STABILITY.stable;
     const fa = DATA.FAMILY[p.ef.family] || DATA.FAMILY.self;
@@ -62,6 +65,7 @@ export const Engine = (() => {
 
   /* ---------- 每月分配 ---------- */
   function allocation(s: State) {
+    requireReady(inspectProfile(s.profile));
     const p = s.profile, cf = cashflow(p);
     const committed = p.alloc.ef + p.alloc.edu + p.alloc.retire;
     const remainder = cf.free - committed;
@@ -85,10 +89,11 @@ export const Engine = (() => {
   const wantIdx = it => U.monthDiff(DATA.START, it.wantBy);
   const earliest = it => (it.flexible ? 0 : Math.max(0, wantIdx(it)));
   // 支票账户里超出周转底线的部分；低于底线时为负，后面的结余要先补上
-  const potStart = p => p.accounts.checking - p.bufferMin;
+  const potStart = p => { requireReady(inspectProfile(p)); return p.accounts.checking - p.bufferMin; };
 
   // 按月推演：购买基金（活期里可动用的钱 + 每月没分配的结余）与备用金余额。备用金从不自动挪去买东西
   function simulate(s: State, o: SimOptions = {}) {
+    requireReady(inspectFinancialData(s));
     const p = s.profile, cf = cashflow(p), target = ef(p).target;
     const items = ordered(s);
     const sched = o.sched || {}, prices = o.prices || {};
@@ -157,6 +162,7 @@ export const Engine = (() => {
   /* ---------- 方案对比（带缓存） ---------- */
   let memo = { key: null, val: null };
   function scenarios(s: State) {
+    requireReady(inspectFinancialData(s));
     const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency]);
     if (memo.key === key) return memo.val;
     memo = { key, val: buildScenarios(s) };
@@ -259,9 +265,18 @@ export const Engine = (() => {
     return schedule(s, { mode: s.plan.mode, prices: s.plan.prices, efCut: s.plan.efCut });
   }
 
+  // A confirmed allocation change affects the displayed timeline, not the baseline settings.
+  function currentEf(s: State) {
+    const baseline = ef(s.profile), plan = replan(s);
+    if (!plan) return { ...baseline, adjustment: null };
+    const doneIdx = plan.efTargetIdx;
+    return { ...baseline, doneIdx, adjustment: plan.efCut,
+      doneMonth: doneIdx == null ? null : doneIdx < 0 ? 'done' : U.addMonths(DATA.START, doneIdx) };
+  }
+
   /* ---------- 整体检查：改了任何一项，都重新跑一遍 ---------- */
   function checks(s) {
-    const p = s.profile, a = allocation(s), e = ef(p);
+    const p = s.profile, a = allocation(s), e = currentEf(s);
     const out = [];
     if (a.over) out.push({ lv: 'risk', text: $t('engine.chk.over', { amt: M(-a.remainder) }), kind: 'overview' });
     else out.push({ lv: 'ok', text: $t('engine.chk.fits', { amt: M(a.remainder), plan: !!s.plan }) });
@@ -292,7 +307,7 @@ export const Engine = (() => {
 
   /* ---------- 快照与差异：用来说明“改了这一项，整个计划怎么变” ---------- */
   function snapshot(s) {
-    const cf = cashflow(s.profile), e = ef(s.profile), a = allocation(s);
+    const cf = cashflow(s.profile), e = currentEf(s), a = allocation(s);
     const sn = { free: cf.free, remainder: a.remainder, efTarget: e.target, efDone: e.doneMonth, over: a.over ? -a.remainder : 0, edu: s.profile.alloc.edu, retire: s.profile.alloc.retire, items: {} };
     if (s.plan) replan(s).items.forEach(x => { sn.items[x.id] = x.month; });
     return sn;
@@ -345,6 +360,7 @@ export const Engine = (() => {
 
   /* ---------- 月度复盘 ---------- */
   function review(s, budgets, alloc) {
+    requireReady(inspectProfile(s.profile));
     const R = DATA.REVIEW;
     const rows = s.profile.daily.map(d => {
       const budget = budgets?.[d.id] ?? d.amount;
@@ -363,9 +379,9 @@ export const Engine = (() => {
 
   /* ---------- 目标与“按用途定策略” ---------- */
   function goals(s) {
-    const p = s.profile, e = ef(p);
-    const eduTarget = s.cats.edu.target || null;
-    const retireAge = s.cats.retire.age || null;
+    const p = s.profile, e = currentEf(s);
+    const eduTarget = s.cats.edu.target ?? null;
+    const retireAge = s.cats.retire.age ?? null;
     return [
       { id: 'ef', icon: '🛟', name: $t('engine.goal.ef'), saved: e.current, target: e.target, monthly: p.alloc.ef, color: 'var(--s1)', purpose: 'emergency', open: 'emergency',
         sub: $t('engine.goal.efSub', { amt: M(p.alloc.ef), done: doneText(e.doneMonth) }) },
@@ -378,6 +394,7 @@ export const Engine = (() => {
 
   // 教育金：RESP + CESG（按供款 20% 补助，每年最多 $500，终身最多 $7,200；假设过去每年都拿满）
   function eduPlan(s, target) {
+    requireReady(inspectProfile(s.profile));
     const p = s.profile, years = Math.max(1, 18 - p.kidAge), months = years * 12;
     const grantLeft = Math.max(0, 7200 - 500 * p.kidAge);
     const grantFor = monthly => Math.min(grantLeft, Math.min(500, monthly * 12 * 0.2) * years);
@@ -394,6 +411,7 @@ export const Engine = (() => {
     return { years, months, proj, need, grantPerYear: Math.min(500, p.alloc.edu * 12 * 0.2), grantLeft };
   }
   function retirePlan(s, age) {
+    requireReady(inspectProfile(s.profile));
     const p = s.profile, years = Math.max(1, age - s.user.age);
     return { years, proj: p.accounts.retire + p.alloc.retire * 12 * years };
   }
@@ -406,13 +424,13 @@ export const Engine = (() => {
       rows.push({ name: $t('engine.names.fund'), amount: null, purpose: DATA.PURPOSE.short, when: $t('engine.strat.within', { n: last + 1 }) });
     }
     rows.push({ name: $t('engine.names.edu'), amount: p.accounts.edu, purpose: DATA.PURPOSE.education, when: $t('engine.strat.inYears', { n: 18 - p.kidAge }) });
-    const age = s.cats.retire.age || 60;
-    rows.push({ name: $t('engine.names.retire'), amount: p.accounts.retire, purpose: DATA.PURPOSE.retirement, when: $t('engine.strat.inYears', { n: age - s.user.age }) });
+    const age = s.cats.retire.age;
+    rows.push({ name: $t('engine.names.retire'), amount: p.accounts.retire, purpose: DATA.PURPOSE.retirement, when: age == null ? $t('dataQuality.retireDateUnknown') : $t('engine.strat.inYears', { n: age - s.user.age }) });
     return rows;
   }
 
   return {
-    H, cashflow, ef, doneText, allocation, active, ordered, earliest, potStart, simulate, schedule, scenarios, replan,
+    H, cashflow, ef, currentEf, doneText, allocation, active, ordered, earliest, potStart, simulate, schedule, scenarios, replan,
     checks, snapshot, diff, getPath, applyChanges, withChanges, preview, review, goals, strategyRows, eduPlan, retirePlan, cutText,
   };
 })();

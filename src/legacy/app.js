@@ -10,6 +10,7 @@ import { Charts } from './charts';
 import { Room } from './room';
 import { Coach } from './coach';
 import { Panel } from './panel';
+import { inspectProfile, parseFinancialInput } from './data-contract';
 
 // 只在页面里用、不需要保存的界面状态
 // draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
@@ -115,7 +116,7 @@ export const App = (() => {
       <p class="dlg-note">${$t('app.buy.note', { amt: U.money(p.plannedPrice ?? p.price) })}</p>
       <label><span>${D.amount}</span><input name="amount" type="number" min="0" step="1" required value="${p.plannedPrice ?? p.price}"></label>
       <label><span>${D.date}</span><input name="date" type="date" required value="${ymd}"></label>
-      <label><span>${D.monthly}</span><input name="monthly" type="number" min="0" step="1" value="${p.monthly || 0}"></label>
+      <label><span>${D.monthly}</span><input name="monthly" type="number" min="0" step="1" required value="${p.monthly ?? ''}"></label>
       <p class="dlg-note">${D.wont}</p>
       <div class="dlg-a"><button value="cancel" class="btn btn-ghost" formnovalidate>${D.cancel}</button><button value="ok" class="btn btn-primary">${D.ok}</button></div>
     </form>`;
@@ -123,8 +124,9 @@ export const App = (() => {
     dlg.onclose = () => {
       if (dlg.returnValue !== 'ok') { render(); return; }   // 没确认：勾选框恢复原样
       const f = new FormData(dlg.querySelector('form'));
-      const amount = Math.max(0, Math.round(Number(f.get('amount')) || 0));
-      const monthly = Math.max(0, Math.round(Number(f.get('monthly')) || 0));
+      const amount = parseFinancialInput(String(f.get('amount') ?? ''));
+      const monthly = parseFinancialInput(String(f.get('monthly') ?? ''));
+      if (amount == null || monthly == null || !Number.isFinite(amount) || !Number.isFinite(monthly)) { U.toast($t('dataQuality.required')); render(); return; }
       finishTask(k, { amount, date: String(f.get('date') || ymd), monthly });
     };
     dlg.showModal();
@@ -252,6 +254,7 @@ export const App = (() => {
   function confirmDraft() {
     const changes = Object.entries(UI.draft).map(([path, to]) => ({ op: 'path', path, to }));
     if (!changes.length) return;
+    if (inspectProfile(Engine.withChanges(S(), changes).profile).status !== 'ready') { U.toast($t('dataQuality.required')); return; }
     UI.draft = {};
     Store.set(s => Engine.applyChanges(s, changes));
     U.toast($t('panel.draft.done'));
@@ -281,7 +284,12 @@ export const App = (() => {
       const el = e.target;
       if (el.dataset.input === 'alloc') return;
       if (el.dataset.change === 'card') return Coach.cardInput(el, false);
-      if (el.dataset.change === 'profile') return setDraft(el.dataset.path, Math.max(0, Number(el.value) || 0));
+      if (el.dataset.change === 'profile') {
+        const value = parseFinancialInput(el.value, el.dataset.path.endsWith('.months'));
+        if (Number.isNaN(value) || el.validity.badInput) { el.setCustomValidity($t('dataQuality.invalid')); el.reportValidity(); return; }
+        el.setCustomValidity('');
+        return setDraft(el.dataset.path, value);
+      }
       if (el.dataset.change === 'name') Store.set(s => { s.user.name = el.value.trim().slice(0, $t('room.editor.nameMax')) || $t('app.me'); });
     });
     $('composer').addEventListener('submit', e => {
@@ -301,6 +309,8 @@ export const App = (() => {
     bind();
     render();
     Coach.init();
+    const recovery = Store.recovery;
+    if (recovery.notice) U.toast($t(`dataQuality.${recovery.notice === 'migrated' ? 'migrated' : recovery.preserved ? 'recovered' : 'unavailable'}`), { timeout: 10000 });
     setTimeout(tick, 1500);
     setInterval(tick, 15000);
   }

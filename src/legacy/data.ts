@@ -6,10 +6,11 @@
 
 import { $t } from './i18n';
 import type { State, Thread } from './types';
+import { DATASET_VERSION, FINANCIAL_CONTEXT, STATE_SCHEMA_VERSION } from './data-contract';
 
 export const DATA = (() => {
   const L = k => $t(`data.${k}`);
-  const VERSION = 3;   // v3：示例家庭改用验收夹具的数字（见 wealth-coach-product 的 FLOWS-AND-ACCEPTANCE 第 1 节）
+  const VERSION = STATE_SCHEMA_VERSION;   // v4：明确币种、单位、税后月收入口径与夹具版本；v3 原值无损升级
   const NOW = new Date(2026, 9, 27, 10, 0);   // 演示里的“今天”，与讨论稿同日
   const START = '2026-11';                     // 方案从下个月开始排
   const BASE_YEAR = 2026;
@@ -126,6 +127,7 @@ export const DATA = (() => {
     const I = L('init'), N = I.names, P = I.purchases;
     return {
       version: VERSION,
+      dataVersion: DATASET_VERSION,
       onboarded: false,
       points: 30,
       pointsLog: [{ at: NOW.toISOString(), reason: I.welcome, delta: 30 }],
@@ -135,6 +137,9 @@ export const DATA = (() => {
       // 验收夹具：税后月收入 6,000；必付支出 3,700（账单 2,500 + 必要日常 800 + 车贷 400）；可选支出 800；
       // 每月可分配 1,500 = 备用金 500 + 教育金 300 + 购买预算 700。备用金现有 6,000，按用户确认的 3 个月算目标 11,100
       profile: {
+        currency: FINANCIAL_CONTEXT.currency,
+        amountUnit: FINANCIAL_CONTEXT.amountUnit,
+        incomeBasis: FINANCIAL_CONTEXT.incomeBasis,
         household: I.household,
         kidAge: 6,
         income: [

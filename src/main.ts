@@ -10,9 +10,10 @@ import { Cards } from './legacy/cards';
 import { Coach } from './legacy/coach';
 import { Panel } from './legacy/panel';
 import { App, UI } from './legacy/app';
+import { getFinancialSnapshot } from './legacy/financial-snapshot';
 
 // 调试和冒烟测试用：控制台里用 LM.App.render()、LM.Store.s、LM.I18N.check() 等。
 // 放在 LM 下面而不是直接挂到 window，漏写的 import 才会报错，不会被全局变量掩盖。
-Object.assign(window, { LM: { I18N, $t, U, DATA, Engine, Store, Charts, Room, Cards, Coach, Panel, App, UI } });
+Object.assign(window, { LM: { I18N, $t, U, DATA, Engine, Store, Charts, Room, Cards, Coach, Panel, App, UI, getFinancialSnapshot } });
 
 App.init();

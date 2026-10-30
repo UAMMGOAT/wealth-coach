@@ -5,17 +5,8 @@
  * 夹具数字改了，先改文档，再改这里。
  */
 import { describe, expect, it } from 'vitest';
-import { DATA } from '../src/legacy/data';
 import { Engine } from '../src/legacy/engine';
-import type { State } from '../src/legacy/types';
-
-// 和演示脚本一样的选择：备用金按 3 个月算，电脑最急
-function fixture(): State {
-  const s = DATA.initialState();
-  s.profile.ef.months = 3;
-  s.urgency = 'laptop';
-  return s;
-}
+import { confirmedFamily as fixture } from './fixtures/family';
 
 describe('收支与分配', () => {
   it('自由结余 1,500，必付支出 3,700，购买预算 700', () => {
