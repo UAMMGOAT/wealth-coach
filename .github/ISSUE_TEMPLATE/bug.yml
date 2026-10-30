@@ -1,0 +1,23 @@
+name: 问题（Bug）
+description: 结果不对、报错、页面坏了
+labels: []
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 现象
+      description: 看到了什么；数字不对的，写出看到的数和应该是多少
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么复现
+      value: |
+        1. 
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 截图或控制台报错

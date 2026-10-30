@@ -1,0 +1,12 @@
+# 下面这些路径要另一个人审过再合（docs/WORKFLOW.md 第 5 节）。
+# 三人里作者以外任意一人批准即可。
+# 免费组织计划下，仓库公开并开启分支保护后才强制执行；私有时靠约定。
+
+/src/legacy/engine.ts   @gtodr @Gaviinnn @jennyyu009
+/src/legacy/data.ts     @gtodr @Gaviinnn @jennyyu009
+/src/legacy/types.ts    @gtodr @Gaviinnn @jennyyu009
+/tests/                 @gtodr @Gaviinnn @jennyyu009
+/shared/                @gtodr @Gaviinnn @jennyyu009
+/server/                @gtodr @Gaviinnn @jennyyu009
+/.github/               @gtodr @Gaviinnn @jennyyu009
+/vite.config.ts         @gtodr @Gaviinnn @jennyyu009
