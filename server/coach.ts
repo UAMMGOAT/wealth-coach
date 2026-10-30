@@ -87,7 +87,9 @@ export async function handleCoach(method: string, rawBody: string | undefined, c
     };
   } catch (e) {
     const r = upstreamError(e);
-    console.warn(`[coach] ${c.model} ${Date.now() - t0}ms failed: ${(r.body as CoachError).error.type}`);
+    const { type, message } = (r.body as CoachError).error;
+    // Log the provider's reason too (e.g. an unknown model name); it never contains the key
+    console.warn(`[coach] ${c.model} ${Date.now() - t0}ms failed: ${type} — ${message.slice(0, 300)}`);
     return r;
   }
 }
