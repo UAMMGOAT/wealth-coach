@@ -652,17 +652,18 @@ export const Coach = (() => {
       if (f) f();
     },
     faster(t) {
-      const s = S(), p = s.profile, e = Engine.ef(p), debt = p.debts.find(d => d.months > 0);
+      // 已确认的方案可能临时少存备用金：补齐月份按当前计划算，和目标、检查一致
+      const s = S(), p = s.profile, e = Engine.currentEf(s), debt = p.debts.find(d => d.months > 0);
       // 办法①只在“债务还完后转进备用金”真能让它早点补齐时才提
       let ad = null;
       if (debt && !p.ef.afterDebt) {
         const c = JSON.parse(JSON.stringify(s)); c.profile.ef.afterDebt = true;
-        const r = Engine.ef(c.profile);
+        const r = Engine.currentEf(c);
         if (r.doneMonth !== e.doneMonth) ad = r;
       }
       const more = JSON.parse(JSON.stringify(s));
       more.profile.alloc.ef += 250;
-      const em = Engine.ef(more.profile);
+      const em = Engine.currentEf(more);
       const one = ad ? $t('coach.ef.one', { name: debt.name, month: ML(U.addMonths(DATA.START, debt.months)), amt: M(debt.monthly), from: Engine.doneText(e.doneMonth), to: Engine.doneText(ad.doneMonth) })
         : debt && p.ef.afterDebt ? $t('coach.ef.oneDone', { name: debt.name })
         : $t('coach.ef.oneNone');
@@ -673,7 +674,7 @@ export const Coach = (() => {
     card(t, m, op) {
       if (op === 'ef-reset') { Store.set(s => { s.profile.ef.months = null; s.profile.ef.necessary = null; }); return recheckSoon({ reason: $t('coach.ef.resetReason') }); }
       if (op === 'confirm' && m.card.what === 'ef' && !m.card.done) {
-        const s = S(), e = Engine.ef(s.profile);
+        const s = S(), e = Engine.currentEf(s);
         Store.set(st => { m.card.done = 'confirmed'; st.profile.ef.months = e.months; t.status = 'saved'; });
         const id = App.addTask({ title: $t('coach.ef.task', { amt: M(s.profile.alloc.ef) }), due: m.card.remindAt, repeat: 'monthly', kind: 'reminder', thread: 'emergency', group: 'ef' });
         resnap();

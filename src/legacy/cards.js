@@ -204,7 +204,7 @@ export const Cards = (() => {
         <li class="li-input"><span>${CO.reviewAt}</span><input type="datetime-local" value="${U.toInput(c.remindAt)}" ${I(t, m, 'remind-at')}${done ? ' disabled' : ''}></li>
       </ul>`;
     } else if (c.what === 'ef') {
-      const e = Engine.ef(s.profile);
+      const e = Engine.currentEf(s);
       body = `<ul class="todo-list">
         <li>${$t('card.confirm.efTarget', { target: M(e.target), months: e.months, amt: M(e.necessary) })}</li>
         <li>${$t('card.confirm.efSave', { amt: M(e.monthly), done: Engine.doneText(e.doneMonth) })}</li>
