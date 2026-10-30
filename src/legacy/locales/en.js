@@ -226,6 +226,7 @@ export const en = (() => {
         later: '{name} moves back to {month}',
         earlier: '{name} can move up to {month}',
         onTrack: 'Purchase plan (option {id}) is on track',
+        belowBuffer: 'With the latest numbers, option {id} would dip {amt} below your chequing buffer in {month}. Compare options again before buying',
         added: 'Not in the plan yet: {names}',
         edu: 'Education fund: {amt}/mo as usual',
         eduPaused: 'Education saving is paused',
