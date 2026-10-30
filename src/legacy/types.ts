@@ -11,7 +11,7 @@ export type YearMonth = string;
 export interface LineItem {
   id: string;
   name: string;
-  amount: number;
+  amount: number | null;
   /** 日常支出里算作必付的项 */
   essential?: boolean;
 }
@@ -19,9 +19,9 @@ export interface LineItem {
 export interface Debt {
   id: string;
   name: string;
-  monthly: number;
+  monthly: number | null;
   /** 还剩几个月 */
-  months: number;
+  months: number | null;
 }
 
 export interface EmergencyFundSettings {
@@ -37,30 +37,33 @@ export interface EmergencyFundSettings {
 }
 
 export interface Profile {
+  currency: 'CAD';
+  amountUnit: 'dollars';
+  incomeBasis: 'net_monthly';
   household: string;
   kidAge: number;
   income: LineItem[];
   fixed: LineItem[];
   daily: LineItem[];
   debts: Debt[];
-  accounts: { checking: number; ef: number; edu: number; retire: number };
+  accounts: { checking: number | null; ef: number | null; edu: number | null; retire: number | null };
   accountNames: Record<string, string>;
   /** 支票账户里留着周转、不拿来买东西的钱 */
-  bufferMin: number;
+  bufferMin: number | null;
   ef: EmergencyFundSettings;
   /** 每月分配：备用金、教育金、退休 */
-  alloc: { ef: number; edu: number; retire: number };
+  alloc: { ef: number | null; edu: number | null; retire: number | null };
 }
 
-export type PurchaseStatus = 'intent' | 'planned' | 'dropped';
+export type PurchaseStatus = 'intent' | 'planned' | 'dropped' | 'bought';
 
 export interface Purchase {
   id: string;
   name: string;
   icon: string;
-  price: number;
+  price: number | null;
   /** 买完以后每月的持续费用 */
-  monthly: number;
+  monthly: number | null;
   monthlyNote: string;
   wantBy: YearMonth;
   flexible: boolean;
@@ -148,6 +151,8 @@ export interface Assumptions {
 }
 
 export interface State {
+  /** Fixture revision, independent of the persisted schema version. */
+  dataVersion: string;
   version: number;
   onboarded: boolean;
   points: number;

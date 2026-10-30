@@ -9,6 +9,18 @@ export const en = (() => {
   const pl = (n, one, many = `${one}s`) => `${n} ${Number(n) === 1 ? one : many}`;
 
   return {
+    dataQuality: {
+      title: 'Review financial details',
+      incomplete: 'Some financial details are missing or invalid. Fill in the financial profile or purchase details before comparing or saving a plan. A blank amount is unknown; enter 0 only when it is zero.',
+      invalid: 'Enter a finite, non-negative amount. Months must be whole numbers. Leave an unknown amount blank; it will not be saved as zero.',
+      required: 'Complete the missing amounts before saving these changes. Your confirmed profile has been kept.',
+      migrated: 'Your saved demo was upgraded. Your amounts, choices, conversations and tasks were kept.',
+      recovered: 'Your saved demo could not be loaded. A recovery copy was kept in this browser, and a fresh demo is open.',
+      unavailable: 'Saved progress could not be read or safely backed up. This session will not overwrite it. Check browser storage access before continuing.',
+      retireUnknown: 'We can leave the retirement timing open while you decide. No new retirement age was saved.',
+      retireDateUnknown: 'Retirement date not set',
+      planEf: 'Timeline follows your saved plan: {amt}/mo for the first {months} months, then {normal}/mo. No interest assumed.',
+    },
     /* ---------- Formats ---------- */
     fmt: {
       month: p => (p.cur ? MON[p.m - 1] : `${MON[p.m - 1]} ${p.y}`),
@@ -214,6 +226,7 @@ export const en = (() => {
         later: '{name} moves back to {month}',
         earlier: '{name} can move up to {month}',
         onTrack: 'Purchase plan (option {id}) is on track',
+        belowBuffer: 'With the latest numbers, option {id} would dip {amt} below your chequing buffer in {month}. Compare options again before buying',
         added: 'Not in the plan yet: {names}',
         edu: 'Education fund: {amt}/mo as usual',
         eduPaused: 'Education saving is paused',

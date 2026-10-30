@@ -8,6 +8,7 @@ import { Engine } from './engine';
 import { Charts } from './charts';
 import { Cards } from './cards';
 import { UI } from './app';
+import { inspectProfile, inspectFinancialData } from './data-contract';
 
 export const Panel = (() => {
   const M = n => U.money(n);
@@ -15,7 +16,9 @@ export const Panel = (() => {
   const LV = { ok: ['✓', 'st-good', LVT.ok], info: ['i', 'st-info', LVT.info], warn: ['!', 'st-warn', LVT.warn], risk: ['✕', 'st-risk', LVT.risk] };
 
   function profile(s) {
-    const p = s.profile, cf = Engine.cashflow(p), a = p.accounts, N = p.accountNames, PR = $t('panel.profile');
+    const p = s.profile, ready = inspectProfile(p).status === 'ready';
+    const cf = ready ? Engine.cashflow(p) : { income: null, spend: null, free: null, fixed: null, daily: null, debt: null };
+    const a = p.accounts, N = p.accountNames, PR = $t('panel.profile');
     return `<section class="sec" data-k="sec-profile">
       <div class="sec-h"><h3>${PR.title}</h3><button type="button" class="link" data-action="profile-edit">${UI.profileEdit ? PR.done : PR.edit}</button></div>
       <div class="tiles">
@@ -25,13 +28,13 @@ export const Panel = (() => {
       </div>
       <div class="breakdown">${$t('panel.profile.breakdown', { fixed: M(cf.fixed), daily: M(cf.daily), debt: M(cf.debt) })}</div>
       <div class="accts">${Object.keys(a).map(k => `<span><em>${N[k]}</em><b>${M(a[k])}</b></span>`).join('')}
-        ${p.debts.filter(d => d.months > 0).map(d => `<span><em>${$t('card.profile.debt', { name: d.name, n: d.months })}</em><b>−${M(d.monthly * d.months)}</b></span>`).join('')}</div>
-      ${UI.profileEdit ? editor(p) : ''}
+        ${p.debts.filter(d => d.months > 0 || d.months == null).map(d => `<span><em>${$t('card.profile.debt', { name: d.name, n: d.months ?? '—' })}</em><b>${d.monthly == null || d.months == null ? '—' : `−${M(d.monthly * d.months)}`}</b></span>`).join('')}</div>
+      ${UI.profileEdit || !ready ? editor(p) : ''}
     </section>`;
   }
   function editor(p) {
     const ED = $t('panel.editor');
-    const row = (path, name, v, step = 50) => `<label class="ed-row${path in UI.draft ? ' ed-changed' : ''}"><span>${U.esc(name)}</span><input type="number" min="0" step="${step}" value="${v}" data-change="profile" data-path="${path}"></label>`;
+    const row = (path, name, v, step = 50) => `<label class="ed-row${path in UI.draft ? ' ed-changed' : ''}"><span>${U.esc(name)}</span><input type="number" min="0" step="${step}" value="${v ?? ''}" data-change="profile" data-path="${path}"></label>`;
     const group = (title, arr, key) => `<div class="ed-g"><h5>${title}</h5>${arr.map((x, i) => row(`${key}.${i}.amount`, x.name, x.amount)).join('')}</div>`;
     return `<div class="editor">
       <p class="fine">${ED.note}</p>
@@ -135,7 +138,9 @@ export const Panel = (() => {
     return [item.name, true];
   }
   function draftBar(s, changes) {
-    const DR = $t('panel.draft'), impact = Engine.preview(s, changes);
+    const DR = $t('panel.draft');
+    const ready = inspectFinancialData(s).status === 'ready' && inspectFinancialData(Engine.withChanges(s, changes)).status === 'ready';
+    const impact = ready ? Engine.preview(s, changes) : [$t('dataQuality.incomplete')];
     const rows = changes.map(c => {
       const [label, money] = draftLabel(s.profile, c.path), show = v => (money ? M(v) : U.esc(v));
       return `<tr><td>${U.esc(label)}</td><td class="num">${show(Engine.getPath(s.profile, c.path))}</td><td class="arrow">→</td><td class="num"><b>${show(c.to)}</b></td></tr>`;
@@ -151,6 +156,11 @@ export const Panel = (() => {
 
   function render(s) {
     const changes = Object.entries(UI.draft).map(([path, to]) => ({ op: 'path', path, to }));
+    const preview = changes.length ? Engine.withChanges(s, changes) : s;
+    if (inspectFinancialData(preview).status !== 'ready') {
+      return (changes.length ? draftBar(s, changes) : '') + profile(preview) +
+        `<section class="sec" role="status"><h3>${$t('dataQuality.title')}</h3><p>${$t('dataQuality.incomplete')}</p></section>` + tasks(s) + foot();
+    }
     if (!changes.length) return profile(s) + alloc(s) + checks(s) + goals(s) + tasks(s) + six(s) + foot();
     // 有未确认的改动时，画像、分配、检查和目标都显示预览（副本），任务仍是真实状态
     const v = Engine.withChanges(s, changes);
