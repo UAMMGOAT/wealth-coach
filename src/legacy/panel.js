@@ -1,7 +1,15 @@
 /* 小小的我 · Demo —— 右栏：当前计划与任务 */
 'use strict';
 
-const Panel = (() => {
+import { $t } from './i18n';
+import { U } from './util';
+import { DATA } from './data';
+import { Engine } from './engine';
+import { Charts } from './charts';
+import { Cards } from './cards';
+import { UI } from './app';
+
+export const Panel = (() => {
   const M = n => U.money(n);
   const LVT = $t('panel.lv');
   const LV = { ok: ['✓', 'st-good', LVT.ok], info: ['i', 'st-info', LVT.info], warn: ['!', 'st-warn', LVT.warn], risk: ['✕', 'st-risk', LVT.risk] };

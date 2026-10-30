@@ -4,7 +4,11 @@
  */
 'use strict';
 
-const Engine = (() => {
+import { $t } from './i18n';
+import { U } from './util';
+import { DATA } from './data';
+
+export const Engine = (() => {
   const H = 36;   // 模拟 36 个月，图表只画前 18 个月
   const M = (n, o) => U.money(n, o);
 

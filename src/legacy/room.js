@@ -3,7 +3,13 @@
  */
 'use strict';
 
-const Room = (() => {
+import { $t } from './i18n';
+import { U } from './util';
+import { DATA } from './data';
+import { Engine } from './engine';
+import { App, UI } from './app';
+
+export const Room = (() => {
   const HOME_X = 205;
   // 小人走到哪里（脚的位置）
   const SPOTS = { laptop: 160, calendar: 160, trip: 282, robot: 236, ef: 292, retire: 304, tax: 318, edu: 300, plant: 186 };

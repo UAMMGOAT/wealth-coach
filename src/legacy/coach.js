@@ -5,7 +5,15 @@
  */
 'use strict';
 
-const Coach = (() => {
+import { $t } from './i18n';
+import { U } from './util';
+import { DATA } from './data';
+import { Engine } from './engine';
+import { Store } from './store';
+import { Cards } from './cards';
+import { App } from './app';
+
+export const Coach = (() => {
   const S = () => Store.s;
   const T = id => Store.s.threads[id];
   const M = n => U.money(n);

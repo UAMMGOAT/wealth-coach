@@ -4,7 +4,9 @@
  */
 'use strict';
 
-const DATA = (() => {
+import { $t } from './i18n';
+
+export const DATA = (() => {
   const L = k => $t(`data.${k}`);
   const VERSION = 3;   // v3：示例家庭改用验收夹具的数字（见 wealth-coach-product 的 FLOWS-AND-ACCEPTANCE 第 1 节）
   const NOW = new Date(2026, 9, 27, 10, 0);   // 演示里的“今天”，与讨论稿同日

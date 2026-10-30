@@ -3,7 +3,10 @@
  */
 'use strict';
 
-const Store = (() => {
+import { I18N } from './i18n';
+import { DATA } from './data';
+
+export const Store = (() => {
   const KEY = I18N.lang === 'zh' ? 'xiaoxiaodewo-demo' : `xiaoxiaodewo-demo-${I18N.lang}`;
   let state = null;
   let queued = false;

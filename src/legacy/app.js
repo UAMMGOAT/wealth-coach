@@ -1,11 +1,21 @@
 /* 小小的我 · Demo —— 入口：渲染、事件、任务与提醒、积分 */
 'use strict';
 
+import { $t, I18N } from './i18n';
+import { U } from './util';
+import { DATA } from './data';
+import { Engine } from './engine';
+import { Store } from './store';
+import { Charts } from './charts';
+import { Room } from './room';
+import { Coach } from './coach';
+import { Panel } from './panel';
+
 // 只在页面里用、不需要保存的界面状态
 // draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
-const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, showDone: false, draft: {} };
+export const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, showDone: false, draft: {} };
 
-const App = (() => {
+export const App = (() => {
   const $ = id => document.getElementById(id);
   const S = () => Store.s;
 
@@ -298,4 +308,3 @@ const App = (() => {
   return { init, render, showTab, points, addTask, completeTask, snoozeTask };
 })();
 
-App.init();

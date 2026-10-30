@@ -4,7 +4,10 @@
  */
 'use strict';
 
-const Charts = (() => {
+import { $t } from './i18n';
+import { U } from './util';
+
+export const Charts = (() => {
   const reg = new Map();
 
   /* ---------- 悬停提示 ---------- */

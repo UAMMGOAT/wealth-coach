@@ -1,7 +1,7 @@
 /* 小小的我 · Demo —— 通用工具 */
 'use strict';
 
-const U = (() => {
+export const U = (() => {
   const CUR = '$';   // 加元 CAD
   const nf = new Intl.NumberFormat('en-CA', { maximumFractionDigits: 0 });
   const pad = n => String(n).padStart(2, '0');

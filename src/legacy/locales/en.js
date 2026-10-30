@@ -4,11 +4,11 @@
  */
 'use strict';
 
-(() => {
+export const en = (() => {
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const pl = (n, one, many = `${one}s`) => `${n} ${Number(n) === 1 ? one : many}`;
 
-  I18N.add('en', {
+  return {
     /* ---------- Formats ---------- */
     fmt: {
       month: p => (p.cur ? MON[p.m - 1] : `${MON[p.m - 1]} ${p.y}`),
@@ -863,5 +863,5 @@
         },
       },
     },
-  });
+  };
 })();

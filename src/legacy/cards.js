@@ -3,7 +3,14 @@
  */
 'use strict';
 
-const Cards = (() => {
+import { $t } from './i18n';
+import { U } from './util';
+import { DATA } from './data';
+import { Engine } from './engine';
+import { Store } from './store';
+import { Charts } from './charts';
+
+export const Cards = (() => {
   const M = n => U.money(n);
   const ML = s => U.monthLabel(s);
   const REPEAT = $t('card.repeat');

@@ -1,0 +1,22 @@
+{
+  "name": "wealth-coach",
+  "private": true,
+  "version": "0.3.0",
+  "description": "Little Me: an AI personal finance coach (WAI Canada Hackathon 2026, Challenge 2.1)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5"
+  }
+}
