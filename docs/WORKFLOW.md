@@ -1,6 +1,6 @@
 # 协作流程
 
-任务由 issue 驱动，进度和路线图都在组织级 GitHub Project「Little Me Roadmap」里。不按人固定模块：谁有空，就从 Ready 队列里按优先级领。
+任务由 issue 驱动，进度和路线图都在组织级 [GitHub Project「Little Me Roadmap」](https://github.com/orgs/UAMMGOAT/projects/1) 里。不按人固定模块：谁有空，就从 Ready 队列里按优先级领。
 
 ## 1. 什么放在哪
 

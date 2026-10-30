@@ -35,6 +35,6 @@ docs/         architecture, decisions, workflow, roadmap, demo script
 - [架构](docs/ARCHITECTURE.md)：现在的结构、目标架构，以及每一部分什么时候升级
 - [工程决策](docs/DECISIONS.md)
 - [协作流程](docs/WORKFLOW.md)：issue、Project、分支和 PR
-- [路线图](docs/ROADMAP.md)：里程碑；实时进度看 GitHub Project「Little Me Roadmap」
+- [路线图](docs/ROADMAP.md)：里程碑；实时进度看 [GitHub Project「Little Me Roadmap」](https://github.com/orgs/UAMMGOAT/projects/1)
 - [演示说明](docs/DEMO.md)：三个区域、5 分钟演示脚本、这一版的边界
 - 产品需求和验收标准：[wealth-coach-product](https://github.com/UAMMGOAT/wealth-coach-product)
