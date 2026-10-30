@@ -23,11 +23,11 @@ export const Store = (() => {
           return s;
         }
       }
-    } catch (e) { /* 读不到就从头开始 */ }
+    } catch { /* 读不到就从头开始 */ }
     return DATA.initialState();
   }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 隐私模式下可能写不进去 */ }
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* 隐私模式下可能写不进去 */ }
   }
   function emit() {
     if (queued) return;
@@ -41,6 +41,6 @@ export const Store = (() => {
     set(fn: (s: State) => void) { fn(state); save(); emit(); },
     on(f: (s: State) => void) { listeners.push(f); },
     emit,
-    clear() { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } },
+    clear() { try { localStorage.removeItem(KEY); } catch { /* ignore */ } },
   };
 })();
