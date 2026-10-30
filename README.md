@@ -1,97 +1,40 @@
-# Little Me（小小的我）· Demo（v0.2 交互原型）
+# Little Me · AI personal finance coach
 
-按产品讨论稿 v0.2 做的一版可点击 demo。地区：**加拿大**，金额单位：**加元（CAD）**。界面只有英文（见下方「语言」）。
+Little Me (小小的我) helps individuals and families work through money decisions that compete for the same budget: compare the options, confirm a plan, follow the dated steps, and review against what actually happened. Built by team UAMMGOAT for the 2026 WAI Canada Hackathon, Challenge 2.1 (AI Personal Finance Coach).
 
-**在线体验：<https://gtodr.github.io/wealth-coach-demo/>**
+**Status:** the v0.2 interactive prototype, now a Vite + TypeScript app, with a rule-based coach and a fictional Canadian household (CAD). Next milestone: a real LLM coach that works through tool calls. Every number comes from a deterministic engine; the language model never produces numbers of its own. Not investment advice.
 
-## 怎么打开
+## Run locally
 
-打开上面的链接即可；或者下载后直接双击 `index.html`，用 Chrome / Safari / Edge 打开，不需要安装任何东西，也不需要联网。
+Requires Node 22.12 or later.
 
-- 进度（对话、计划、提醒、积分）保存在浏览器的 localStorage 里，刷新后能接着聊。
-- 右上角「Reset demo」会清空所有进度，回到开场。
-- 演示里的“今天”固定为 2026 年 10 月 27 日（和讨论稿同日），方案从 2026 年 11 月开始排。
-
-## 语言 / Language
-
-- 2026-10-29 起只维护英文版：页面固定用英文，去掉了「中文 | EN」切换，网址里的 `?lang=` 也不再起作用。新文案只加在 `js/locales/en.js`。
-- 中文文案留在 `js/locales/zh.js`，停在 10/29 的版本，不再更新，页面也不加载它。
-- 以后要接回切换：先补齐 zh.js 缺的词条（在 `index.html` 加回 zh.js 后，控制台运行 `I18N.check()` 查漏），再在 `index.html` 加回切换按钮，最后把 `js/i18n.js` 里的 `SWITCH` 改成 `true`。
-- English only: the demo runs in English; the language switch is off for now.
-
-## 界面：三个区域
-
-| 区域 | 做什么 |
-|---|---|
-| **My room** | 小人是用户自己，可以换发型、发色、衣服。房间里的东西对应事项：心愿墙便签 = 购买意向，存钱罐 = 备用金，日历 = 提醒，资料盒 = 报税，孩子的画 = 教育金，相框“未来的我” = 退休。点任何一样，小人会走过去，教练带着这件事的上下文开聊。积分可以兑换绿萝、地毯、台灯等装饰。 |
-| **Talk to your coach** | 主要入口。顶部是“事项”标签：每个事项保留自己的进度，可以随时切换，但共用同一份财务画像和预算。每条回答上方有一行活动记录（What I just did），用白话写出教练刚才实际读了、算了什么；标题下方的进度条从用户的角度显示走到哪一步（Your situation → Options → Your call → Act & review）。 |
-| **Current plan & tasks** | 财务画像、每月怎么分、整体检查、目标与心愿、任务与提醒（可导出 .ics 日历）、六类规划。改画像数字或拖分配滑杆时，先在副本上预览对整个计划的影响，确认后才生效；确认后教练重新检查整个计划，并说明哪些目标受到影响。 |
-
-## 5 分钟演示脚本
-
-示例家庭的数字和产品文档里的验收夹具一致（`wealth-coach-product` 的 FLOWS-AND-ACCEPTANCE 第 1 节）：税后月收入 $6,000，每月可分配 $1,500 = 备用金 $500 + 教育金 $300 + 购买预算 $700。
-
-引号里是界面上的英文按钮和说法。
-
-1. **开场 4 问**（Overview）：依次选「About $3,700 (from the sample bills)」「Very stable (fixed salary)」「Kids or parents rely on me」，再确认备用金按几个月算（建议 4 个月，演示选「Start with 3 months」），直接看到备用金缺口：目标 $11,100，还差 $5,100，预计 2027 年 9 月补齐。不出综合评分。+20 积分。
-2. **多项购买**：点「Can I afford a laptop, a trip and a robot vacuum together?」。教练把三项放进同一份清单：单看每项都买得起，但三项共用同一笔钱，到 2027 年 4 月能用来买东西的约 $4,200，三项合计 $4,800，差 $600。
-3. **补问 → 方案对比**：选「💻 New laptop is most urgent」，教练比较 4 种方案：
-   - A All on time：原预算到 2027 年 4 月差 $600，做不到，不能选（不会动备用金去补）
-   - B Postpone：扫地机器人晚 1 个月（2027 年 5 月）
-   - C Lower budget：电脑选上一代机型（$1,200），三项都按时
-   - D Reallocate：前 6 个月备用金每月少存 $100、购买基金每月 $800，三项按时；备用金补齐从 2027 年 9 月推迟到 10 月（**推荐**）
-
-   所有方案里 RESP 教育金每月 $300 都不动，也没有一个方案会把备用金取出来。
-4. **确认**：选「Go with D」，看 18 个月现金流图，点「Confirm & save」。计划被拆成 7 个带日期的小步骤（含每月复盘提醒），+30 积分。房间里的便签打上绿勾。
-5. **完成与记录**：在右栏勾掉「💻 Buy: New laptop ($1,800)」，先弹出记录框：填实际金额、付款日期和之后每月的费用，点「Save record」后才按你的记录更新支票账户余额（只记账，不转账）。房间里的电脑变成新的。用积分兑换一盆绿萝（Pothos）。
-6. **复盘与重新检查**：输入「How did this month go?」，开出新的「October review」事项。长期目标 2/2 按计划存了（按示例流水里的转账核对）；Food 超支 $250，教练问是什么原因。选「Honestly, the plan was too tight」，教练先在副本上试算：每月可分配从 $1,500 降到 $1,250，电脑、旅行和扫地机器人都要往后挪。确认后整个计划重新检查，可以一键重新比较方案。
-7. **报税（CRA）**：点房间里的资料盒或输入「Help me get ready for this year’s taxes」。确认 2026 税务年度、选省份；逐项核对教练从评税通知和工资单里识别的数字，模拟上传 RRSP 和托儿费收据，然后生成两人分开的申报草稿和审核清单。提交由用户自己完成：草稿下方「Filing is yours to do」列出两步（用认证软件或报税代理提交；提交后把确认号或评税通知记回来），demo 不代为提交。
-8. **六类规划**：点「Show the six planning areas」，任选一类（例如 Retirement），回答一个问题，看提高月存会牵动哪些目标。
-
-## 和讨论稿的对应
-
-| 讨论稿 | Demo 里 |
-|---|---|
-| 整体财务管理 | 一份共享画像：收入、账单、日常、车贷、账户；分配超出结余会标红（同一笔钱被分了两次） |
-| 多项购买决策 | 共用同一笔钱的购买清单；全部按期 / 延期 / 降低预算 / 调整分配四种方案（原预算做不到时标出缺口、不能选）；可以加后续订阅和耗材 |
-| 按用途定策略 | 每笔钱按用途和期限说明适合的账户类型（HISA / TFSA、GIC、RESP、RRSP），不推荐具体产品 |
-| 个性化备用金 | 必要开销 × 你确认的月数（按收入稳定性 + 家庭责任给出建议，开场第 ④ 问确认，之后可改），并解释每一个月从哪来 |
-| 六类规划 | 税务、资产传承、家庭保障、退休、孩子教育、投资：已知 / 待补信息，补问一题，影响试算 |
-| 报税流程 | 按税务年度整理、发现缺失、核对识别结果、生成草稿和审核清单；提交只由用户自己完成 |
-| 自己的小人房间 | SVG 房间 + 可装扮的小人 + 可点击的事项 + 装饰 |
-| 提醒 | 自选时间、每周 / 每月重复、完成和延期都有记录；网页开着时会弹出；可导出 .ics |
-| Bonus | 完成有帮助的任务得积分，兑换房间装饰；不能换现金，不以投资金额或收益为条件 |
-| Agent 交互 | 一个教练、多个事项、共享数据、可恢复的进度；每次回答前一行白话活动记录 |
-| AI 治理 / 人在环中（10/28） | 改画像和分配、选方案、记录购买都要用户确认，确认前只是预览；转账、报税只给步骤清单，由用户自己做 |
-| 对账（10/28） | 月度复盘按示例流水里的转账核对长期目标是否按计划存了，数字由引擎算 |
-
-## 这一版的边界
-
-- 虚构数据；教练按规则生成文案，**没有连接真实 AI、银行或 CRA**。
-- 时间估算不计利息、投资收益和通胀；不计算税额（草稿里写明“需要 T4 和省份后才能计算”）。
-- 税务、RRSP、RESP / CESG 等规则只做通用说明，以 CRA 公布为准；不构成投资或税务建议。
-- 提醒保存在浏览器，网页关闭后不会推送。
-- 教练只能识别有限的英文说法（例如 “How did this month go?” “Help me get ready for this year’s taxes” “Change the laptop budget to 1800”），其余会给出可点的选项。
-
-## 文件结构
-
-```
-demo/
-├── index.html        页面骨架（三栏）
-├── css/styles.css    样式
-└── js/
-    ├── i18n.js       文案工具：$t() 取文案、替换页面里写死的文字；SWITCH 控制语言切换（现在关着）
-    ├── locales/      文案：en.js 英文（在用）；zh.js 中文（10/29 起停更，页面不加载）
-    ├── data.js       虚构家庭数据、加拿大相关常量、报税资料、六类规划
-    ├── util.js       金额 / 日期格式、DOM 合并更新（morph）、提示
-    ├── engine.js     计算：现金流、备用金、方案排期与对比、整体检查、影响试算
-    ├── store.js      共享状态与本地保存
-    ├── charts.js     堆叠条、折线、迷你走势、横条（纯 SVG）
-    ├── room.js       房间插画、小人、装饰
-    ├── cards.js      对话里的卡片
-    ├── coach.js      规则版教练：意图识别、事项、各流程
-    ├── panel.js      右栏
-    └── app.js        入口、点击处理、任务与提醒、积分
+```bash
+npm install
+npm run dev
 ```
 
-想把教练换成真实 AI，入口在 `coach.js`。数字仍然由 `engine.js` 计算，AI 只负责理解用户的话和解释结果（讨论稿里“计算工具管数字，AI 管解释”的思路）。
+Then open <http://127.0.0.1:5173>.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server with hot reload |
+| `npm test` | Engine checks against the acceptance fixture |
+| `npm run check` | Typecheck, lint, test and build (the same steps as CI) |
+
+## Layout
+
+```
+src/legacy/   the prototype's modules (engine, data and store are TypeScript)
+src/main.ts   entry point
+tests/        engine tests
+docs/         architecture, decisions, workflow, roadmap, demo script
+```
+
+## 团队文档
+
+- [架构](docs/ARCHITECTURE.md)：现在的结构、目标架构，以及每一部分什么时候升级
+- [工程决策](docs/DECISIONS.md)
+- [协作流程](docs/WORKFLOW.md)：issue、Project、分支和 PR
+- [路线图](docs/ROADMAP.md)：里程碑；实时进度看 GitHub Project「Little Me Roadmap」
+- [演示说明](docs/DEMO.md)：三个区域、5 分钟演示脚本、这一版的边界
+- 产品需求和验收标准：[wealth-coach-product](https://github.com/UAMMGOAT/wealth-coach-product)
