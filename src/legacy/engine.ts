@@ -7,16 +7,17 @@
 import { $t } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
+import type { Profile, ScheduleOptions, SimOptions, State } from './types';
 
 export const Engine = (() => {
   const H = 36;   // 模拟 36 个月，图表只画前 18 个月
-  const M = (n, o) => U.money(n, o);
+  const M = (n: number, o?: { sign?: boolean }) => U.money(n, o);
 
   /* ---------- 现金流 ---------- */
   const debtPay = (p, m) => U.sum(p.debts.filter(d => m < d.months), d => d.monthly);
   const debtEnded = (p, m) => U.sum(p.debts.filter(d => m >= d.months), d => d.monthly);
 
-  function cashflow(p) {
+  function cashflow(p: Profile) {
     const income = U.sum(p.income, x => x.amount);
     const fixed = U.sum(p.fixed, x => x.amount);
     const daily = U.sum(p.daily, x => x.amount);
@@ -30,7 +31,7 @@ export const Engine = (() => {
   }
 
   /* ---------- 个性化备用金 ---------- */
-  function ef(p) {
+  function ef(p: Profile) {
     const cf = cashflow(p);
     const st = DATA.STABILITY[p.ef.stability] || DATA.STABILITY.stable;
     const fa = DATA.FAMILY[p.ef.family] || DATA.FAMILY.self;
@@ -60,7 +61,7 @@ export const Engine = (() => {
   const doneText = d => (d === 'done' ? $t('engine.done.reached') : d ? $t('engine.done.by', { month: U.monthLabel(d) }) : $t('engine.done.never'));
 
   /* ---------- 每月分配 ---------- */
-  function allocation(s) {
+  function allocation(s: State) {
     const p = s.profile, cf = cashflow(p);
     const committed = p.alloc.ef + p.alloc.edu + p.alloc.retire;
     const remainder = cf.free - committed;
@@ -77,7 +78,7 @@ export const Engine = (() => {
 
   /* ---------- 购买：模拟与排期 ---------- */
   const active = s => s.purchases.filter(x => x.status === 'intent' || x.status === 'planned');
-  function ordered(s) {
+  function ordered(s: State) {
     const idx = id => { const k = s.priority.indexOf(id); return k < 0 ? 99 : k; };
     return active(s).slice().sort((a, b) => idx(a.id) - idx(b.id));
   }
@@ -87,7 +88,7 @@ export const Engine = (() => {
   const potStart = p => p.accounts.checking - p.bufferMin;
 
   // 按月推演：购买基金（活期里可动用的钱 + 每月没分配的结余）与备用金余额。备用金从不自动挪去买东西
-  function simulate(s, o = {}) {
+  function simulate(s: State, o: SimOptions = {}) {
     const p = s.profile, cf = cashflow(p), target = ef(p).target;
     const items = ordered(s);
     const sched = o.sched || {}, prices = o.prices || {};
@@ -121,7 +122,7 @@ export const Engine = (() => {
 
   // 排期。ontime：每一项都按想要的月份买，钱不够就算出缺口（不延期、不动备用金）；
   // queue：按优先级，每一项找“不影响更优先项目”的最早月份
-  function schedule(s, o = {}) {
+  function schedule(s: State, o: ScheduleOptions = {}) {
     const items = ordered(s);
     const sched = {};
     if (o.mode === 'ontime') items.forEach(it => { sched[it.id] = Math.max(0, wantIdx(it)); });
@@ -155,7 +156,7 @@ export const Engine = (() => {
 
   /* ---------- 方案对比（带缓存） ---------- */
   let memo = { key: null, val: null };
-  function scenarios(s) {
+  function scenarios(s: State) {
     const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency]);
     if (memo.key === key) return memo.val;
     memo = { key, val: buildScenarios(s) };

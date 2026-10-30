@@ -1,0 +1,173 @@
+/* 小小的我 —— 演示状态的类型（宽松版）
+ * 描述 data、store、engine 用到的字段；界面模块（.js）里另加的字段不在这里。
+ * 金额目前是整数元。技术契约要求改用最小货币单位（分），见 docs/ARCHITECTURE.md 3.2。
+ */
+
+/** 'YYYY-MM' */
+export type YearMonth = string;
+
+export interface LineItem {
+  id: string;
+  name: string;
+  amount: number;
+  /** 日常支出里算作必付的项 */
+  essential?: boolean;
+}
+
+export interface Debt {
+  id: string;
+  name: string;
+  monthly: number;
+  /** 还剩几个月 */
+  months: number;
+}
+
+export interface EmergencyFundSettings {
+  /** DATA.STABILITY 的键 */
+  stability: string;
+  /** DATA.FAMILY 的键 */
+  family: string;
+  /** 用户确认的月数；null 表示用建议值 */
+  months: number | null;
+  /** 用户改过的必付支出；null 表示按账单算 */
+  necessary: number | null;
+  afterDebt: boolean;
+}
+
+export interface Profile {
+  household: string;
+  kidAge: number;
+  income: LineItem[];
+  fixed: LineItem[];
+  daily: LineItem[];
+  debts: Debt[];
+  accounts: { checking: number; ef: number; edu: number; retire: number };
+  accountNames: Record<string, string>;
+  /** 支票账户里留着周转、不拿来买东西的钱 */
+  bufferMin: number;
+  ef: EmergencyFundSettings;
+  /** 每月分配：备用金、教育金、退休 */
+  alloc: { ef: number; edu: number; retire: number };
+}
+
+export type PurchaseStatus = 'intent' | 'planned' | 'dropped';
+
+export interface Purchase {
+  id: string;
+  name: string;
+  icon: string;
+  price: number;
+  /** 买完以后每月的持续费用 */
+  monthly: number;
+  monthlyNote: string;
+  wantBy: YearMonth;
+  flexible: boolean;
+  why: string;
+  /** 便宜一档 */
+  cheaper?: { price: number; note: string };
+  status: PurchaseStatus;
+  plannedMonth?: YearMonth;
+  plannedPrice?: number;
+  /** 用户记录了实际购买 */
+  bought?: boolean;
+}
+
+/** 方案 D：前几个月少存备用金 */
+export interface EfCut {
+  amount: number;
+  months: number;
+}
+
+/** 用户确认的购买方案 */
+export interface Plan {
+  scenario: string;
+  name: string;
+  mode: string;
+  prices: Record<string, number>;
+  efCut: EfCut | null;
+  sched: Record<string, number>;
+  confirmedAt: string;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  due: string;
+  kind: 'task' | 'reminder';
+  repeat: 'none' | 'weekly' | 'monthly';
+  status: string;
+  thread: string | null;
+  group: string | null;
+  link: { purchase?: string } | null;
+  history: { a: string; at?: string }[];
+  notified: boolean;
+  created: string;
+}
+
+/** 活动记录（What I just did）里的一行 */
+export interface TraceItem {
+  k: string;
+  label: string;
+  detail: string;
+}
+
+export interface Message {
+  id: string;
+  role: 'coach' | 'user' | 'note';
+  text?: string;
+  card?: { type: string; done?: string } & Record<string, unknown>;
+  chips?: { label: string; act: string; arg?: unknown }[];
+  chipsDone?: number;
+  trace?: TraceItem[];
+}
+
+/** 一个事项（对话标签页） */
+export interface Thread {
+  id: string;
+  kind: string;
+  title: string;
+  icon: string;
+  status: string;
+  stage: number;
+  messages: Message[];
+  ctx: Record<string, unknown>;
+  unread: number;
+  typing: boolean;
+}
+
+export interface State {
+  version: number;
+  onboarded: boolean;
+  points: number;
+  pointsLog: { at: string; reason: string; delta: number }[];
+  awarded: Record<string, boolean>;
+  user: { name: string; age: number; hair: string; hairColor: string; top: string; skin: string };
+  decor: { owned: string[]; hidden: string[] };
+  profile: Profile;
+  purchases: Purchase[];
+  priority: string[];
+  urgency: string | null;
+  plan: Plan | null;
+  tasks: Task[];
+  threads: Record<string, Thread>;
+  threadOrder: string[];
+  active: string;
+  /** 六类规划里补问到的信息，如 retire.age、edu.target */
+  cats: Record<string, { age?: number; target?: number } & Record<string, unknown>>;
+  tax: { yearOk: boolean; province: string | null; drafted: boolean; docs: unknown[] };
+  review: { done: boolean } & Record<string, unknown>;
+}
+
+/** Engine.simulate 的选项 */
+export interface SimOptions {
+  sched?: Record<string, number>;
+  prices?: Record<string, number>;
+  efCut?: EfCut | null;
+}
+
+/** Engine.schedule 的选项：ontime 按各自想要的月份排，queue 按优先级依次排 */
+export interface ScheduleOptions {
+  mode?: string;
+  prices?: Record<string, number>;
+  efCut?: EfCut | null;
+}

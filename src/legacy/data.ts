@@ -5,6 +5,7 @@
 'use strict';
 
 import { $t } from './i18n';
+import type { State, Thread } from './types';
 
 export const DATA = (() => {
   const L = k => $t(`data.${k}`);
@@ -117,11 +118,11 @@ export const DATA = (() => {
   const PROV = L('provinces');
   const PROVINCES = ['ON', 'BC', 'AB', 'QC', 'OT'].map(k => [k, PROV[k]]);
 
-  function newThread(kind) {
+  function newThread(kind: string): Thread {
     return { id: kind, kind, ...KINDS[kind], status: 'active', stage: 0, messages: [], ctx: {}, unread: 0, typing: false };
   }
 
-  function initialState() {
+  function initialState(): State {
     const I = L('init'), N = I.names, P = I.purchases;
     return {
       version: VERSION,

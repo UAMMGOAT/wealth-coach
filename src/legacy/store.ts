@@ -5,18 +5,19 @@
 
 import { I18N } from './i18n';
 import { DATA } from './data';
+import type { State } from './types';
 
 export const Store = (() => {
   const KEY = I18N.lang === 'zh' ? 'xiaoxiaodewo-demo' : `xiaoxiaodewo-demo-${I18N.lang}`;
-  let state = null;
+  let state: State | null = null;
   let queued = false;
-  const listeners = [];
+  const listeners: ((s: State) => void)[] = [];
 
-  function load() {
+  function load(): State {
     try {
       const raw = localStorage.getItem(KEY);
       if (raw) {
-        const s = JSON.parse(raw);
+        const s = JSON.parse(raw) as State;
         if (s && s.version === DATA.VERSION) {
           Object.values(s.threads).forEach(t => { t.typing = false; });
           return s;
@@ -36,9 +37,9 @@ export const Store = (() => {
 
   return {
     init() { state = load(); return state; },
-    get s() { return state; },
-    set(fn) { fn(state); save(); emit(); },
-    on(f) { listeners.push(f); },
+    get s(): State { return state; },
+    set(fn: (s: State) => void) { fn(state); save(); emit(); },
+    on(f: (s: State) => void) { listeners.push(f); },
     emit,
     clear() { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } },
   };
