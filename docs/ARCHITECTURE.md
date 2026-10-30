@@ -106,7 +106,7 @@ wealth-coach/
 
 | 服务商 | 地址和模型 | 注意 |
 |---|---|---|
-| DeepSeek | `https://api.deepseek.com/anthropic`，`deepseek-flash` | 忽略工具结果的 `is_error`，错误要写进结果文本；忽略 `anthropic-version` 和 `budget_tokens`；对话里不收 `redacted_thinking` |
+| DeepSeek | `https://api.deepseek.com/anthropic`，`deepseek-flash` | 模型名只认 `deepseek-flash` 和 `deepseek-v4-pro`，写版本名（如 `DeepSeek-V4.1-Flash-1017`）会被拒；忽略工具结果的 `is_error`，错误要写进结果文本；忽略 `anthropic-version` 和 `budget_tokens`；对话里不收 `redacted_thinking` |
 | Qwen（阿里云百炼，新加坡） | `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/apps/anthropic`，如 `qwen3.7-plus` | 部分模型默认开思考；多轮工具调用时把思考块原样带回（`signature` 是空字符串）；用户和教练必须严格交替 |
 | Claude | 官方地址，如 `claude-opus-5-5` | 不接受 temperature 等采样参数；Opus 5.5 的 `thinking` 不能设 enabled 或 disabled，`LLM_THINKING` 留空 |
 
