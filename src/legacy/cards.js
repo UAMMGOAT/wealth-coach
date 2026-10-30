@@ -9,7 +9,7 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
 import { Charts } from './charts';
-import { inspectFinancialData, inspectProfile, FinancialDataError } from './data-contract';
+import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
 
 export const Cards = (() => {
   const M = n => U.money(n);
@@ -79,7 +79,7 @@ export const Cards = (() => {
         <td>${it.icon} ${U.esc(it.name)}</td>
         <td><input type="number" min="0" step="50" value="${it.price ?? ''}" ${I(t, m, 'p-price', it.id)} aria-label="${U.esc($t('card.pu.ariaPrice', { name: it.name }))}"></td>
         <td><input type="number" min="0" step="5" value="${it.monthly ?? ''}" ${I(t, m, 'p-monthly', it.id)} aria-label="${U.esc($t('card.pu.ariaMonthly', { name: it.name }))}"></td>
-        <td><input type="month" value="${it.wantBy}" ${I(t, m, 'p-want', it.id)} aria-label="${U.esc($t('card.pu.ariaWant', { name: it.name }))}"></td>
+        <td><input type="month" max="${lastPlanMonth()}" value="${it.wantBy}" ${I(t, m, 'p-want', it.id)} aria-label="${U.esc($t('card.pu.ariaWant', { name: it.name }))}"></td>
         <td><label class="chk"><input type="checkbox"${it.flexible ? ' checked' : ''} ${I(t, m, 'p-flex', it.id)}>${P.canWait}</label></td>
         <td>${btn(P.remove, A(t, m, 'p-drop', it.id), 'btn-xs btn-ghost')}</td>
       </tr>` : `
@@ -111,7 +111,7 @@ export const Cards = (() => {
     <input data-new="name" data-keep placeholder="${U.esc(P.newName)}" maxlength="${P.newNameMax}" aria-label="${U.esc(P.name)}">
     <input data-new="price" data-keep type="number" min="0" step="50" placeholder="${U.esc(P.budget)}" aria-label="${U.esc(P.budget)}">
     <input data-new="monthly" data-keep type="number" min="0" step="5" value="0" placeholder="${U.esc(P.after)}" aria-label="${U.esc(P.after)}">
-    <input data-new="want" data-keep type="month" value="${U.addMonths(DATA.START, 4)}" aria-label="${U.esc(P.wantAria)}">
+    <input data-new="want" data-keep type="month" max="${lastPlanMonth()}" value="${U.addMonths(DATA.START, 4)}" aria-label="${U.esc(P.wantAria)}">
     ${btn(P.add, A(t, m, 'p-add'), 'btn-xs')}
   </div>`;
   };

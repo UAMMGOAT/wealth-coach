@@ -8,10 +8,10 @@ import { $t } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
 import type { Profile, ScheduleOptions, SimOptions, State } from './types';
-import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady } from './data-contract';
+import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady, PLAN_HORIZON_MONTHS } from './data-contract';
 
 export const Engine = (() => {
-  const H = 36;   // 模拟 36 个月，图表只画前 18 个月
+  const H = PLAN_HORIZON_MONTHS;   // 模拟 36 个月，图表只画前 18 个月；想要的月份超出范围时 data-contract 判为无效
   const M = (n: number, o?: { sign?: boolean }) => U.money(n, o);
 
   /* ---------- 现金流 ---------- */
