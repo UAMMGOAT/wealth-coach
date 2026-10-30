@@ -54,6 +54,23 @@ describe('工具循环', () => {
     expect(r.outcomes).toHaveLength(1);
   });
 
+  it('keeps text the model writes next to a tool call', async () => {
+    const m = script(reply({ type: 'text', text: 'Let me check.' }, { type: 'tool_use', id: 't1', name: 'get_financial_snapshot', input: {} }), say('You have $1,500 free.'));
+    const r = await runTurn([], user('Hi'), { call: m.call, exec });
+    expect(r.text).toBe('Let me check.\n\nYou have $1,500 free.');
+  });
+
+  it('ends the turn when a question comes with its answers, without asking the model again', async () => {
+    const choices = (): Executed => ({ content: '{}', isError: false, outcome: { result: {}, choices: ['Laptop', 'Trip'] } });
+    const m = script(reply({ type: 'text', text: 'Which matters most?' }, { type: 'tool_use', id: 't1', name: 'offer_choices', input: {} }));
+    const r = await runTurn([], user('Can I buy both?'), { call: m.call, exec: choices });
+    expect(m.seen).toHaveLength(1);
+    expect(r.text).toBe('Which matters most?');
+    expect(r.messages[r.messages.length - 1]).toMatchObject({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1' }] });
+    // The user's pick joins that tool-result message next turn, so roles still alternate
+    expect(appendUser(r.messages, user('Laptop')).map(x => x.role)).toEqual(['user', 'assistant', 'user']);
+  });
+
   it('用户这句话里的数也算出处', async () => {
     const m = script(say('A $1,234 laptop would change things.'));
     const r = await runTurn([], user('What if the laptop were 1234?'), { call: m.call, exec });

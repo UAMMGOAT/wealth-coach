@@ -69,11 +69,15 @@ export async function runTurn(history: CoachMessage[], user: UserBlock[], deps: 
   const sources = numbersIn(user.map(b => (b.type === 'text' ? b.text : '')));
   const outcomes: ToolOutcome[] = [];
   let rounds = 0, rewrote = false, overLimit = false;
+  // Text the user will see: models often write the answer next to a tool call, not only in the last message
+  let shown: string[] = [];
 
   for (;;) {
     const reply = await deps.call(messages);
     // 空的回答也要占一个位置，否则下一轮会出现两条连着的用户消息
     messages = [...messages, { role: 'assistant', content: reply.content.length ? reply.content : [{ type: 'text', text: '(no reply)' }] }];
+    const said = textOf(reply);
+    if (said) shown.push(said);
     const uses = reply.content.filter(b => b.type === 'tool_use');
 
     if (uses.length) {
@@ -93,16 +97,20 @@ export async function runTurn(history: CoachMessage[], user: UserBlock[], deps: 
         return { type: 'tool_result', tool_use_id: u.id, content: r.content, ...(r.isError && { is_error: true }) };
       });
       messages = appendUser(messages, results);
-      continue;
+      // A question with its answers attached ends the turn: asking the model again only repeats the question.
+      // The conversation then ends with the tool result, and the user's pick joins that message next turn.
+      const asked = said && uses.length === 1 && uses[0].name === 'offer_choices' && !results[0].is_error;
+      if (!asked) continue;
     }
 
-    const text = textOf(reply);
+    const text = shown.join('\n\n');
     // 选项按钮和确认卡标题也是模型写的，一起校验
     const bad = unverified([text, ...modelTexts(outcomes)], sources);
     if (!bad.length) return { messages, text, verdict: rewrote ? 'rewritten' : 'ok', outcomes, unknown: [] };
     scrub(outcomes, sources);
     if (!rewrote) {
       rewrote = true;
+      shown = [];   // the rewrite replaces everything written so far this turn
       messages = appendUser(messages, [{ type: 'text', text: APP.recheck(bad) }]);
       continue;
     }
