@@ -13,6 +13,7 @@ import { Store } from './store';
 import { Cards } from './cards';
 import { App } from './app';
 import { inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
+import { claimOnce, isStaleCard, stampCard } from './state-guard';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -59,6 +60,7 @@ export const Coach = (() => {
           const t = s.threads[tid];
           const { after, stage, status, ...rest } = m;
           t.typing = false;
+          if (rest.card) stampCard(rest.card, s);   // STATE-01: remember which inputs this card was worked out from
           t.messages.push({ id: U.uid('m'), role, ...rest });
           if (stage != null) t.stage = stage;
           if (status) t.status = status;
@@ -149,6 +151,7 @@ export const Coach = (() => {
     if (!m) return;
     const op = el.dataset.op, arg = el.dataset.arg;
     if (['pick', 'confirm', 'adjust-ok'].includes(op) && needsInfo(t.id)) return;
+    if (op === 'stale-refresh' || (['confirm', 'adjust-ok'].includes(op) && isStaleCard(m.card, S()))) return staleCard(t, m);
     if (op === 'adjust-ok') return adjustOk(t, m);
     if (op === 'adjust-no') { Store.set(() => { m.card.done = 'declined'; t.status = 'active'; }); return post(t.id, { text: $t('coach.adjustNo') }); }
     const f = flowOf(t);
@@ -254,11 +257,34 @@ export const Coach = (() => {
   }
   const recheckSoon = U.debounce(o => recheck(o), 900);
 
+  // STATE-01: the inputs changed after this card was posted. Don't save numbers the user didn't see; offer fresh ones
+  function staleCard(t, m) {
+    const c = m.card;
+    if (c.done) return;
+    Store.set(() => { c.done = 'stale'; t.status = 'active'; });
+    if (c.type === 'confirm' && c.what === 'purchase') {
+      post(t.id, { role: 'note', text: $t('coach.stale.plan') });
+      return choose(t, c.sc);
+    }
+    if (c.type === 'confirm' && c.what === 'ef') {
+      return post(t.id, { text: $t('coach.stale.ef'), card: { type: 'confirm', what: 'ef', remindAt: c.remindAt }, stage: 5, status: 'waiting' });
+    }
+    return post(t.id, { text: $t('coach.stale.changes') });
+  }
+
   function adjustOk(t, m) {
     const c = m.card;
     if (c.done) return;
-    Store.set(s => { c.done = 'confirmed'; Engine.applyChanges(s, c.changes); t.status = 'saved'; t.stage = 6; });
+    let first = false;
+    Store.set(s => {
+      first = claimOnce(s, `apply:${m.id}`, 'apply-changes', { basis: c.basis });
+      if (!first) return;
+      c.done = 'confirmed'; Engine.applyChanges(s, c.changes); t.status = 'saved'; t.stage = 6;
+    });
+    if (!first) return;
     if (c.group === 'review') {
+      // Replace the open review reminders instead of adding a second set
+      Store.set(s => { s.tasks = s.tasks.filter(k => k.group !== 'review' || k.status === 'done'); });
       const ids = [App.addTask({ title: $t('coach.rv.task'), due: U.dateAt('2026-11', 28, 20), repeat: 'monthly', kind: 'reminder', thread: 'review', group: 'review' })];
       if (c.weekly) ids.push(App.addTask({ title: $t('coach.rv.weekly'), due: U.dateAt('2026-11', 1, 20), repeat: 'weekly', kind: 'reminder', thread: 'review', group: 'review' }));
       Store.set(s => { s.review.done = true; });
@@ -434,13 +460,17 @@ export const Coach = (() => {
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id: m.card.sc }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
     if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
     const fund = Cards.fundParams(s, x.efCut);
+    let first = false;
     Store.set(st => {
+      first = claimOnce(st, `confirm:${m.id}`, 'confirm-purchase', { basis: m.card.basis, ref: x.id });
+      if (!first) return;
       m.card.done = 'confirmed';
       st.plan = { scenario: x.id, name: x.name, mode: x.mode, prices: x.prices, efCut: x.efCut, sched: x.sched, confirmedAt: new Date().toISOString() };
       st.purchases.forEach(p => { const i = x.items.find(v => v.id === p.id); if (i) { p.status = 'planned'; p.plannedMonth = i.month; p.plannedPrice = i.price; } });
       st.tasks = st.tasks.filter(k => k.group !== 'purchase-plan' || k.status === 'done');
       t.ctx.confirmed = true;
     });
+    if (!first) return;
     const ids = [];
     ids.push(App.addTask({ title: $t('coach.pu.taskFund', fund), due: U.dateAt(DATA.START, 5), thread: 'purchase', group: 'purchase-plan' }));
     x.items.forEach((i, k) => {
@@ -683,7 +713,15 @@ export const Coach = (() => {
       if (op === 'ef-reset') { Store.set(s => { s.profile.ef.months = null; s.profile.ef.necessary = null; }); return recheckSoon({ reason: $t('coach.ef.resetReason') }); }
       if (op === 'confirm' && m.card.what === 'ef' && !m.card.done) {
         const s = S(), e = Engine.currentEf(s);
-        Store.set(st => { m.card.done = 'confirmed'; st.profile.ef.months = e.months; t.status = 'saved'; });
+        let first = false;
+        Store.set(st => {
+          first = claimOnce(st, `confirm:${m.id}`, 'confirm-ef', { basis: m.card.basis });
+          if (!first) return;
+          m.card.done = 'confirmed'; st.profile.ef.months = e.months; t.status = 'saved';
+          // One monthly emergency-fund reminder: confirming again replaces it instead of adding another
+          st.tasks = st.tasks.filter(k => k.group !== 'ef' || k.kind !== 'reminder' || k.status === 'done');
+        });
+        if (!first) return;
         const id = App.addTask({ title: $t('coach.ef.task', { amt: M(s.profile.alloc.ef) }), due: m.card.remindAt, repeat: 'monthly', kind: 'reminder', thread: 'emergency', group: 'ef' });
         resnap();
         return post(t.id, { text: $t('coach.ef.saved', { target: M(e.target), done: Engine.doneText(e.doneMonth) }), card: { type: 'steps', ids: [id] }, stage: 6, status: 'saved',

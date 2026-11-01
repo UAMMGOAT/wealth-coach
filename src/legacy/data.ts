@@ -128,6 +128,7 @@ export const DATA = (() => {
     return {
       version: VERSION,
       dataVersion: DATASET_VERSION,
+      events: [],
       onboarded: false,
       points: 30,
       pointsLog: [{ at: NOW.toISOString(), reason: I.welcome, delta: 30 }],

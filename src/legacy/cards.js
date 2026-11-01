@@ -8,6 +8,7 @@ import { U } from './util';
 import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
+import { isStaleCard } from './state-guard';
 import { Charts } from './charts';
 import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
 
@@ -214,9 +215,14 @@ export const Cards = (() => {
     }
     const actions = done
       ? `<div class="done-line">${DONE[done]}</div>`
+      : isStaleCard(c, s) ? staleActions(t, m)
       : `<div class="card-actions">${btn(CO.ok, A(t, m, 'confirm'), 'btn-sm btn-primary')}${btn(CO.edit, A(t, m, 'edit'), 'btn-sm')}${btn(CO.pause, A(t, m, 'pause'), 'btn-sm btn-ghost')}</div>`;
     return `<div class="card card-confirm${done ? ' is-done' : ''}">${head('⏳', CO.title, CO.note)}${body}${actions}</div>`;
   };
+
+  // STATE-01: the inputs changed after this card was posted, so it can't be confirmed as shown
+  const staleActions = (t, m) => `<p class="card-note" role="status">${$t('card.stale.note')}</p>
+      <div class="card-actions">${btn($t('card.stale.btn'), A(t, m, 'stale-refresh'), 'btn-sm btn-primary')}</div>`;
 
   /* ---------- 调整建议（带“对整个计划的影响”） ---------- */
   R.adjust = (c, t, m) => {
@@ -226,7 +232,8 @@ export const Cards = (() => {
       ${c.changes.length ? `<table class="tbl tbl-compact"><tbody>${c.changes.map(ch => `<tr><td>${U.esc(ch.label)}</td><td class="num">${show(ch.from, ch.fromText)}</td><td class="arrow">→</td><td class="num"><b>${show(ch.to, ch.toText)}</b></td></tr>`).join('')}</tbody></table>` : ''}
       ${c.extra && c.extra.length ? `<ul class="todo-list">${c.extra.map(x => `<li>${U.esc(x)}</li>`).join('')}</ul>` : ''}
       <div class="impact"><div class="impact-h">${AD.impact}</div>${c.impact && c.impact.length ? `<ul>${c.impact.map(l => `<li>${U.md(l)}</li>`).join('')}</ul>` : `<p>${AD.none}</p>`}</div>
-      ${done ? `<div class="done-line">${done === 'confirmed' ? AD.done : AD.kept}</div>`
+      ${done ? `<div class="done-line">${done === 'confirmed' ? AD.done : done === 'stale' ? DONE.stale : AD.kept}</div>`
+        : isStaleCard(c, Store.s) ? staleActions(t, m)
         : `<div class="card-actions">${btn(c.okLabel || AD.ok, A(t, m, 'adjust-ok'), 'btn-sm btn-primary')}${btn(AD.no, A(t, m, 'adjust-no'), 'btn-sm btn-ghost')}</div>`}
     </div>`;
   };
