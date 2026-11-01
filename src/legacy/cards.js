@@ -264,6 +264,21 @@ export const Cards = (() => {
     </div>`;
   };
 
+  /* ---------- Decision log: what was expected vs what happened (LOG-01) ---------- */
+  R.reconcile = (c) => {
+    const d = (Store.s.decisions || []).find(x => x.id === c.decision), r = d && d.reconciliations[c.at];
+    if (!r) return '';
+    const RC = $t('card.reconcile');
+    const show = (v, unit) => (v == null ? '—' : unit === 'month' ? (v === 'done' ? RC.reached : ML(v)) : M(v));
+    const rows = r.results.map(x => `<tr class="rc-${x.status}"><td>${U.esc(x.label)}</td><td class="num">${show(x.expected, x.unit)}</td><td class="num"><b>${show(x.actual, x.unit)}</b></td><td>${RC.status[x.status]}</td></tr>`).join('');
+    const reasons = [...new Set(r.results.flatMap(x => x.reasons))];
+    return `<div class="card">${head('🧾', RC.title, $t('card.reconcile.sub', { date: U.fmtDate(d.recordedAt), id: d.scenario || '' }))}
+      <table class="tbl tbl-compact"><thead><tr><th></th><th class="num">${RC.expected}</th><th class="num">${RC.now}</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+      ${reasons.length ? `<div class="impact"><div class="impact-h">${RC.why}</div><ul>${reasons.map(x => `<li>${U.esc(x)}</li>`).join('')}</ul></div>` : ''}
+      <p class="card-note">${RC.note}</p>
+    </div>`;
+  };
+
   /* ---------- 报税：资料清单 ---------- */
   const DS = $t('card.tax.status');
   const DOC_ST = { missing: [DS.missing, 'st-warn'], pending: [DS.pending, 'st-info'], extracted: [DS.extracted, 'st-serious'], verified: [DS.verified, 'st-good'], na: [DS.na, 'st-muted'] };
