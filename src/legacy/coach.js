@@ -1,7 +1,8 @@
 /* 小小的我 · Demo —— AI 教练（规则版）
  * 一个教练、多个“事项”：每个事项保留自己的进度，共享同一份财务画像和预算。
  * 回答前用一行白话写出刚才实际做了什么（活动记录）；事项头部显示用户走到哪一步：说清情况 → 看清选项 → 你来决定 → 执行与复盘。
- * 文案按规则生成，没有连接真实 AI。各语言的文案和识别用的关键词在 js/locales/<语言>.js 的 coach 部分。
+ * 这里的文案按规则生成。接了模型以后（src/agent），输入框的自由文字交给模型，按钮、卡片和建议问题仍走这里；
+ * 模型出错时也退回这里。各语言的文案和识别用的关键词在 locales/<语言>.js 的 coach 部分。
  */
 'use strict';
 
@@ -12,6 +13,7 @@ import { Engine } from './engine';
 import { Store } from './store';
 import { Cards } from './cards';
 import { App } from './app';
+import { Agent } from '../agent';
 import { inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
@@ -116,6 +118,7 @@ export const Coach = (() => {
   const hubChips = () => HUB.map(x => ({ label: x, act: 'ask', arg: x })).concat([{ label: $t('coach.sixChip'), act: 'six' }]);
   const back = () => ({ label: $t('coach.backOverview'), act: 'goto', arg: 'overview' });
 
+  // o.ai：来自输入框的自由文字，模型开着时交给模型；失败了再按规则回答
   function text(raw, o = {}) {
     const txt = String(raw).trim();
     if (!txt) return;
@@ -123,6 +126,17 @@ export const Coach = (() => {
     if (o.echo !== false) say(t.id, txt);
     if (needsInfo(t.id)) return;
     if (t.ctx.awaiting && f.awaiting && f.awaiting(t, txt)) return;
+    if (o.ai) return askAI(t, txt);
+    rules(t, txt);
+  }
+  // 模型没开（没配 key）就直接按规则回答
+  function askAI(t, txt) {
+    if (!Agent.enabled()) return rules(t, txt);
+    Agent.ask(t.id, txt).then(ok => { if (!ok) rules(T(t.id), txt); });
+  }
+  // 规则流程：先交给当前事项，再按关键词识别意图
+  function rules(t, txt) {
+    const f = flowOf(t);
     if (f.text && f.text(t, txt)) return;
     const intent = detect(txt, t.kind);
     if (!intent) return post(t.id, { text: $t('coach.unknown', { coach: DATA.COACH }), chips: hubChips() });
@@ -154,20 +168,31 @@ export const Coach = (() => {
     if (['pick', 'confirm', 'adjust-ok'].includes(op) && needsInfo(t.id)) return;
     if (op === 'stale-refresh' || (['confirm', 'adjust-ok'].includes(op) && isStaleCard(m.card, S()))) return staleCard(t, m);
     if (op === 'adjust-ok') return adjustOk(t, m);
-    if (op === 'adjust-no') { Store.set(() => { m.card.done = 'declined'; t.status = 'active'; }); return post(t.id, { text: $t('coach.adjustNo') }); }
-    const f = flowOf(t);
+    if (op === 'adjust-no') {
+      Store.set(() => { m.card.done = 'declined'; t.status = 'active'; });
+      if (m.card.group === 'ai') Agent.event(t.id, 'declined', { title: m.card.title || $t('card.adjust.title') });
+      return post(t.id, { text: $t('coach.adjustNo') });
+    }
+    const f = cardFlow(t, m.card);
     if (f.card) f.card(t, m, op, arg, el);
   }
   function cardInput(el, live) {
     const t = T(el.dataset.t), m = t && t.messages.find(x => x.id === el.dataset.m);
     if (!m) return;
-    const f = flowOf(t);
+    const f = cardFlow(t, m.card);
     if (f.input) f.input(t, m, el.dataset.op, el.dataset.arg, el.type === 'checkbox' ? el.checked : el.value, live);
+  }
+  // 卡片的操作按卡片类型找流程：模型可能在任何事项里贴方案卡和确认卡
+  function cardFlow(t, c) {
+    if (c.type === 'scenarios' || c.type === 'purchases' || (c.type === 'confirm' && c.what === 'purchase')) return PU;
+    if (c.type === 'confirm' && c.what === 'ef') return EF;
+    return flowOf(t);
   }
 
   /* =================== 通用动作 =================== */
   const GLOBAL = {
     ask: (t, txt) => text(txt, { echo: false }),
+    ai: (t, txt) => askAI(t, txt),   // 模型给的选项：点了就把选项文字交回给模型
     goto: (t, kind) => open(kind),
     noop: () => {},
     keep: t => post(t.id, { text: $t('coach.keep') }),
@@ -296,6 +321,9 @@ export const Coach = (() => {
       post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
     } else if (c.group === 'cat') {
       post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
+    } else if (c.group === 'ai') {
+      Agent.event(t.id, 'applied', { title: c.title || $t('card.adjust.title') });
+      post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
     }
     recheck({ tid: t.id, force: true, reason: $t('coach.recheck.confirmed'), intro: $t('coach.recheck.intro') });
   }
@@ -352,6 +380,7 @@ export const Coach = (() => {
     finish(t, skipped) {
       const e = Engine.ef(S().profile);
       Store.set(s => { s.onboarded = true; });
+      resnap();   // 开场几问改了备用金的设置：之后的“重新检查”从这里比，不再列出开场前的数字
       post(t.id, [
         { trace: [{ k: 'read', label: TR.read, detail: $t('coach.ob.readDetail', { cur: M(e.current), monthly: M(e.monthly) }) }, { k: 'calc', label: TR.calc, detail: $t('coach.ob.calcDetail', { months: e.months, amt: M(e.necessary) }) }],
           text: $t('coach.ob.gap', { skipped }), card: { type: 'gap' }, stage: 2,
@@ -438,8 +467,9 @@ export const Coach = (() => {
       { text: recText(sc), chips: chooseChips(sc), stage: 4 },
     ]);
   }
-  function choose(t, id) {
-    const s = S(), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === id);
+  // assume：AI 比较方案时用的假设（优先级），跟着卡片走，确认时才写进状态
+  function choose(t, id, assume) {
+    const s = Engine.withAssumptions(S(), assume), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === id);
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
     // 原预算做不到的方案不能选，也不会悄悄动备用金去补
     if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
@@ -450,12 +480,13 @@ export const Coach = (() => {
     });
     post(t.id, [
       { trace: [{ k: 'plan', label: TR.plan, detail: $t('coach.pu.planDetail', { id }) }, { k: 'recheck', label: TR.recheck, detail: $t('coach.pu.recheckDetail') }],
-        text: $t('coach.pu.chosen', { id, name: x.name }), card: { type: 'cashflow', sc: id }, stage: 4 },
-      { text: $t('coach.pu.confirmFirst'), card: { type: 'confirm', what: 'purchase', sc: id, remindAt: U.dateAt('2026-12', 1, 20) }, stage: 5, status: 'waiting' },
+        text: $t('coach.pu.chosen', { id, name: x.name }), card: { type: 'cashflow', sc: id, assume }, stage: 4 },
+      { text: $t('coach.pu.confirmFirst'), card: { type: 'confirm', what: 'purchase', sc: id, remindAt: U.dateAt('2026-12', 1, 20), assume }, stage: 5, status: 'waiting' },
     ]);
+    Agent.event(t.id, 'picked', { id });
   }
   function confirmPurchase(t, m) {
-    const s = S(), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === m.card.sc);
+    const a = m.card.assume, s = Engine.withAssumptions(S(), a), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === m.card.sc);
     if (m.card.done) return;
     // The option may have gone away or become infeasible after the card was posted: say why instead of doing nothing.
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id: m.card.sc }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
@@ -466,6 +497,7 @@ export const Coach = (() => {
       first = claimOnce(st, `confirm:${m.id}`, 'confirm-purchase', { basis: m.card.basis, ref: x.id });
       if (!first) return;
       m.card.done = 'confirmed';
+      if (a) { st.priority = s.priority; st.urgency = s.urgency; }   // 用户确认了，比较时的优先级才算数
       st.plan = { scenario: x.id, name: x.name, mode: x.mode, prices: x.prices, efCut: x.efCut, sched: x.sched, confirmedAt: new Date().toISOString() };
       st.purchases.forEach(p => { const i = x.items.find(v => v.id === p.id); if (i) { p.status = 'planned'; p.plannedMonth = i.month; p.plannedPrice = i.price; } });
       st.tasks = st.tasks.filter(k => k.group !== 'purchase-plan' || k.status === 'done');
@@ -490,6 +522,7 @@ export const Coach = (() => {
       { text: $t('coach.pu.where', { keep: DATA.PURPOSE.short.keep }),
         chips: [{ label: $t('coach.pu.allGoals'), act: 'strategy' }, back()] },
     ]);
+    Agent.event(t.id, 'saved', { id: x.id, name: x.name });
   }
   function hesitate(t) {
     const H = $t('coach.pu.hes');
@@ -602,18 +635,20 @@ export const Coach = (() => {
       if (f) f();
     },
     card(t, m, op, arg, el) {
-      if (op === 'pick') return choose(t, arg);
+      if (op === 'pick') return choose(t, arg, m.card.assume);
       if (op === 'recalc') return compare(t, { reason: 'edit' });
       if (op === 'p-drop') return drop(t, arg);
       if (op === 'p-add') return addItem(t, el);
       if (op === 'confirm') return confirmPurchase(t, m);
       if (op === 'edit') {
         Store.set(() => { m.card.done = 'edit'; t.status = 'active'; });
+        Agent.event(t.id, 'editing');
         const E = $t('coach.pu.edit');
         return post(t.id, { text: E.ask, chips: [{ label: E.option, act: 'compare' }, { label: $t('coach.pu.editBudget'), act: 'edit_budget' }, { label: E.priority, act: 'reprio' }] });
       }
       if (op === 'pause') {
         Store.set(() => { m.card.done = 'paused'; t.status = 'paused'; });
+        Agent.event(t.id, 'paused');
         const P = $t('coach.pu.pause');
         return post(t.id, { text: P.text,
           chips: [{ label: P.remind, act: 'remind', arg: { title: P.task, due: U.daysFrom(DATA.NOW, 7), group: 'purchase-plan' } }, { label: P.no, act: 'noop' }] });
@@ -1080,9 +1115,11 @@ export const Coach = (() => {
     const cls = anim ? ' msg-new' : '';
     if (m.role === 'user') return `<div class="msg msg-user${cls}" data-k="${m.id}"><div class="bubble">${U.esc(m.text)}</div></div>`;
     if (m.role === 'note') return `<div class="msg msg-note${cls}" data-k="${m.id}">${U.md(m.text)}</div>`;
+    // 模型写的文字标 “AI”
+    const ai = m.ai ? `<span class="ai-tag" data-tip="${U.esc($t('agent.tagTip'))}" tabindex="0">${$t('agent.tag')}</span>` : '';
     return `<div class="msg msg-coach${cls}" data-k="${m.id}"><div class="coach-face" aria-hidden="true">${FACE}</div><div class="msg-body">
-      ${m.trace ? traceHTML(m.trace) : ''}
-      ${m.text ? `<div class="bubble">${U.md(m.text)}</div>` : ''}
+      ${m.trace && m.trace.length ? traceHTML(m.trace) : ''}
+      ${m.text ? `<div class="bubble">${ai}${U.md(m.text)}</div>` : ''}
       ${m.card ? Cards.render(m.card, t, m) : ''}
       ${m.chips && m.chips.length ? chipsHTML(t, m, live) : ''}
     </div></div>`;

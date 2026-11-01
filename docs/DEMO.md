@@ -66,12 +66,12 @@
 
 ## 这一版的边界
 
-- 虚构数据；教练按规则生成文案，**没有连接真实 AI、银行或 CRA**。
+- 虚构数据，**没有连接银行或 CRA**。配了模型的 key（见 README）时，输入框里的自由文字由真实模型回答，回答标 “AI”，金额先和计算结果核对再显示；按钮、卡片和建议问题仍按规则。没配 key 或模型出错时，全部由规则教练回答，顶栏写着当前是哪一种。
 - 时间估算不计利息、投资收益和通胀；不计算税额（草稿里写明“需要 T4 和省份后才能计算”）。
 - 税务、RRSP、RESP / CESG 等规则只做通用说明，以 CRA 公布为准；不构成投资或税务建议。
 - 提醒保存在浏览器，网页关闭后不会推送。
-- 教练只能识别有限的英文说法（例如 “How did this month go?” “Help me get ready for this year’s taxes” “Change the laptop budget to 1800”），其余会给出可点的选项。
+- 规则教练只能识别有限的英文说法（例如 “How did this month go?” “Help me get ready for this year’s taxes” “Change the laptop budget to 1800”），其余会给出可点的选项。接了模型以后，自由输入不受这个限制；第 2–4 步也可以直接说，比如 “Can I buy all three together?” “What if the laptop is $1,500?” “Go with D”。
 
 ## 文件结构
 
-见仓库根目录的 [README](../README.md) 和 [架构](ARCHITECTURE.md)。接真实 AI 的设计见架构第 2 节：数字仍由 engine 计算，AI 只负责理解用户的话和解释结果。
+见仓库根目录的 [README](../README.md) 和 [架构](ARCHITECTURE.md)。真实 AI 的设计见架构第 2 节：数字仍由 engine 计算，AI 只负责理解用户的话、调用工具和解释结果。
