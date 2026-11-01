@@ -289,7 +289,7 @@ export const Coach = (() => {
     Store.set(() => { c.done = 'stale'; t.status = 'active'; });
     if (c.type === 'confirm' && c.what === 'purchase') {
       post(t.id, { role: 'note', text: $t('coach.stale.plan') });
-      return choose(t, c.sc);
+      return choose(t, c.sc, c.assume);   // keep the priorities the options were compared with
     }
     if (c.type === 'confirm' && c.what === 'ef') {
       return post(t.id, { text: $t('coach.stale.ef'), card: { type: 'confirm', what: 'ef', remindAt: c.remindAt }, stage: 5, status: 'waiting' });

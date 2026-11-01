@@ -79,6 +79,24 @@ describe('stale cards', () => {
     expect(html).not.toContain('data-op="confirm"');
   });
 
+  it('a card worked out under other priorities can be confirmed, and a refresh keeps those priorities', async () => {
+    setup();
+    const assume = { priority: ['trip', 'laptop', 'robot'], urgency: 'trip' };
+    const tid = thread('purchase'), mid = await postCard(tid, { ...purchaseConfirm, sc: 'B', assume });
+    expect(isStaleCard(card(tid, mid), Store.s)).toBe(false);
+    expect(isStaleCard(card(tid, mid), Engine.withAssumptions(Store.s, assume))).toBe(false);
+    expect(Cards.render(card(tid, mid), { id: tid }, { id: mid })).toContain('data-op="confirm"');
+
+    Store.set(s => { s.purchases.find(p => p.id === 'robot').price = 650; });
+    await click(tid, mid, 'stale-refresh');
+    const fresh = [...Store.s.threads[tid].messages].reverse().find(m => m.card?.type === 'confirm' && !m.card.done);
+    expect(fresh.card.assume).toEqual(assume);
+    expect(isStaleCard(fresh.card, Store.s)).toBe(false);
+    await click(tid, fresh.id, 'confirm');
+    expect(Store.s.plan?.scenario).toBe('B');
+    expect(Store.s.priority).toEqual(assume.priority);
+  });
+
   it('a stale suggestion card applies nothing', async () => {
     setup();
     const tid = thread('emergency');
