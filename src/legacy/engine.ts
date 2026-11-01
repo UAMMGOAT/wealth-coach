@@ -8,10 +8,10 @@ import { $t } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
 import type { Profile, ScheduleOptions, SimOptions, State } from './types';
-import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady } from './data-contract';
+import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady, PLAN_HORIZON_MONTHS } from './data-contract';
 
 export const Engine = (() => {
-  const H = 36;   // 模拟 36 个月，图表只画前 18 个月
+  const H = PLAN_HORIZON_MONTHS;   // 模拟 36 个月，图表只画前 18 个月；想要的月份超出范围时 data-contract 判为无效
   const M = (n: number, o?: { sign?: boolean }) => U.money(n, o);
 
   /* ---------- 现金流 ---------- */
@@ -125,26 +125,38 @@ export const Engine = (() => {
     return { series, minPot, efMin, paused, efTargetIdx, subs, target };
   }
 
+  // 周转底线规则（A 的缺口、B/C/D 的排期、购买清单和计划检查都用这一条）：
+  // 购买只能用支票账户里超出周转底线的钱。逐月比较“有购买”和“不买”两条线：
+  // 有购买时购买资金不能低于 0；如果不买这个月也低于 0（底线还没补回，比如刚买过东西或结余为负），
+  // 购买不能让它更低。返回最大的缺口和第一次不够的月份。
+  // none：同样设置下什么都不买的推演
+  function bufferGap(run: ReturnType<typeof simulate>, none: ReturnType<typeof simulate>) {
+    let short = 0, at = null;
+    run.series.forEach((v, m) => {
+      const gap = Math.min(0, none.series[m].pot) - v.pot;
+      if (gap > 0.5 && at == null) at = v.month;
+      short = Math.max(short, gap);
+    });
+    return { short: Math.round(short), shortMonth: at };
+  }
+
   // 排期。ontime：每一项都按想要的月份买，钱不够就算出缺口（不延期、不动备用金）；
-  // queue：按优先级，每一项找“不影响更优先项目”的最早月份
+  // queue：按优先级，每一项找最早的、按周转底线规则没有缺口的月份（更优先的项目已经排好，不会被挤掉）
   function schedule(s: State, o: ScheduleOptions = {}) {
     const items = ordered(s);
-    const sched = {};
+    const sched = {}, none = simulate(s, { ...o, sched: {} });
     if (o.mode === 'ontime') items.forEach(it => { sched[it.id] = Math.max(0, wantIdx(it)); });
     else {
       for (const it of items) {
         sched[it.id] = null;
-        const floor = Math.min(0, simulate(s, { ...o, sched }).minPot);
         for (let m = earliest(it); m < H; m++) {
-          if (simulate(s, { ...o, sched: { ...sched, [it.id]: m } }).minPot >= floor - 0.5) { sched[it.id] = m; break; }
+          const next = { ...o, sched: { ...sched, [it.id]: m } };
+          if (!bufferGap(simulate(s, next), none).short) { sched[it.id] = m; break; }
         }
       }
     }
     const r = simulate(s, { ...o, sched });
-    // 缺口：购买基金比“什么都不买”时的最低点还低多少，以及第一次不够的月份
-    const floor0 = Math.min(0, simulate(s, { ...o, sched: {} }).minPot);
-    const short = Math.max(0, Math.round(floor0 - r.minPot));
-    const shortAt = short ? r.series.find(v => v.pot < floor0 - 0.5) : null;
+    const { short, shortMonth } = bufferGap(r, none);
     const prices = o.prices || {};
     const out = items.map(it => {
       const m = sched[it.id];
@@ -156,7 +168,7 @@ export const Engine = (() => {
         reduced: price < it.price, cheaperNote: it.cheaper?.note,
       };
     });
-    return { ...r, sched, prices, efCut: o.efCut || null, mode: o.mode || 'queue', items: out, short, shortMonth: shortAt ? shortAt.month : null };
+    return { ...r, sched, prices, efCut: o.efCut || null, mode: o.mode || 'queue', items: out, short, shortMonth };
   }
 
   /* ---------- 方案对比（带缓存） ---------- */
@@ -250,12 +262,17 @@ export const Engine = (() => {
   // “分别问三次买得起吗” vs “放在一起看”
   function individual(s, base) {
     const items = ordered(s);
-    const each = items.map(it => ({ id: it.id, icon: it.icon, name: it.name, ok: base.series[earliest(it)].pot >= it.price }));
-    const fixed = items.filter(it => !it.flexible);
-    const dl = Math.max(...(fixed.length ? fixed : items).map(earliest));
-    const available = base.series[dl].pot;
+    // Each purchase is checked in the month the user wants it (not month 0), the same way option A schedules it
+    const at = it => Math.min(H - 1, Math.max(0, wantIdx(it)));
+    // 单独买一样：同一条周转底线规则（包括买完以后的月费）
+    const each = items.map(it => ({ id: it.id, icon: it.icon, name: it.name, ok: !bufferGap(simulate(s, { sched: { [it.id]: at(it) } }), base).short }));
+    // 一起买：全部按想要的月份放进一次推演，和方案 A 用同一条规则（含月费），所以缺口和 A 一致
+    const together = bufferGap(simulate(s, { sched: Object.fromEntries(items.map(it => [it.id, at(it)])) }), base);
+    const dl = Math.max(...items.map(at));
     const total = U.sum(items, it => it.price);
-    return { each, allOk: each.every(x => x.ok), deadline: U.addMonths(DATA.START, dl), available, total, short: Math.max(0, total - available) };
+    // When short, report what is left for the one-off prices after monthly fees, so "available + short = total"
+    const available = together.short > 0 ? total - together.short : base.series[dl].pot;
+    return { each, allOk: each.every(x => x.ok), deadline: U.addMonths(DATA.START, dl), available, total, short: together.short, shortMonth: together.shortMonth };
   }
   const totals = items => ({ oneOff: U.sum(items, x => x.price), monthly: U.sum(items, x => x.monthly || 0) });
 
@@ -300,8 +317,10 @@ export const Engine = (() => {
         const moved = re.items.filter(x => s.plan.sched[x.id] !== undefined && x.m !== s.plan.sched[x.id]);
         const added = re.items.filter(x => s.plan.sched[x.id] === undefined);
         const how = x => $t(x.m == null ? 'engine.chk.cant' : x.m > s.plan.sched[x.id] ? 'engine.chk.later' : 'engine.chk.earlier', { name: x.name, month: U.monthLabel(x.month) });
+        // 已确认的方案按最新数据会挪用周转底线（例如实际花得比计划多）：不能再说“按计划进行”
+        if (re.short > 0) out.push({ lv: 'risk', text: $t('engine.chk.belowBuffer', { id: s.plan.scenario, amt: M(re.short), month: U.monthLabel(re.shortMonth) }), kind: 'purchase' });
         if (moved.length) out.push({ lv: 'warn', text: $t('engine.chk.moved', { list: moved.map(how).join($t('fmt.semi')) }), kind: 'purchase' });
-        else out.push({ lv: 'ok', text: $t('engine.chk.onTrack', { id: s.plan.scenario }), kind: 'purchase' });
+        else if (!re.short) out.push({ lv: 'ok', text: $t('engine.chk.onTrack', { id: s.plan.scenario }), kind: 'purchase' });
         if (added.length) out.push({ lv: 'warn', text: $t('engine.chk.added', { names: U.list(added.map(x => x.name)) }), kind: 'purchase' });
       }
     }

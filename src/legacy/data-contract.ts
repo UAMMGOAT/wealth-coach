@@ -8,6 +8,14 @@ export const FINANCIAL_CONTEXT = {
 } as const;
 export const DATASET_VERSION = 'family-2026-10-v1';
 export const STATE_SCHEMA_VERSION = 4;
+/** 购买排期推演的月数（从 startMonth 起）。想要的月份超出这个范围时算无效输入，不能悄悄不计入。 */
+export const PLAN_HORIZON_MONTHS = 36;
+/** 推演期内最后一个月（YYYY-MM），用于表单的 max 和校验 */
+export function lastPlanMonth(): string {
+  const [y, m] = FINANCIAL_CONTEXT.startMonth.split('-').map(Number);
+  const k = y * 12 + (m - 1) + PLAN_HORIZON_MONTHS - 1;
+  return `${Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`;
+}
 
 export interface DataIssue { path: string; reason: 'missing' | 'invalid' }
 export interface DataReadiness {
@@ -84,7 +92,7 @@ export function inspectFinancialData(s: State): DataReadiness {
     if (p.flexible == null) issues.push({ path: `${path}.flexible`, reason: 'missing' });
     else if (typeof p.flexible !== 'boolean') issues.push({ path: `${path}.flexible`, reason: 'invalid' });
     if (!p.wantBy) issues.push({ path: `${path}.wantBy`, reason: 'missing' });
-    else if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.wantBy)) issues.push({ path: `${path}.wantBy`, reason: 'invalid' });
+    else if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.wantBy) || p.wantBy > lastPlanMonth()) issues.push({ path: `${path}.wantBy`, reason: 'invalid' });
     if (p.cheaper) numberIssue(issues, `${path}.cheaper.price`, p.cheaper.price);
   });
   const purchases = readiness(issues);
