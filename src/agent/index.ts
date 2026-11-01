@@ -7,6 +7,7 @@ import { $t } from '../legacy/i18n';
 import { U } from '../legacy/util';
 import { Store } from '../legacy/store';
 import { Coach } from '../legacy/coach';
+import { stampCard } from '../legacy/state-guard';
 import type { Assumptions, Thread } from '../legacy/types';
 import { LIMITS, type CoachStatus, type TextBlock } from '../../shared/coach-api';
 import { isToolName, parseToolInput } from '../../shared/tools';
@@ -95,6 +96,8 @@ export const Agent = (() => {
         t.messages.forEach(m => { if (m.card && m.card.type === 'confirm' && !m.card.done) m.card.done = 'superseded'; });
       }
       for (const { stage, status, ...m } of list) {
+        // STATE-01: cards the model posts are stamped like the rule-based ones, so they can go stale too
+        if (m.card) stampCard(m.card as Card, s);
         t.messages.push({ id: U.uid('m'), role: 'coach', ...m });
         if (stage != null) t.stage = stage as number;
         if (status) t.status = status as string;
