@@ -408,6 +408,19 @@ export const en = (() => {
 
     /* ---------- Chat cards (cards.js) ---------- */
     card: {
+      stress: {
+        title: 'If investments drop {n}%',
+        sub: 'A scenario to see what changes, not a forecast',
+        rate: 'Drop', base: 'As planned', scen: 'After a {n}% drop', balance: 'Balance today',
+        goal: { edu: '🎒 Education (RESP)', retire: '🌅 Retirement (RRSP)' },
+        proj: { edu: p => `At 18 (in ${pl(p.years, 'year')})`, retire: p => (p.years == null ? 'At retirement (age not set yet)' : `At retirement (in ${pl(p.years, 'year')})`) },
+        need: 'Monthly saving to reach {target}',
+        recover: p => `Making up the ${p.loss} drop in the RRSP takes about ${pl(p.n, 'month')} of your ${p.monthly}/mo saving.`,
+        unaffected: 'The emergency fund, chequing and the purchase fund are cash, so your purchase plan and emergency-fund date don’t change.',
+        details: 'How this is worked out',
+        how: '{name}: {bal} × {n}% = {loss} less today; monthly saving and government grants stay as they are.',
+        noGrowth: 'Like the rest of the plan, this counts no investment growth, interest or inflation. Markets can also recover; this only shows what a drop of this size would mean if it lasted.',
+      },
       reconcile: {
         title: 'Did the plan happen?',
         sub: p => `Compared with what you confirmed on ${p.date}${p.id ? ` (option ${p.id})` : ''}`,
@@ -993,6 +1006,9 @@ export const en = (() => {
             sell: 'Thanks for being honest. It suggests the share of volatile investments might be higher than you’re comfortable with. Selling during a drop often turns a temporary dip into a real loss, so it’s better to set the mix in advance at a level that lets you sleep at night:',
           },
           after: 'I only help match purposes with risk — no specific products. For changes to your holdings, talk to a licensed advisor.',
+          stressChip: 'What if investments drop {n}%?',
+          stressText: 'Here’s what a drop would mean for the goals that are invested. Move the slider to try another size:',
+          stressDetail: 'Applied a {n}% drop to the RESP and RRSP balances and recalculated the goals',
         },
       },
     },

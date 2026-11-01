@@ -9,6 +9,7 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
 import { isStaleCard } from './state-guard';
+import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
 import { Charts } from './charts';
 import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
 
@@ -276,6 +277,29 @@ export const Cards = (() => {
       <table class="tbl tbl-compact"><thead><tr><th></th><th class="num">${RC.expected}</th><th class="num">${RC.now}</th><th></th></tr></thead><tbody>${rows}</tbody></table>
       ${reasons.length ? `<div class="impact"><div class="impact-h">${RC.why}</div><ul>${reasons.map(x => `<li>${U.esc(x)}</li>`).join('')}</ul></div>` : ''}
       <p class="card-note">${RC.note}</p>
+    </div>`;
+  };
+
+  /* ---------- Investment drop scenario (STRESS-01) ---------- */
+  R.stress = (c, t, m) => {
+    const r = stressTest(Store.s, c.rate), ST = $t('card.stress');
+    const show = v => (v == null ? '—' : M(v));
+    const rows = r.goals.map(g => {
+      const name = $t(`card.stress.goal.${g.id}`);
+      const lines = [[ST.balance, M(g.balance), M(g.after)], [$t(`card.stress.proj.${g.id}`, { years: g.years }), show(g.projected.base), show(g.projected.scenario)]];
+      if (g.target) lines.push([$t('card.stress.need', { target: M(g.target) }), show(g.need.base), show(g.need.scenario)]);
+      return `<tr class="grp"><th colspan="3">${name}</th></tr>${lines.map(([l, a, b]) => `<tr><td>${l}</td><td class="num">${a}</td><td class="num"><b>${b}</b></td></tr>`).join('')}`;
+    }).join('');
+    const ret = r.goals.find(g => g.id === 'retire');
+    const how = r.goals.map(g => `<li>${$t('card.stress.how', { name: $t(`card.stress.goal.${g.id}`), bal: M(g.balance), n: r.rate, loss: M(g.loss) })}</li>`).join('');
+    return `<div class="card">${head('📉', $t('card.stress.title', { n: r.rate }), ST.sub)}
+      <label class="li-input"><span>${ST.rate}</span><input type="range" min="${STRESS_MIN}" max="${STRESS_MAX}" step="5" value="${r.rate}" ${I(t, m, 'stress-rate')}><b>${r.rate}%</b></label>
+      <table class="tbl tbl-compact"><thead><tr><th></th><th class="num">${ST.base}</th><th class="num">${$t('card.stress.scen', { n: r.rate })}</th></tr></thead><tbody>${rows}</tbody></table>
+      <ul class="todo-list">
+        ${ret.recoveryMonths != null && ret.loss ? `<li>${$t('card.stress.recover', { loss: M(ret.loss), monthly: M(ret.monthly), n: ret.recoveryMonths })}</li>` : ''}
+        <li>${ST.unaffected}</li>
+      </ul>
+      <details><summary>${ST.details}</summary><ul>${how}</ul><p class="card-note">${ST.noGrowth}</p></details>
     </div>`;
   };
 
