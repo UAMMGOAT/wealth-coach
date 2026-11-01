@@ -17,6 +17,7 @@ import { Agent } from '../agent';
 import { inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
+import { STRESS_DEFAULT, clampRate } from './stress';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -1043,8 +1044,13 @@ export const Coach = (() => {
         App.points(5, $t('coach.cat.invest.points'), 'cat-invest');
         post(t.id, [
           { text: $t(`coach.cat.invest.lead.${v}`), card: { type: 'strategy' }, stage: 2 },
-          { text: $t('coach.cat.invest.after'), chips: [back()] },
+          { text: $t('coach.cat.invest.after'), chips: [{ label: $t('coach.cat.invest.stressChip', { n: STRESS_DEFAULT }), act: 'stress', arg: STRESS_DEFAULT }, back()] },
         ]);
+      },
+      // STRESS-01: what a drop in the invested balances does to the goals; a scenario, not a forecast
+      stress(t, rate) {
+        post(t.id, { trace: [{ k: 'calc', label: TR.calc, detail: $t('coach.cat.invest.stressDetail', { n: clampRate(rate) }) }],
+          text: $t('coach.cat.invest.stressText'), card: { type: 'stress', rate: clampRate(rate) }, chips: [back()], stage: 2 });
       },
     },
   };
@@ -1060,6 +1066,10 @@ export const Coach = (() => {
       const cfg = CAT[t.kind.slice(4)];
       if (a === 'ans') return cfg.answer(t, arg);
       if (a === 'impact' && cfg.impact) return cfg.impact(t, arg);
+      if (a === 'stress' && cfg.stress) return cfg.stress(t, arg);
+    },
+    input(t, m, op, arg, value) {
+      if (op === 'stress-rate') Store.set(() => { m.card.rate = clampRate(value); });
     },
     resume(t) {
       const key = t.kind.slice(4), cfg = CAT[key];
