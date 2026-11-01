@@ -178,6 +178,30 @@ export const en = (() => {
       },
     },
 
+    /* ---------- Decision log (decision-log.ts, LOG-01): expectations and why they changed ---------- */
+    log: {
+      exp: {
+        month: '{name}: month', price: '{name}: price', fund: 'Into the purchase fund each month', edu: 'Education saving each month',
+        efTarget: 'Emergency fund target', efMonthly: 'Emergency fund saving each month', efDone: 'Emergency fund full by',
+      },
+      why: {
+        income: 'Monthly income went from {a} to {b}.',
+        bills: 'Monthly bills went from {a} to {b}.',
+        everyday: 'Everyday spending went from {a} to {b}.',
+        debt: 'Debt payments went from {a} to {b}.',
+        alloc: '{name} saving went from {a} to {b} a month.',
+        efMonths: p => `The emergency fund target changed from ${pl(p.a, 'month')} to ${pl(p.b, 'month')} of essentials.`,
+        price: '{name} budget went from {a} to {b}.',
+        wantBy: '{name} wanted-by month moved from {a} to {b}.',
+        boughtMonth: '{name} was bought in {b} (planned {a}).',
+        boughtPrice: '{name} cost {b} (planned {a}).',
+        dropped: '{name} was taken off the list.',
+        notInPlan: 'Not in the current plan any more.',
+        needsInfo: 'Some details are missing, so this can’t be worked out yet.',
+        none: 'None of the inputs changed; this follows from the plan’s own timing.',
+      },
+    },
+
     /* ---------- Number explanations (calc-explain.ts, #19): what a number is and how it was worked out ---------- */
     calc: {
       label: {
@@ -384,6 +408,13 @@ export const en = (() => {
 
     /* ---------- Chat cards (cards.js) ---------- */
     card: {
+      reconcile: {
+        title: 'Did the plan happen?',
+        sub: p => `Compared with what you confirmed on ${p.date}${p.id ? ` (option ${p.id})` : ''}`,
+        expected: 'Expected', now: 'Now', why: 'Why it changed', reached: 'Reached',
+        note: 'Expectations are kept as they were when you confirmed; nothing here changes your plan.',
+        status: { as_expected: '✓ As expected', later: '⚠️ Later', earlier: '✓ Earlier', higher: '↑ Higher', lower: '↓ Lower', done: '✓ Done', dropped: '— Dropped', unknown: '? Can’t tell yet' },
+      },
       repeat: { none: '', weekly: 'Weekly', monthly: 'Monthly' },
       error: 'Card error: {msg}',
       ef: {
@@ -835,6 +866,9 @@ export const en = (() => {
         special: { label: 'Thanksgiving was a one-off', reply: 'Got it — Thanksgiving comes once a year, so there’s no need to change the plan for it. I’ll keep an eye on next month.', steps: [] },
       },
       rv: {
+        logDetail: p => `${pl(p.n, 'expectation')} from your last confirmed plan, checked against today’s numbers`,
+        logOk: 'First, the plan you confirmed: so far everything is going as expected.',
+        logOff: p => `First, the plan you confirmed: ${pl(p.n, 'thing has', 'things have')} moved since you decided. Here’s what and why:`,
         readDetail: p => `${pl(p.n, 'transaction')} (sample data)`,
         calcDetail: p => `${pl(p.daily, 'everyday category', 'everyday categories')} + ${pl(p.goals, 'long-term goal')}`,
         intro: p => `October is almost over, and overall it went pretty well 👍 ${p.ok === p.n ? `All ${p.n} long-term goals were funded as planned.` : `${p.ok} of ${p.n} long-term goals were funded as planned.`}`,

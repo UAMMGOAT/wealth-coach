@@ -16,6 +16,7 @@ import { App } from './app';
 import { Agent } from '../agent';
 import { inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
+import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -501,6 +502,7 @@ export const Coach = (() => {
       st.purchases.forEach(p => { const i = x.items.find(v => v.id === p.id); if (i) { p.status = 'planned'; p.plannedMonth = i.month; p.plannedPrice = i.price; } });
       st.tasks = st.tasks.filter(k => k.group !== 'purchase-plan' || k.status === 'done');
       t.ctx.confirmed = true;
+      recordDecision(st, 'purchase-plan', { id: `confirm:${m.id}`, basis: m.card.basis });   // LOG-01: what we expect, for the review
     });
     if (!first) return;
     const ids = [];
@@ -755,6 +757,7 @@ export const Coach = (() => {
           m.card.done = 'confirmed'; st.profile.ef.months = e.months; t.status = 'saved';
           // One monthly emergency-fund reminder: confirming again replaces it instead of adding another
           st.tasks = st.tasks.filter(k => k.group !== 'ef' || k.kind !== 'reminder' || k.status === 'done');
+          recordDecision(st, 'emergency-fund', { id: `confirm:${m.id}`, basis: m.card.basis });
         });
         if (!first) return;
         const id = App.addTask({ title: $t('coach.ef.task', { amt: M(s.profile.alloc.ef) }), due: m.card.remindAt, repeat: 'monthly', kind: 'reminder', thread: 'emergency', group: 'ef' });
@@ -815,6 +818,17 @@ export const Coach = (() => {
       { card: { type: 'adjust', title: changes.length ? $t('card.adjust.title') : $t('coach.rv.next'), changes, impact: changes.length ? Engine.preview(s, changes) : [], extra: o.steps, group: 'review', weekly: !!o.weekly, okLabel: changes.length ? $t('card.adjust.ok') : $t('coach.rv.okThis') }, stage: 5, status: 'waiting' },
     ]);
   }
+  // LOG-01: compare the last confirmed plan with what happened, and keep that comparison (append-only)
+  function reconcileMessage(s) {
+    const d = latestDecision(s, 'purchase-plan') || latestDecision(s);
+    if (!d) return null;
+    const r = reconcileDecision(s, d);
+    Store.set(st => appendReconciliation(st, d.id, r));
+    const off = r.results.filter(x => x.status !== 'as_expected' && x.status !== 'done').length;
+    return { trace: [{ k: 'recheck', label: TR.recheck, detail: $t('coach.rv.logDetail', { n: r.results.length }) }],
+      text: off ? $t('coach.rv.logOff', { n: off }) : $t('coach.rv.logOk'), card: { type: 'reconcile', decision: d.id, at: d.reconciliations.length - 1 } };
+  }
+
   const RV = {
     start(t) {
       const s = S(), r = Engine.review(s, null, s.profile.alloc);
@@ -822,6 +836,7 @@ export const Coach = (() => {
         { trace: [{ k: 'read', label: TR.readTx, detail: $t('coach.rv.readDetail', { n: DATA.REVIEW.txCount }) }, { k: 'calc', label: TR.budget, detail: $t('coach.rv.calcDetail', { daily: r.rows.length, goals: r.goals.length }) }],
           text: $t('coach.rv.intro', { ok: r.goalsOk, n: r.goals.length }), stage: 2,
           card: { type: 'review', budgets: Object.fromEntries(s.profile.daily.map(d => [d.id, d.amount])), alloc: { ...s.profile.alloc } } },
+        reconcileMessage(s),
         { text: $t('coach.rv.ask', { name: r.top.name, amt: M(r.top.over), note: r.top.note || $t('coach.rv.higher') }), stage: 1,
           chips: Object.entries(OBST).map(([k, o]) => ({ label: o.label, act: 'obst', arg: k })) },
       ]);

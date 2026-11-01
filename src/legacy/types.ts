@@ -4,6 +4,7 @@
  */
 
 import type { CoachMessage } from '../../shared/coach-api';
+import type { DecisionEntry } from './decision-log';
 
 /** 'YYYY-MM' */
 export type YearMonth = string;
@@ -75,6 +76,8 @@ export interface Purchase {
   plannedPrice?: number;
   /** 用户记录了实际购买 */
   bought?: boolean;
+  /** what the user recorded when they bought it (app.js finishTask) */
+  record?: { amount: number; date: string; monthly: number | null; recordedAt: string };
 }
 
 /** 方案 D：前几个月少存备用金 */
@@ -187,6 +190,8 @@ export interface State {
   review: { done: boolean } & Record<string, unknown>;
   /** One-time writes (STATE-01). Missing in states saved before it; treated as empty. */
   events?: StateEvent[];
+  /** Decision log (LOG-01): expectations recorded at each confirmation, append-only. Missing in older saves. */
+  decisions?: DecisionEntry[];
 }
 
 /** Engine.simulate 的选项 */
