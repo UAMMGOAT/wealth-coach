@@ -6,6 +6,7 @@ import { U } from './util';
 import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
+import { claimOnce } from './state-guard';
 import { Charts } from './charts';
 import { Room } from './room';
 import { Coach } from './coach';
@@ -88,7 +89,8 @@ export const App = (() => {
       else { k.status = 'done'; k.doneAt = new Date().toISOString(); }
       // 用户确认买到了：按记录从支票账户余额里减去实际金额，后续费用记入固定账单，这一项退出购买计划
       const p = rec && k.link && k.link.purchase && s.purchases.find(x => x.id === k.link.purchase);
-      if (p && !p.bought) {
+      // One record per purchase: the chequing balance is only reduced once (STATE-01)
+      if (p && !p.bought && claimOnce(s, `bought:${p.id}`, 'record-purchase', { ref: p.id })) {
         bought = p;
         p.bought = true;
         p.status = 'bought';
@@ -305,6 +307,7 @@ export const App = (() => {
     I18N.apply();
     Store.init();
     Store.on(render);
+    Store.onSaveFail(() => U.toast($t('dataQuality.notSaved'), { timeout: 9000 }));
     Charts.bind();
     bind();
     render();

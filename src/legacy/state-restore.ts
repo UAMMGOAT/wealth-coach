@@ -40,6 +40,7 @@ export function restoreState(raw: string | null): { state: State; notice: Restor
       s.profile.amountUnit ??= FINANCIAL_CONTEXT.amountUnit;
       s.profile.incomeBasis ??= FINANCIAL_CONTEXT.incomeBasis;
     }
+    if (!Array.isArray(s.events)) s.events = [];   // added by STATE-01 without a schema bump: an optional, append-only log
     Object.values(s.threads).forEach(t => { t.typing = false; });
     return { state: s, notice: migrated ? 'migrated' : null };
   } catch {

@@ -94,6 +94,17 @@ export interface Plan {
   confirmedAt: string;
 }
 
+/** One-time write, keyed for idempotency (STATE-01). Append-only. */
+export interface StateEvent {
+  key: string;
+  type: 'confirm-purchase' | 'confirm-ef' | 'apply-changes' | 'record-purchase';
+  at: string;
+  /** fingerprint of the inputs the decision was made on */
+  basis?: string;
+  /** the scenario or purchase it concerns */
+  ref?: string;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -120,7 +131,8 @@ export interface Message {
   id: string;
   role: 'coach' | 'user' | 'note';
   text?: string;
-  card?: { type: string; done?: string } & Record<string, unknown>;
+  /** basis: fingerprint of the inputs the card was worked out from (STATE-01) */
+  card?: { type: string; done?: string; basis?: string } & Record<string, unknown>;
   chips?: { label: string; act: string; arg?: unknown }[];
   chipsDone?: number;
   trace?: TraceItem[];
@@ -173,6 +185,8 @@ export interface State {
   cats: Record<string, { age?: number; target?: number } & Record<string, unknown>>;
   tax: { yearOk: boolean; province: string | null; drafted: boolean; docs: unknown[] };
   review: { done: boolean } & Record<string, unknown>;
+  /** One-time writes (STATE-01). Missing in states saved before it; treated as empty. */
+  events?: StateEvent[];
 }
 
 /** Engine.simulate 的选项 */

@@ -17,6 +17,7 @@ export const en = (() => {
       migrated: 'Your saved demo was upgraded. Your amounts, choices, conversations and tasks were kept.',
       recovered: 'Your saved demo could not be loaded. A recovery copy was kept in this browser, and a fresh demo is open.',
       unavailable: 'Saved progress could not be read or safely backed up. This session will not overwrite it. Check browser storage access before continuing.',
+      notSaved: 'Couldn’t save in this browser (private mode or storage full). What you do now will be lost when you reload the page.',
       retireUnknown: 'We can leave the retirement timing open while you decide. No new retirement age was saved.',
       retireDateUnknown: 'Retirement date not set',
       planEf: 'Timeline follows your saved plan: {amt}/mo for the first {months} months, then {normal}/mo. No interest assumed.',
@@ -428,7 +429,8 @@ export const en = (() => {
         efFull: 'Emergency fund timeline', efFullVal: p => `${p.done}${p.delay ? ` (${pl(p.delay, 'month')} later)` : ' (unchanged)'}`,
         edu: 'Education fund (RESP)', eduVal: '{amt}/mo ✓ unaffected',
       },
-      done: { confirmed: '✅ Confirmed and saved', paused: '⏸ Paused — progress saved', edit: '✏️ Went back to edit', superseded: '↪︎ Replaced by another option' },
+      done: { confirmed: '✅ Confirmed and saved', paused: '⏸ Paused — progress saved', edit: '✏️ Went back to edit', superseded: '↪︎ Replaced by another option', stale: '↻ Out of date — not saved' },
+      stale: { note: 'The numbers behind this card changed after it was shown, so it can’t be confirmed as it is.', btn: 'See the updated numbers' },
       confirm: {
         title: 'Waiting for your OK', note: 'Nothing is saved until you confirm',
         schedule: 'Schedule by option <b>{id} · {name}</b>: {items}', tbd: 'TBD', itemSep: ' · ',
@@ -548,6 +550,11 @@ export const en = (() => {
 
     /* ---------- Coach (coach.js) ---------- */
     coach: {
+      stale: {
+        plan: 'Your numbers changed after that card was shown, so I didn’t save it. Here it is again with the current numbers:',
+        ef: 'Your numbers changed after that card was shown, so I didn’t save it. Here’s the emergency fund with the current numbers:',
+        changes: 'Your numbers changed after that suggestion was shown, so nothing was changed. Ask again and I’ll work it out from the current numbers.',
+      },
       face: 'X',
       status: { active: 'In progress', waiting: 'Awaiting OK', saved: 'Saved', paused: 'Paused' },
       newTopic: 'Start a new topic',
