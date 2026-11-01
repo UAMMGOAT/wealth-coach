@@ -50,12 +50,24 @@ AGENT-01 可导入 `getFinancialSnapshot(state)`（`src/legacy/financial-snapsho
 
 已知复现：确认 D、记录电脑 1,800 后，支票 1,200，可动用 −1,800；再次比较时 A 在 2027-04 缺 600，与购买清单一致；B 把扫地机器人排到 2027-05；已确认的 D 仍按时、不低于底线。工具输出字段和类型不变，只是 `feasible`、`shortfall` 按这条规则计算。验收夹具 A–D 的数字不变。
 
+## 数字引用 calcRef（#19）
+
+界面上的金额都能追到算出它的计算（技术契约第 3 节）。代码在 `src/legacy/calc-ref.ts`（生成、解析）和 `src/legacy/calc-explain.ts`（解释）。
+
+- **格式**：`<key>@<fingerprint>`，例如 `ef.target@pfn1wk`、`sc.A.short@13rodm8`、`sc.D.item.laptop.price@13rodm8`。key 指明是哪个计算；fingerprint 是 engine 版本（`ENGINE_VERSION`）、`dataVersion` 和这个计算实际读取的输入的哈希。
+- **输入范围**按计算分三组：`cf.*`、`alloc.*` 只看画像；`sc.*`、`ind.*` 再加进行中的购买项（价格、月费、想要的月份、是否可提前、便宜一档）、优先级和紧急程度；`ef.*` 再加已确认方案（模式、价格、少存备用金）。`plannedMonth` 这类记账字段不算输入，改了不会让引用过期。
+- **哪些结果带引用**：`Engine.currentEf(s).refs`（目标、已存、缺口、每月存、必付支出、补齐月份），`Engine.allocation(s).refs`（自由结余、分配后剩余），`Engine.scenarios(s)` 的每个方案 `refs`（缺口、少存备用金合计、前几个月进购买基金的钱、每一项的价格）、整体 `refs`（每月进购买基金、可动用的支票），以及 `individual.refs`（合计、可用、一起买的缺口）。
+- **解释**：`explainCalc(state, ref)` 只读，用当前状态重算，返回值、单位、算式、每个输入（用户填的事实 `fact`、用户的选择 `setting`、规则默认值 `rule`、或带自己引用的计算值 `calc`，事实和选择写明在状态里的位置）、补充说明、截至日期和口径。缺口按“缺口最大的那个月”拆开：购买 + 月费 − 不买时可用的钱。
+- **状态**：输入变了返回 `stale`，不会用新数据冒充旧数字；不认识的引用返回 `unknown`；数据不全返回 `needs_info` 并列出缺的字段。AI 卡片是在假设（优先级）下算的，解释时传 `Engine.withAssumptions(state, card.assume)`。
+- **改公式时**提高 `ENGINE_VERSION`，旧引用全部变成 `stale`。
+- **还没做的**：界面上点数字展开算式（NUM-01 #20）；把引用交给模型、让模型引用数字（D-08 的目标）；图表与数据表共用引用（技术契约第 9 节第 5 条）。
+
 ## 存档与版本
 
 - `State.version = 4` 是存储结构版本；`State.dataVersion = family-2026-10-v1` 是样例来源修订。两者均不表示画像修改次数。
 - v3 已使用相同的税后月 CAD 元口径，升级只补元信息；保留所有金额、未知值、用户确认的备用金月数、目标、计划、任务与对话。恢复时清除中断的 typing 状态。
 - 未知旧版、未来版或损坏内容先在 localStorage 的 `xiaoxiaodewo-demo-en-recovery` 留备份，再打开新 demo，并提示用户；已有不同备份时另加唯一后缀，不覆盖旧备份。备份或读取失败时禁止本会话覆盖原存档。`Store.recovery.backupKey` 返回本次备份位置，Reset demo 不删除恢复副本。
-- 画像修订号、旧方案 stale、expectedVersion 和幂等事件属于 STATE-01；calcRef 属于 NUM-01。本 PR 不把存储格式版本冒充这些能力。
+- 画像修订号、旧方案 stale、expectedVersion 和幂等事件属于 STATE-01；calcRef 见下面“数字引用”一节（#19）。本 PR 不把存储格式版本冒充这些能力。
 
 ## 验证
 
