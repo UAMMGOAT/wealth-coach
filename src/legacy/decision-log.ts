@@ -23,7 +23,7 @@ export interface Expectation {
 }
 
 /** The inputs the expectations rest on, to explain later differences */
-export interface Assumptions {
+export interface DecisionAssumptions {
   income: number; bills: number; everyday: number; debt: number; free: number;
   alloc: { ef: number; edu: number; retire: number };
   efSaved: number; efMonths: number;
@@ -58,7 +58,7 @@ export interface DecisionEntry {
   /** fingerprint of the inputs on the card that was confirmed (STATE-01) */
   basis: string | null;
   expectations: Expectation[];
-  assumptions: Assumptions;
+  assumptions: DecisionAssumptions;
   /** appended at each review, never rewritten */
   reconciliations: Reconciliation[];
 }
@@ -66,7 +66,7 @@ export interface DecisionEntry {
 const L = (k: string, p?: Record<string, unknown>) => $t(`log.${k}`, p);
 const ML = (ym: string | null) => U.monthLabel(ym);
 
-function snapshot(s: State): Assumptions {
+function snapshot(s: State): DecisionAssumptions {
   const p = s.profile, cf = Engine.cashflow(p), e = Engine.ef(p);
   const inPlan = Engine.active(s);
   return {
@@ -114,7 +114,7 @@ export const latestDecision = (s: State, kind?: DecisionKind): DecisionEntry | n
   [...(s.decisions ?? [])].reverse().find(d => !kind || d.kind === kind) ?? null;
 
 /* ---------- what changed since the decision ---------- */
-function inputChanges(before: Assumptions, now: Assumptions): string[] {
+function inputChanges(before: DecisionAssumptions, now: DecisionAssumptions): string[] {
   const M = U.money, out: string[] = [];
   const amount = (key: string, a: number, b: number) => { if (a !== b) out.push(L(`why.${key}`, { a: M(a), b: M(b) })); };
   amount('income', before.income, now.income);
@@ -136,7 +136,7 @@ const monthsBetween = (a: string, b: string) => U.monthDiff(a, b);
 
 /** Compare a decision with the current state. Read-only. */
 export function reconcileDecision(s: State, d: DecisionEntry): Reconciliation {
-  let now: Assumptions | null = null;
+  let now: DecisionAssumptions | null = null;
   const current: Record<string, number | string | null> = {};
   try {
     now = snapshot(s);
