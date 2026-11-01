@@ -12,6 +12,7 @@ import { Engine } from './engine';
 import { Store } from './store';
 import { Cards } from './cards';
 import { App } from './app';
+import { inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -21,6 +22,19 @@ export const Coach = (() => {
   const TR = $t('coach.tr');   // 步骤标签
   const queues = {};
   let lastSnap = null;
+  const promptPending = {};
+  function needsInfo(tid = S().active) {
+    if (inspectFinancialData(S()).status === 'ready') return false;
+    // Don't post the same prompt again while it is still the latest message (or still queued).
+    const t = T(tid), last = t && t.messages[t.messages.length - 1];
+    if (promptPending[tid] || (last && last.dataPrompt)) return true;
+    promptPending[tid] = true;
+    post(tid, [
+      { text: $t('dataQuality.incomplete'), dataPrompt: true },
+      inspectProfile(S().profile).status === 'ready' ? { card: { type: 'purchases', editable: true }, dataPrompt: true } : null,
+    ]).finally(() => { promptPending[tid] = false; });
+    return true;
+  }
 
   /* =================== 事项与消息 =================== */
   function ensure(kind) {
@@ -67,6 +81,7 @@ export const Coach = (() => {
     App.showTab('coach');
     const t = T(kind), f = flowOf(t);
     if (o.userText) say(kind, o.userText);
+    if (needsInfo(kind)) return;
     if (created) f.start(t, o);
     else if (o.focus && f.focus) f.focus(t, o);
     else if (o.then && f.act) f.act(t, o.then, o.arg);   // 直接交给该事项自己的流程，避免绕回全局动作
@@ -103,6 +118,7 @@ export const Coach = (() => {
     if (!txt) return;
     const t = T(S().active), f = flowOf(t);
     if (o.echo !== false) say(t.id, txt);
+    if (needsInfo(t.id)) return;
     if (t.ctx.awaiting && f.awaiting && f.awaiting(t, txt)) return;
     if (f.text && f.text(t, txt)) return;
     const intent = detect(txt, t.kind);
@@ -123,6 +139,7 @@ export const Coach = (() => {
   }
   function act(tid, a, arg) {
     const t = T(tid);
+    if (needsInfo(tid)) return;
     if (GLOBAL[a]) return GLOBAL[a](t, arg);
     const f = flowOf(t);
     if (f.act) f.act(t, a, arg);
@@ -131,6 +148,7 @@ export const Coach = (() => {
     const t = T(el.dataset.t), m = t && t.messages.find(x => x.id === el.dataset.m);
     if (!m) return;
     const op = el.dataset.op, arg = el.dataset.arg;
+    if (['pick', 'confirm', 'adjust-ok'].includes(op) && needsInfo(t.id)) return;
     if (op === 'adjust-ok') return adjustOk(t, m);
     if (op === 'adjust-no') { Store.set(() => { m.card.done = 'declined'; t.status = 'active'; }); return post(t.id, { text: $t('coach.adjustNo') }); }
     const f = flowOf(t);
@@ -218,8 +236,9 @@ export const Coach = (() => {
   }
 
   /* =================== 重新检查整个计划 =================== */
-  function resnap() { lastSnap = Engine.snapshot(S()); }
+  function resnap() { lastSnap = inspectFinancialData(S()).status === 'ready' ? Engine.snapshot(S()) : null; }
   function recheck(o = {}) {
+    if (inspectFinancialData(S()).status !== 'ready') { lastSnap = null; return; }
     const s = S(), now = Engine.snapshot(s), prev = lastSnap;
     lastSnap = now;
     if (!prev) return;
@@ -377,6 +396,7 @@ export const Coach = (() => {
     ].filter(Boolean);
   }
   function compare(t, o = {}) {
+    if (needsInfo(t.id)) return;
     const s = S(), sc = Engine.scenarios(s);
     if (!sc) return post(t.id, { text: $t('coach.pu.noneLeft'), chips: [{ label: $t('coach.pu.editBudget'), act: 'edit_budget' }, back()] });
     const A = sc.list.find(x => x.id === 'A');
@@ -409,7 +429,10 @@ export const Coach = (() => {
   }
   function confirmPurchase(t, m) {
     const s = S(), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === m.card.sc);
-    if (!x || m.card.done) return;
+    if (m.card.done) return;
+    // The option may have gone away or become infeasible after the card was posted: say why instead of doing nothing.
+    if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id: m.card.sc }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
+    if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
     const fund = Cards.fundParams(s, x.efCut);
     Store.set(st => {
       m.card.done = 'confirmed';
@@ -488,9 +511,9 @@ export const Coach = (() => {
   function addItem(t, el) {
     const row = el.closest('.add-row');
     const get = k => row.querySelector(`[data-new="${k}"]`);
-    const name = get('name').value.trim(), price = Number(get('price').value), monthly = Number(get('monthly').value) || 0;
-    const want = get('want').value || U.addMonths(DATA.START, 4);
-    if (!name || !(price > 0)) { U.toast($t('coach.pu.fillFirst')); return; }
+    const name = get('name').value.trim(), price = parseFinancialInput(get('price').value), monthly = parseFinancialInput(get('monthly').value);
+    const want = get('want').value;
+    if (!name || price == null || !Number.isFinite(price) || monthly == null || !Number.isFinite(monthly) || !want) { U.toast($t('dataQuality.required')); return; }
     const id = U.uid('p');
     Store.set(s => {
       s.purchases.push({ id, name, icon: '🎁', price, monthly, monthlyNote: monthly ? $t('coach.pu.followOn') : '', wantBy: want, flexible: true, why: '',
@@ -568,13 +591,15 @@ export const Coach = (() => {
       if (op === 'remind-at') { if (value) Store.set(() => { m.card.remindAt = U.fromInput(value); }); return; }
       const field = { 'p-price': 'price', 'p-monthly': 'monthly', 'p-want': 'wantBy', 'p-flex': 'flexible' }[op];
       if (!field) return;
+      const amount = ['price', 'monthly'].includes(field) ? parseFinancialInput(value) : null;
+      if (Number.isNaN(amount)) { U.toast($t('dataQuality.invalid')); return; }
       Store.set(s => {
         const it = s.purchases.find(p => p.id === arg);
         if (!it) return;
         if (field === 'flexible') it.flexible = !!value;
-        else if (field === 'wantBy') { if (value) it.wantBy = value; }
-        else it[field] = Math.max(0, Number(value) || 0);
-        if (field === 'price' && it.cheaper && it.cheaper.price >= it.price) it.cheaper.price = Math.round((it.price * 0.75) / 10) * 10;
+        else if (field === 'wantBy') it.wantBy = value;
+        else it[field] = amount;
+        if (field === 'price' && it.price != null && it.cheaper && it.cheaper.price >= it.price) it.cheaper.price = Math.round((it.price * 0.75) / 10) * 10;
       });
       recheckSoon({ reason: $t('coach.pu.listChanged') });
     },
@@ -635,17 +660,18 @@ export const Coach = (() => {
       if (f) f();
     },
     faster(t) {
-      const s = S(), p = s.profile, e = Engine.ef(p), debt = p.debts.find(d => d.months > 0);
+      // 已确认的方案可能临时少存备用金：补齐月份按当前计划算，和目标、检查一致
+      const s = S(), p = s.profile, e = Engine.currentEf(s), debt = p.debts.find(d => d.months > 0);
       // 办法①只在“债务还完后转进备用金”真能让它早点补齐时才提
       let ad = null;
       if (debt && !p.ef.afterDebt) {
         const c = JSON.parse(JSON.stringify(s)); c.profile.ef.afterDebt = true;
-        const r = Engine.ef(c.profile);
+        const r = Engine.currentEf(c);
         if (r.doneMonth !== e.doneMonth) ad = r;
       }
       const more = JSON.parse(JSON.stringify(s));
       more.profile.alloc.ef += 250;
-      const em = Engine.ef(more.profile);
+      const em = Engine.currentEf(more);
       const one = ad ? $t('coach.ef.one', { name: debt.name, month: ML(U.addMonths(DATA.START, debt.months)), amt: M(debt.monthly), from: Engine.doneText(e.doneMonth), to: Engine.doneText(ad.doneMonth) })
         : debt && p.ef.afterDebt ? $t('coach.ef.oneDone', { name: debt.name })
         : $t('coach.ef.oneNone');
@@ -656,7 +682,7 @@ export const Coach = (() => {
     card(t, m, op) {
       if (op === 'ef-reset') { Store.set(s => { s.profile.ef.months = null; s.profile.ef.necessary = null; }); return recheckSoon({ reason: $t('coach.ef.resetReason') }); }
       if (op === 'confirm' && m.card.what === 'ef' && !m.card.done) {
-        const s = S(), e = Engine.ef(s.profile);
+        const s = S(), e = Engine.currentEf(s);
         Store.set(st => { m.card.done = 'confirmed'; st.profile.ef.months = e.months; t.status = 'saved'; });
         const id = App.addTask({ title: $t('coach.ef.task', { amt: M(s.profile.alloc.ef) }), due: m.card.remindAt, repeat: 'monthly', kind: 'reminder', thread: 'emergency', group: 'ef' });
         resnap();
@@ -668,9 +694,11 @@ export const Coach = (() => {
     },
     input(t, m, op, arg, value, live) {
       if (op === 'remind-at') { if (value) Store.set(() => { m.card.remindAt = U.fromInput(value); }); return; }
+      const necessary = op === 'ef-nec' ? parseFinancialInput(value) : null;
+      if (Number.isNaN(necessary)) { U.toast($t('dataQuality.invalid')); return; }
       Store.set(s => {
         const ef = s.profile.ef;
-        if (op === 'ef-nec') { const v = Math.max(0, Number(value) || 0); ef.necessary = v && v !== Engine.cashflow(s.profile).necessaryCalc ? v : null; }
+        if (op === 'ef-nec') ef.necessary = necessary === Engine.cashflow(s.profile).necessaryCalc ? null : necessary;
         if (op === 'ef-stab') ef.stability = value;
         if (op === 'ef-fam') ef.family = value;
         if (op === 'ef-months') { const n = Number(value), rec = DATA.STABILITY[ef.stability].base + DATA.FAMILY[ef.family].add; ef.months = n === rec ? null : n; }
@@ -853,7 +881,8 @@ export const Coach = (() => {
       note: $t('coach.cat.retire.note'),
       q: $t('coach.cat.retire.q'), chips: catChips('retire', [55, 60, 65, 0]),
       answer(t, v) {
-        const s = S(), age = v || 60;
+        if (!v) return post(t.id, { text: $t('dataQuality.retireUnknown'), chips: [back()] });
+        const s = S(), age = v;
         Store.set(st => { st.cats.retire.age = age; });
         App.points(5, $t('coach.cat.retire.points'), 'cat-retire');
         const r = Engine.retirePlan(s, age), up = s.profile.alloc.retire + 200;
@@ -962,6 +991,7 @@ export const Coach = (() => {
     return names.length ? names.slice(0, 3).join(' · ') : DATA.KINDS.purchase.title;
   }
   function ctxLine(t, s) {
+    if (inspectFinancialData(s).status !== 'ready') return $t('dataQuality.title');
     if (t.kind === 'overview') return $t('coach.ctx.overview');
     if (t.kind === 'purchase') return $t('coach.ctx.purchase', { rest: M(Math.max(0, Engine.allocation(s).remainder)), usable: M(Math.max(0, Engine.potStart(s.profile))) });
     if (t.kind === 'emergency') { const e = Engine.ef(s.profile); return $t('coach.ctx.emergency', { target: M(e.target), gap: M(e.gap) }); }
@@ -1046,6 +1076,7 @@ export const Coach = (() => {
   function init() {
     resnap();
     const ov = T('overview');
+    if (needsInfo(ov.id)) return;
     if (!ov.messages.length) OV.start(ov);
   }
 

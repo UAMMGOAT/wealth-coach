@@ -7,6 +7,7 @@ import { $t } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
 import { Engine } from './engine';
+import { inspectProfile } from './data-contract';
 import { App, UI } from './app';
 
 export const Room = (() => {
@@ -331,6 +332,7 @@ export const Room = (() => {
   }
 
   function render(s) {
+    if (inspectProfile(s.profile).status !== 'ready') return `<section class="sec" role="status"><h3>${$t('dataQuality.title')}</h3><p>${$t('dataQuality.incomplete')}</p></section>`;
     return `<div class="room-scene">${scene(s)}</div>${side(s)}`;
   }
 

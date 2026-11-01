@@ -6,6 +6,8 @@
 - 工程决策记在 [DECISIONS.md](DECISIONS.md)；协作方式见 [WORKFLOW.md](WORKFLOW.md)；里程碑见 [ROADMAP.md](ROADMAP.md)。
 - 任务和进度以 GitHub 项目路线图为准。
 
+M1 的具体数据口径、AGENT-01 只读快照和 v3 → v4 存档升级见 [DATA-CONTRACT](DATA-CONTRACT.md)。未知关键数值会阻止方案计算，不能按零继续。
+
 架构有变化时，在同一个 PR 里更新本文件和 DECISIONS.md。
 
 ## 1. 原则
