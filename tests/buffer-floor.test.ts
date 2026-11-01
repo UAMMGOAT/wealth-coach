@@ -93,3 +93,25 @@ describe('月费：买完以后每月的费用也计入缺口', () => {
     expect(by(s, 'D').short).toBe(0);
   });
 });
+
+describe('购买清单的“单独买”和“一起买”与方案 A 用同一条规则（#48 审查）', () => {
+  it('可提前的项目按想要的月份判断单独买：Bike 1,500、想要 2027-06，单独买得起', () => {
+    const s = confirmedFamily();
+    s.purchases.push({ id: 'bike', name: 'Bike', icon: '🚲', price: 1500, monthly: 0, monthlyNote: '', wantBy: '2027-06', flexible: true, why: '', status: 'intent' });
+    s.priority.push('bike');
+    const bike = Engine.scenarios(s).individual.each.find(x => x.id === 'bike');
+    expect(bike.ok).toBe(true);
+  });
+  it('一起买也计月费：机器人每月 800 时，清单的缺口和 A 一样是 1,100', () => {
+    const s = confirmedFamily();
+    s.purchases.find(p => p.id === 'robot').monthly = 800;
+    const sc = Engine.scenarios(s), A = by(s, 'A');
+    expect(sc.individual).toMatchObject({ short: 1100, shortMonth: '2027-04', total: 4800, available: 3700 });
+    expect(sc.individual.short).toBe(A.short);
+  });
+  it('验收夹具不变：一起买到 2027-04 有 4,200，差 600', () => {
+    const sc = Engine.scenarios(confirmedFamily());
+    expect(sc.individual).toMatchObject({ deadline: '2027-04', available: 4200, total: 4800, short: 600 });
+    expect(sc.individual.short).toBe(by(confirmedFamily(), 'A').short);
+  });
+});
