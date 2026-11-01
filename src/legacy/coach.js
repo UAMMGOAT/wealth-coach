@@ -24,12 +24,17 @@ export const Coach = (() => {
   const TR = $t('coach.tr');   // 步骤标签
   const queues = {};
   let lastSnap = null;
+  const promptPending = {};
   function needsInfo(tid = S().active) {
     if (inspectFinancialData(S()).status === 'ready') return false;
+    // Don't post the same prompt again while it is still the latest message (or still queued).
+    const t = T(tid), last = t && t.messages[t.messages.length - 1];
+    if (promptPending[tid] || (last && last.dataPrompt)) return true;
+    promptPending[tid] = true;
     post(tid, [
-      { text: $t('dataQuality.incomplete') },
-      inspectProfile(S().profile).status === 'ready' ? { card: { type: 'purchases', editable: true } } : null,
-    ]);
+      { text: $t('dataQuality.incomplete'), dataPrompt: true },
+      inspectProfile(S().profile).status === 'ready' ? { card: { type: 'purchases', editable: true }, dataPrompt: true } : null,
+    ]).finally(() => { promptPending[tid] = false; });
     return true;
   }
 
@@ -455,7 +460,10 @@ export const Coach = (() => {
   }
   function confirmPurchase(t, m) {
     const a = m.card.assume, s = Engine.withAssumptions(S(), a), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === m.card.sc);
-    if (!x || !x.feasible || m.card.done) return;
+    if (m.card.done) return;
+    // The option may have gone away or become infeasible after the card was posted: say why instead of doing nothing.
+    if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id: m.card.sc }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
+    if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
     const fund = Cards.fundParams(s, x.efCut);
     Store.set(st => {
       m.card.done = 'confirmed';

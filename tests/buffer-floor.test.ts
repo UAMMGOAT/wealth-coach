@@ -93,3 +93,25 @@ describe('月费：买完以后每月的费用也计入缺口', () => {
     expect(by(s, 'D').short).toBe(0);
   });
 });
+
+describe('purchase list: buying alone and together use the same rule as option A (#48 review)', () => {
+  it('checks a flexible item alone in the month it is wanted: Bike $1,500 by 2027-06 is affordable alone', () => {
+    const s = confirmedFamily();
+    s.purchases.push({ id: 'bike', name: 'Bike', icon: '🚲', price: 1500, monthly: 0, monthlyNote: '', wantBy: '2027-06', flexible: true, why: '', status: 'intent' });
+    s.priority.push('bike');
+    const bike = Engine.scenarios(s).individual.each.find(x => x.id === 'bike');
+    expect(bike.ok).toBe(true);
+  });
+  it('counts monthly fees when buying together: with a $800/month robot fee the list is $1,100 short, same as A', () => {
+    const s = confirmedFamily();
+    s.purchases.find(p => p.id === 'robot').monthly = 800;
+    const sc = Engine.scenarios(s), A = by(s, 'A');
+    expect(sc.individual).toMatchObject({ short: 1100, shortMonth: '2027-04', total: 4800, available: 3700 });
+    expect(sc.individual.short).toBe(A.short);
+  });
+  it('keeps the fixture numbers: by 2027-04 $4,200 of $4,800, $600 short', () => {
+    const sc = Engine.scenarios(confirmedFamily());
+    expect(sc.individual).toMatchObject({ deadline: '2027-04', available: 4200, total: 4800, short: 600 });
+    expect(sc.individual.short).toBe(by(confirmedFamily(), 'A').short);
+  });
+});
