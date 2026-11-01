@@ -414,6 +414,8 @@ export const en = (() => {
         sparkTip: 'Emergency fund low point {min}; {done}', sparkAria: 'Option {id} emergency fund trend', spark: 'Emergency fund trend',
         horizon: 'Next {n} months · no interest',
         fine: 'The small charts show the emergency fund balance; the line marks the {target} target. RESP stays at {edu}/mo in every option.',
+        assumeFirst: 'Assumes {icon} {name} comes first, as you said.',
+        assumeWait: 'Assumes you’d rather wait than save less or buy cheaper, as you said.',
       },
       cf: {
         ef: 'Emergency fund', fund: 'Purchase fund', target: 'Emergency fund target {amt}', targetKey: 'Emergency fund target', iconKey: 'Icon = purchase month',
@@ -960,6 +962,37 @@ export const en = (() => {
           },
           after: 'I only help match purposes with risk — no specific products. For changes to your holdings, talk to a licensed advisor.',
         },
+      },
+    },
+
+    /* ---------- AI coach (src/agent) ---------- */
+    agent: {
+      pill: 'Fictional data · AI coach · Not investment advice',
+      pillTip: p => `What you type goes to a language model (${p.model}). It reads and runs the app’s calculator through tools, and every amount in its replies is checked against the calculator before you see it. Buttons and cards follow fixed rules. No bank or CRA connection.`,
+      tag: 'AI',
+      tagTip: 'Written by a language model. Every amount in it was checked against the calculator.',
+      fallback: 'The AI coach isn’t available right now ({why}), so the rule-based coach will answer.',
+      why: {
+        not_configured: 'it isn’t set up', auth: 'the API key was rejected', rate_limited: 'too many requests',
+        timeout: 'it took too long', upstream: 'the model service had a problem', bad_request: 'the request was rejected',
+        network: 'no connection', loop: 'it took too many steps',
+      },
+      withheld: 'I couldn’t match every amount in my answer to the calculator, so I’ve left the text out. The cards come straight from the calculator.',
+      empty: 'I didn’t get an answer this time — try asking another way.',
+      // Activity line for tool calls
+      tr: {
+        read: 'read your profile', find: 'listed your wishes', compare: 'compared options', preview: 'tried a change',
+        plan: 'prepared a confirmation', propose: 'prepared a confirmation', open: 'opened a topic',
+        readDetail: '{free}/mo free · emergency fund {saved} of {target}',
+        findDetail: p => pl(p.n, 'purchase'),
+      },
+      change: {
+        price: '{name} budget', month: 'When to buy {name}', saving: 'Monthly saving: {name}',
+        efMonths: 'Emergency fund size', months: p => pl(p.n, 'month'),
+      },
+      impact: {
+        allOnTime: 'All on time with the original budget: {a} → {b}', fits: 'fits', short: 'short {amt} in {month}',
+        rec: 'Recommended option: {a} → {b}',
       },
     },
   };

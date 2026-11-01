@@ -3,6 +3,8 @@
  * 金额目前是整数元。技术契约要求改用最小货币单位（分），见 docs/ARCHITECTURE.md 3.2。
  */
 
+import type { CoachMessage } from '../../shared/coach-api';
+
 /** 'YYYY-MM' */
 export type YearMonth = string;
 
@@ -134,6 +136,8 @@ export interface Message {
   chips?: { label: string; act: string; arg?: unknown }[];
   chipsDone?: number;
   trace?: TraceItem[];
+  /** 文字由语言模型写的（标 “AI”） */
+  ai?: boolean;
 }
 
 /** 一个事项（对话标签页） */
@@ -148,6 +152,14 @@ export interface Thread {
   ctx: Record<string, unknown>;
   unread: number;
   typing: boolean;
+  /** 这个事项和模型的对话（Anthropic 消息格式），刷新后还在 */
+  llm?: CoachMessage[];
+}
+
+/** 比较方案时的假设：补问里用户说的优先级。只在用户确认方案时写进状态 */
+export interface Assumptions {
+  priority?: string[];
+  urgency?: string | null;
 }
 
 export interface State {

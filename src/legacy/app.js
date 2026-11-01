@@ -299,7 +299,7 @@ export const App = (() => {
       const v = $('input').value;
       if (!v.trim()) return;
       $('input').value = '';
-      Coach.text(v);
+      Coach.text(v, { ai: true });
     });
   }
 
