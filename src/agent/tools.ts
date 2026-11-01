@@ -159,7 +159,8 @@ function changeView(op) {
 /* ---------- 处理函数 ---------- */
 export const handlers: ToolHandlers = {
   get_financial_snapshot(_, { state: s }) {
-    const p = s.profile, cf = Engine.cashflow(p), a = Engine.allocation(s), e = Engine.ef(p);
+    // currentEf, not ef: a saved plan can save less for a few months, and the app shows that timeline
+    const p = s.profile, cf = Engine.cashflow(p), a = Engine.allocation(s), e = Engine.currentEf(s);
     return {
       result: {
         today: ymd(DATA.NOW),
@@ -179,6 +180,7 @@ export const handlers: ToolHandlers = {
         emergency_fund: {
           target: e.target, saved: e.current, gap: e.gap, months_of_essentials: e.months, recommended_months: e.recommended,
           essentials_per_month: e.necessary, full_by: e.doneMonth, why: e.reasons,
+          plan_adjustment: e.adjustment ? { less_per_month: Math.min(e.adjustment.amount, p.alloc.ef), months: e.adjustment.months } : null,
         },
         accounts: Object.entries(p.accounts).map(([k, amount]) => ({ name: p.accountNames[k], amount })),
         chequing_kept_as_buffer: p.bufferMin,
@@ -236,7 +238,7 @@ export const handlers: ToolHandlers = {
     const ops = input.changes.map(c => toOp(c, s));
     const clone = Engine.withChanges(s, ops);
     const summary = (st: State) => {
-      const a = Engine.allocation(st), e = Engine.ef(st.profile);
+      const a = Engine.allocation(st), e = Engine.currentEf(st);
       return {
         free_cash_flow: a.free, left_for_purchases: a.remainder,
         emergency_fund: { target: e.target, full_by: e.doneMonth },

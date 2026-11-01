@@ -122,3 +122,33 @@ describe('数字来自 engine', () => {
     expect(card.impact.length).toBeGreaterThan(0);
   });
 });
+
+describe('the saved plan’s emergency-fund timeline', () => {
+  // Option D saved: $100 less into the emergency fund for 6 months, so it fills in Oct 2027 instead of Sep 2027
+  function savedD(): State {
+    const s = fixture();
+    s.urgency = 'laptop';
+    const D = Engine.scenarios(s).list.find(x => x.id === 'D');
+    s.plan = { scenario: D.id, name: D.name, mode: D.mode, prices: D.prices, efCut: D.efCut, sched: D.sched, confirmedAt: '2026-10-27T10:00:00Z' };
+    return s;
+  }
+  type EfView = { emergency_fund: { full_by: string; plan_adjustment?: unknown } };
+
+  it('get_financial_snapshot gives the same full-by month as the app', () => {
+    const s = savedD();
+    const r = run('get_financial_snapshot', {}, ctx(s)).result as EfView & { plan_checks: string[] };
+    expect(r.emergency_fund.full_by).toBe('2027-10');
+    expect(r.emergency_fund.full_by).toBe(Engine.currentEf(s).doneMonth);
+    expect(r.emergency_fund.plan_adjustment).toEqual({ less_per_month: 100, months: 6 });
+    expect(r.plan_checks.some(x => x.includes('Oct 2027'))).toBe(true);
+  });
+
+  it('preview_change uses the saved plan before and after the change', () => {
+    const s = savedD();
+    const r = run('preview_change', { changes: [{ field: 'monthly_saving', goal: 'emergency_fund', amount: 600 }] }, ctx(s)).result as { before: EfView; after: EfView };
+    const applied = Engine.withChanges(s, [{ op: 'alloc', key: 'ef', to: 600 }]);
+    expect(r.before.emergency_fund.full_by).toBe('2027-10');
+    expect(r.after.emergency_fund.full_by).toBe(Engine.currentEf(applied).doneMonth);
+    expect(r.after.emergency_fund.full_by).toBe('2027-08');
+  });
+});
