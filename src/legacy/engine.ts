@@ -9,6 +9,7 @@ import { U } from './util';
 import { DATA } from './data';
 import type { Assumptions, Profile, ScheduleOptions, SimOptions, State } from './types';
 import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady, PLAN_HORIZON_MONTHS } from './data-contract';
+import { refMaker } from './calc-ref';
 
 export const Engine = (() => {
   const H = PLAN_HORIZON_MONTHS;   // 模拟 36 个月，图表只画前 18 个月；想要的月份超出范围时 data-contract 判为无效
@@ -69,8 +70,10 @@ export const Engine = (() => {
     const p = s.profile, cf = cashflow(p);
     const committed = p.alloc.ef + p.alloc.edu + p.alloc.retire;
     const remainder = cf.free - committed;
+    const mk = refMaker(s);
     return {
       free: cf.free, committed, remainder, over: remainder < 0,
+      refs: { free: mk('cf.free'), remainder: mk('alloc.remainder') },
       items: [
         { key: 'ef', label: $t('engine.names.ef'), amount: p.alloc.ef, color: 'var(--s1)' },
         { key: 'edu', label: $t('engine.names.edu'), amount: p.alloc.edu, color: 'var(--s2)' },
@@ -180,7 +183,7 @@ export const Engine = (() => {
   let memo = { key: null, val: null };
   function scenarios(s: State) {
     requireReady(inspectFinancialData(s));
-    const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency]);
+    const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency, s.dataVersion]);   // same inputs as the calcRef 'sc' fingerprint
     if (memo.key === key) return memo.val;
     memo = { key, val: buildScenarios(s) };
     return memo.val;
@@ -218,8 +221,22 @@ export const Engine = (() => {
       if (best) raw.push(['D', SC.D.name, U.cap(cutText(best.r.efCut, p)), best.r]);
     }
     const e = ef(p);
-    const list = raw.map(([id, name, sub, r]) => decorate(id, name, sub, r, base, e, p));
-    return { list, rec: recommend(list, s), individual: individual(s, base), totals: totals(items), base, ef: e };
+    const mk = refMaker(s);
+    const list = raw.map(([id, name, sub, r]) => withRefs(decorate(id, name, sub, r, base, e, p), mk));
+    return { list, rec: recommend(list, s), individual: individual(s, base), totals: totals(items), base, ef: e, refs: { fund: mk('sc.fund'), potStart: mk('sc.potStart') } };
+  }
+  // calcRef for every amount on an option card (#19); explainCalc in calc-explain.ts reads them back
+  function withRefs(x, mk) {
+    const k = `sc.${x.id}`;
+    return {
+      ...x,
+      refs: {
+        short: mk(`${k}.short`),
+        paused: x.efCut ? mk(`${k}.paused`) : null,
+        fundFirst: x.efCut ? mk(`${k}.fundFirst`) : null,
+        items: Object.fromEntries(x.items.map(i => [i.id, mk(`${k}.item.${i.id}.price`)])),
+      },
+    };
   }
 
   // 英文是小写开头（常放在句中），单独成句时用 U.cap
@@ -272,12 +289,17 @@ export const Engine = (() => {
     // 单独买一样：同一条周转底线规则（包括买完以后的月费）
     const each = items.map(it => ({ id: it.id, icon: it.icon, name: it.name, ok: !bufferGap(simulate(s, { sched: { [it.id]: at(it) } }), base).short }));
     // 一起买：全部按想要的月份放进一次推演，和方案 A 用同一条规则（含月费），所以缺口和 A 一致
-    const together = bufferGap(simulate(s, { sched: Object.fromEntries(items.map(it => [it.id, at(it)])) }), base);
+    const sched = Object.fromEntries(items.map(it => [it.id, at(it)]));
+    const together = bufferGap(simulate(s, { sched }), base);
     const dl = Math.max(...items.map(at));
     const total = U.sum(items, it => it.price);
     // When short, report what is left for the one-off prices after monthly fees, so "available + short = total"
     const available = together.short > 0 ? total - together.short : base.series[dl].pot;
-    return { each, allOk: each.every(x => x.ok), deadline: U.addMonths(DATA.START, dl), available, total, short: together.short, shortMonth: together.shortMonth };
+    const mk = refMaker(s);
+    return {
+      each, allOk: each.every(x => x.ok), deadline: U.addMonths(DATA.START, dl), available, total, short: together.short, shortMonth: together.shortMonth, sched,
+      refs: { available: mk('ind.available'), total: mk('ind.total'), short: mk('ind.short') },
+    };
   }
   const totals = items => ({ oneOff: U.sum(items, x => x.price), monthly: U.sum(items, x => x.monthly || 0) });
 
@@ -290,7 +312,12 @@ export const Engine = (() => {
   // A confirmed allocation change affects the displayed timeline, not the baseline settings.
   function currentEf(s: State) {
     const baseline = ef(s.profile), plan = replan(s);
-    if (!plan) return { ...baseline, adjustment: null };
+    const mk = refMaker(s);
+    const refs = {
+      target: mk('ef.target'), current: mk('ef.current'), gap: mk('ef.gap'),
+      monthly: mk('ef.monthly'), necessary: mk('ef.necessary'), doneMonth: mk('ef.doneMonth'),
+    };
+    if (!plan) return { ...baseline, adjustment: null, refs };
     // The plan simulation only covers H months; Engine.ef looks 120 months ahead.
     // If the target isn't reached within H, keep saving the regular amount from the last simulated balance.
     let doneIdx = plan.efTargetIdx;
@@ -301,7 +328,7 @@ export const Engine = (() => {
         if (bal >= baseline.target) doneIdx = m;
       }
     }
-    return { ...baseline, doneIdx, adjustment: plan.efCut,
+    return { ...baseline, doneIdx, adjustment: plan.efCut, refs,
       doneMonth: doneIdx == null ? null : doneIdx < 0 ? 'done' : U.addMonths(DATA.START, doneIdx) };
   }
 
@@ -464,7 +491,7 @@ export const Engine = (() => {
   }
 
   return {
-    H, cashflow, ef, currentEf, doneText, allocation, active, ordered, earliest, potStart, simulate, schedule, withAssumptions, scenarios, replan,
+    H, cashflow, ef, currentEf, efContribution, bufferGap, doneText, allocation, active, ordered, earliest, potStart, simulate, schedule, withAssumptions, scenarios, replan,
     checks, snapshot, diff, getPath, applyChanges, withChanges, preview, review, goals, strategyRows, eduPlan, retirePlan, cutText,
   };
 })();
