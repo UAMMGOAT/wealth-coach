@@ -41,7 +41,8 @@ export function restoreState(raw: string | null): { state: State; notice: Restor
       s.profile.incomeBasis ??= FINANCIAL_CONTEXT.incomeBasis;
     }
     if (!Array.isArray(s.events)) s.events = [];
-    if (!Array.isArray(s.decisions)) s.decisions = [];   // LOG-01, same as events: optional and append-only   // added by STATE-01 without a schema bump: an optional, append-only log
+    if (!Array.isArray(s.decisions)) s.decisions = [];   // LOG-01, same as events: optional and append-only
+    if (!Array.isArray(s.imports)) s.imports = [];       // DOC-01: pending values read from files   // added by STATE-01 without a schema bump: an optional, append-only log
     Object.values(s.threads).forEach(t => { t.typing = false; });
     return { state: s, notice: migrated ? 'migrated' : null };
   } catch {

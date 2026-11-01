@@ -4,6 +4,10 @@
  */
 
 import type { DecisionEntry } from './decision-log';
+import type { ImportBatch } from './doc-import';
+
+/** Where a confirmed value came from, when it was read from a file (DOC-01) */
+export interface FactSource { type: 'file'; file: string; row: number; column: string; confirmedAt: string }
 
 /** 'YYYY-MM' */
 export type YearMonth = string;
@@ -14,6 +18,7 @@ export interface LineItem {
   amount: number | null;
   /** 日常支出里算作必付的项 */
   essential?: boolean;
+  source?: FactSource;
 }
 
 export interface Debt {
@@ -22,6 +27,7 @@ export interface Debt {
   monthly: number | null;
   /** 还剩几个月 */
   months: number | null;
+  source?: FactSource;
 }
 
 export interface EmergencyFundSettings {
@@ -181,6 +187,8 @@ export interface State {
   events?: StateEvent[];
   /** Decision log (LOG-01): expectations recorded at each confirmation, append-only. Missing in older saves. */
   decisions?: DecisionEntry[];
+  /** Values read from files, pending until the user confirms each one (DOC-01). Never used in calculations. */
+  imports?: ImportBatch[];
 }
 
 /** Engine.simulate 的选项 */
