@@ -119,8 +119,15 @@ export const Cards = (() => {
   };
 
   /* ---------- 方案对比 ---------- */
+  // c.assume：AI 比较时用的假设（补问里用户说的优先级），只用来算这张卡，确认方案时才写进状态
+  function assumeLine(s, a) {
+    if (!a) return '';
+    if (a.urgency === 'wait') return $t('card.sc.assumeWait');
+    const it = a.urgency && s.purchases.find(p => p.id === a.urgency);
+    return it ? $t('card.sc.assumeFirst', { icon: it.icon, name: U.esc(it.name) }) : '';
+  }
   R.scenarios = (c, t, m) => {
-    const s = Store.s, sc = Engine.scenarios(s);
+    const s = Engine.withAssumptions(Store.s, c.assume), sc = Engine.scenarios(s);
     const SC = $t('card.sc');
     if (!sc) return `<div class="card">${head('🧮', SC.title)}<p class="muted">${SC.none}</p></div>`;
     const e = sc.ef, chosen = t.ctx.chosen, locked = !!t.ctx.confirmed;
@@ -145,13 +152,13 @@ export const Cards = (() => {
     }).join('');
     return `<div class="card card-wide">${head('🧮', SC.title, $t('card.sc.horizon', { n: H }))}
       <div class="sc-grid">${cols}</div>
-      <p class="fine">${$t('card.sc.fine', { target: M(e.target), edu: M(s.profile.alloc.edu) })}</p>
+      <p class="fine">${$t('card.sc.fine', { target: M(e.target), edu: M(s.profile.alloc.edu) })} ${assumeLine(s, c.assume)}</p>
     </div>`;
   };
 
   /* ---------- 整体现金流 ---------- */
   R.cashflow = (c, t, m) => {
-    const s = Store.s, sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === c.sc);
+    const s = Engine.withAssumptions(Store.s, c.assume), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === c.sc);
     if (!x) return '';
     const p = s.profile, e = sc.ef, ser = x.series.slice(0, DATA.HORIZON);
     const fund = Math.max(0, Engine.allocation(s).remainder);
@@ -193,7 +200,7 @@ export const Cards = (() => {
     return cut ? { amt: M(rest), first: M(rest + Math.min(cut.amount, s.profile.alloc.ef)), months: cut.months } : { amt: M(rest) };
   }
   R.confirm = (c, t, m) => {
-    const s = Store.s, done = c.done, CO = $t('card.confirm');
+    const s = Engine.withAssumptions(Store.s, c.assume), done = c.done, CO = $t('card.confirm');
     let body = '';
     if (c.what === 'purchase') {
       const sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === c.sc);

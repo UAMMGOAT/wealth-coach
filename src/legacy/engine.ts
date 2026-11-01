@@ -7,7 +7,7 @@
 import { $t } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
-import type { Profile, ScheduleOptions, SimOptions, State } from './types';
+import type { Assumptions, Profile, ScheduleOptions, SimOptions, State } from './types';
 import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady, PLAN_HORIZON_MONTHS } from './data-contract';
 import { refMaker } from './calc-ref';
 
@@ -175,6 +175,11 @@ export const Engine = (() => {
   }
 
   /* ---------- 方案对比（带缓存） ---------- */
+  // 比较时的假设（补问里用户说的优先级）：浅拷贝一份换掉 priority、urgency，不动真实状态。确认方案时才写进去
+  function withAssumptions(s: State, a?: Assumptions | null): State {
+    if (!a) return s;
+    return { ...s, priority: a.priority ?? s.priority, urgency: a.urgency !== undefined ? a.urgency : s.urgency };
+  }
   let memo = { key: null, val: null };
   function scenarios(s: State) {
     requireReady(inspectFinancialData(s));
@@ -399,6 +404,7 @@ export const Engine = (() => {
       else if (c.op === 'alloc') s.profile.alloc[c.key] = c.to;
       else if (c.op === 'ef') s.profile.ef[c.key] = c.to;
       else if (c.op === 'path') setPath(s.profile, c.path, c.to);
+      else if (c.op === 'purchase') { const it = s.purchases.find(x => x.id === c.id); if (it) it[c.key] = c.to; }
     }
   }
   // 在副本上套用改动（右栏预览用），不动真实数据
@@ -485,7 +491,7 @@ export const Engine = (() => {
   }
 
   return {
-    H, cashflow, ef, currentEf, efContribution, bufferGap, doneText, allocation, active, ordered, earliest, potStart, simulate, schedule, scenarios, replan,
+    H, cashflow, ef, currentEf, efContribution, bufferGap, doneText, allocation, active, ordered, earliest, potStart, simulate, schedule, withAssumptions, scenarios, replan,
     checks, snapshot, diff, getPath, applyChanges, withChanges, preview, review, goals, strategyRows, eduPlan, retirePlan, cutText,
   };
 })();

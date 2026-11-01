@@ -1,0 +1,45 @@
+/* 小小的我 —— 浏览器这边调用 /api/coach */
+import type { CoachError, CoachErrorType, CoachMessage, CoachReply, CoachStatus } from '../../shared/coach-api';
+
+export type FailReason = CoachErrorType | 'network' | 'loop';
+
+export class CoachApiError extends Error {
+  constructor(readonly reason: FailReason, message: string) { super(message); }
+}
+
+const ENDPOINT = '/api/coach';
+const OFF: CoachStatus = { enabled: false, model: null, maxToolRounds: 6 };
+
+/** 页面打开时问一次：接口不在、没配 key，都按“没开”处理 */
+export async function getStatus(): Promise<CoachStatus> {
+  try {
+    const r = await fetch(ENDPOINT, { signal: AbortSignal.timeout(5_000) });
+    if (!r.ok) return OFF;
+    const s = await r.json() as CoachStatus;
+    return { ...OFF, ...s };
+  } catch {
+    return OFF;
+  }
+}
+
+/** 发一轮对话。服务端自己 45 秒超时，这里多等一点 */
+export async function callCoach(messages: CoachMessage[], timeoutMs = 60_000): Promise<CoachReply> {
+  let r: Response;
+  try {
+    r = await fetch(ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (e) {
+    const timeout = e instanceof DOMException && e.name === 'TimeoutError';
+    throw new CoachApiError(timeout ? 'timeout' : 'network', String(e));
+  }
+  const body = await r.json().catch(() => null) as CoachReply | CoachError | null;
+  if (!r.ok || !body || 'error' in body) {
+    const err = body && 'error' in body ? body.error : null;
+    throw new CoachApiError(err?.type ?? 'upstream', err?.message ?? `HTTP ${r.status}`);
+  }
+  return body;
+}
