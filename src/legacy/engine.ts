@@ -282,7 +282,16 @@ export const Engine = (() => {
   function currentEf(s: State) {
     const baseline = ef(s.profile), plan = replan(s);
     if (!plan) return { ...baseline, adjustment: null };
-    const doneIdx = plan.efTargetIdx;
+    // The plan simulation only covers H months; Engine.ef looks 120 months ahead.
+    // If the target isn't reached within H, keep saving the regular amount from the last simulated balance.
+    let doneIdx = plan.efTargetIdx;
+    if (doneIdx == null) {
+      const p = s.profile, last = plan.series[plan.series.length - 1];
+      for (let m = H, bal = last ? last.ef : p.accounts.ef; m < 120 && doneIdx == null; m++) {
+        bal += efContribution(p, m);
+        if (bal >= baseline.target) doneIdx = m;
+      }
+    }
     return { ...baseline, doneIdx, adjustment: plan.efCut,
       doneMonth: doneIdx == null ? null : doneIdx < 0 ? 'done' : U.addMonths(DATA.START, doneIdx) };
   }
