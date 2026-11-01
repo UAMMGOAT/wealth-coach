@@ -152,3 +152,12 @@ describe('the saved plan’s emergency-fund timeline', () => {
     expect(r.after.emergency_fund.full_by).toBe('2027-08');
   });
 });
+
+describe('purchase months beyond the plan horizon', () => {
+  it('a month after the last planned month is a ToolError the model can fix', () => {
+    const changes = [{ field: 'purchase_month', purchase_id: 'trip', month: '2030-01' }];
+    expect(() => run('preview_change', { changes })).toThrow(ToolError);
+    expect(() => run('propose_change', { title: 'Trip later', changes })).toThrow(/up to 2029-10/);
+    expect(() => run('preview_change', { changes: [{ ...changes[0], month: '2029-10' }] })).not.toThrow();
+  });
+});
