@@ -262,13 +262,17 @@ export const Engine = (() => {
   // “分别问三次买得起吗” vs “放在一起看”
   function individual(s, base) {
     const items = ordered(s);
+    // Each purchase is checked in the month the user wants it (not month 0), the same way option A schedules it
+    const at = it => Math.min(H - 1, Math.max(0, wantIdx(it)));
     // 单独买一样：同一条周转底线规则（包括买完以后的月费）
-    const each = items.map(it => ({ id: it.id, icon: it.icon, name: it.name, ok: !bufferGap(simulate(s, { sched: { [it.id]: earliest(it) } }), base).short }));
-    const fixed = items.filter(it => !it.flexible);
-    const dl = Math.max(...(fixed.length ? fixed : items).map(earliest));
-    const available = base.series[dl].pot;
+    const each = items.map(it => ({ id: it.id, icon: it.icon, name: it.name, ok: !bufferGap(simulate(s, { sched: { [it.id]: at(it) } }), base).short }));
+    // 一起买：全部按想要的月份放进一次推演，和方案 A 用同一条规则（含月费），所以缺口和 A 一致
+    const together = bufferGap(simulate(s, { sched: Object.fromEntries(items.map(it => [it.id, at(it)])) }), base);
+    const dl = Math.max(...items.map(at));
     const total = U.sum(items, it => it.price);
-    return { each, allOk: each.every(x => x.ok), deadline: U.addMonths(DATA.START, dl), available, total, short: Math.max(0, total - available) };
+    // When short, report what is left for the one-off prices after monthly fees, so "available + short = total"
+    const available = together.short > 0 ? total - together.short : base.series[dl].pot;
+    return { each, allOk: each.every(x => x.ok), deadline: U.addMonths(DATA.START, dl), available, total, short: together.short, shortMonth: together.shortMonth };
   }
   const totals = items => ({ oneOff: U.sum(items, x => x.price), monthly: U.sum(items, x => x.monthly || 0) });
 
