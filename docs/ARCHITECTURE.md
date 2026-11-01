@@ -1,10 +1,10 @@
 # 工程架构
 
-本文件记录“小小的我”应用的工程架构：现在是什么样，目标是什么样，每一部分什么时候升级。
+本文件记录“Monetra”应用的工程架构：现在是什么样，目标是什么样，每一部分什么时候升级。
 
 - 产品需求、数据契约和验收标准以 [wealth-coach-product](https://github.com/UAMMGOAT/wealth-coach-product) 为准（PRD、TECHNICAL-CONTRACT、FLOWS-AND-ACCEPTANCE）。
 - 工程决策记在 [DECISIONS.md](DECISIONS.md)；协作方式见 [WORKFLOW.md](WORKFLOW.md)；里程碑见 [ROADMAP.md](ROADMAP.md)。
-- 任务和进度以 GitHub Project「Little Me Roadmap」为准。
+- 任务和进度以 GitHub 项目路线图为准。
 
 架构有变化时，在同一个 PR 里更新本文件和 DECISIONS.md。
 

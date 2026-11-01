@@ -1,6 +1,6 @@
 # 路线图
 
-实时进度看 [GitHub Project「Little Me Roadmap」](https://github.com/orgs/UAMMGOAT/projects/1) 的 Roadmap 视图。本文件只写里程碑和每个阶段要达到什么；具体任务、负责人和状态都在 issue 里。
+实时进度看 [GitHub 项目路线图](https://github.com/orgs/UAMMGOAT/projects/1) 的 Roadmap 视图。本文件只写里程碑和每个阶段要达到什么；具体任务、负责人和状态都在 issue 里。
 
 ## 里程碑
 
@@ -18,7 +18,7 @@ M1、M2 的范围沿用 BACKLOG-AND-DECISIONS 的时间节点建议。
 
 初始任务已经建成 issue（2026-10-30）：代码仓库 #1–#43，文档仓库 #3–#13，另有 23 个 P1、后续和待考察的草稿在 Project 里。
 
-- [Project「Little Me Roadmap」](https://github.com/orgs/UAMMGOAT/projects/1)：路线图、看板和 Ready 队列
+- [项目路线图](https://github.com/orgs/UAMMGOAT/projects/1)：路线图、看板和 Ready 队列
 - AGENT-01（#10）下面有 5 个子 issue
 - BACKLOG 标为 P0、但时间节点里没排的 6 项（COACH-01、MEM-01、MEM-02、ACTION-01、REVIEW-02、TRUST-02）在 Backlog 里，等团队会排期
 - 产品上待决定的问题在文档仓库，带 `decision` 标签

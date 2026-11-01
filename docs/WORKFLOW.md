@@ -1,6 +1,6 @@
 # 协作流程
 
-任务由 issue 驱动，进度和路线图都在组织级 [GitHub Project「Little Me Roadmap」](https://github.com/orgs/UAMMGOAT/projects/1) 里。不按人固定模块：谁有空，就从 Ready 队列里按优先级领。
+任务由 issue 驱动，进度和路线图都在组织级 [GitHub 项目路线图](https://github.com/orgs/UAMMGOAT/projects/1) 里。不按人固定模块：谁有空，就从 Ready 队列里按优先级领。
 
 ## 1. 什么放在哪
 
@@ -8,7 +8,7 @@
 |---|---|
 | 产品需求、验收标准、产品决策 | wealth-coach-product：PRD、FLOWS-AND-ACCEPTANCE、TECHNICAL-CONTRACT、BACKLOG-AND-DECISIONS |
 | 工程架构、工程决策 | 本仓库 `docs/`：[ARCHITECTURE](ARCHITECTURE.md)、[DECISIONS](DECISIONS.md) |
-| 任务、负责人、进度、路线图 | GitHub Project「Little Me Roadmap」（两个仓库的 issue 都在里面） |
+| 任务、负责人、进度、路线图 | GitHub 项目路线图（两个仓库的 issue 都在里面） |
 | 讨论 | 写在 issue 评论里；会上的结论写回 issue 或文档 |
 
 一件事只在一个地方维护。任务状态不再写进文档表格；BACKLOG-AND-DECISIONS 保留产品决策和编号，状态以 Project 为准（D-10，待团队确认）。
