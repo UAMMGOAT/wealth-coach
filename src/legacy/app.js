@@ -11,6 +11,7 @@ import { Charts } from './charts';
 import { Room } from './room';
 import { Coach } from './coach';
 import { Panel } from './panel';
+import { CalcUI } from './calc-ui';
 import { inspectProfile, parseFinancialInput } from './data-contract';
 
 // 只在页面里用、不需要保存的界面状态
@@ -215,6 +216,10 @@ export const App = (() => {
     'new-thread': () => { Coach.open('overview'); Coach.act('overview', 'hub'); },
     chip: el => Coach.chip(el.dataset.t, el.dataset.m, Number(el.dataset.i)),
     card: el => Coach.cardOp(el),
+    // NUM-01: an amount was clicked, show how it is worked out
+    calc: el => CalcUI.open(el),
+    'calc-back': () => CalcUI.back(),
+    'calc-close': () => CalcUI.close(),
     suggest: el => Coach.text(el.dataset.text),
     open: el => Coach.open(el.dataset.kind, el.dataset.focus ? { focus: el.dataset.focus } : {}),
     room(el) {
@@ -309,6 +314,7 @@ export const App = (() => {
     Store.on(render);
     Store.onSaveFail(() => U.toast($t('dataQuality.notSaved'), { timeout: 9000 }));
     Charts.bind();
+    CalcUI.bind();
     bind();
     render();
     Coach.init();
