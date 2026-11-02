@@ -113,5 +113,5 @@ describe('in the app', () => {
     expect(Store.s.plan.stale).toBeUndefined();
     expect(Store.s.decisions).toHaveLength(2);
     expect(Store.s.tasks.filter(k => k.group === 'purchase-plan' && k.status !== 'done').length).toBeGreaterThan(0);
-  });
+  }, 30_000);   // the coach's typing pauses add up over two confirmations
 });
