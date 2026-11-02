@@ -210,9 +210,12 @@ export const Coach = (() => {
       text: $t('coach.six.text'), card: { type: 'six' } }),
     reminders: t => showReminders(t.id),
     guide: t => post(t.id, { text: $t('coach.seg.text'), card: { type: 'segments' } }),
+    seg_keep: t => { Store.set(() => { t.ctx.segOffer = null; }); GLOBAL.keep(t); },
     // The user confirmed what their guide suggested (SEG-01): only now does it reach the profile
     seg_assume: (t, c) => {
-      Store.set(s => Engine.applyChanges(s, [{ op: 'path', path: c.path, to: c.to }]));
+      // an offer the guides no longer make (switched again before answering) is not applied
+      if (t.ctx.segOffer !== `${c.path}=${c.to}`) return post(t.id, { text: $t('coach.seg.gone') });
+      Store.set(s => { Engine.applyChanges(s, [{ op: 'path', path: c.path, to: c.to }]); t.ctx.segOffer = null; });
       post(t.id, { text: $t('coach.seg.applied', { what: $t(`coach.seg.what.${c.path}.${c.to}`) }) });
       recheckSoon({ reason: $t('coach.seg.reason') });
     },
@@ -456,11 +459,17 @@ export const Coach = (() => {
       Store.set(s => toggleSegment(s, arg));
       // Switching guides never rewrites what the user confirmed; a different assumption is offered, not applied
       if (!S().onboarded) return;
-      const p = pendingAssumptions(S())[0];
+      // One open offer at a time. The key is kept in ctx because a just-posted offer may still be waiting to show.
+      const p = pendingAssumptions(S())[0], key = p ? `${p.path}=${p.to}` : null;
+      if (t.ctx.segOffer === key) return;
+      Store.set(() => {
+        t.messages.forEach(x => { if (x.chips?.[0]?.act === 'seg_assume' && x.chipsDone == null) x.chipsDone = -1; });
+        t.ctx.segOffer = key;
+      });
       if (!p) return;
       post(t.id, { text: $t('coach.seg.suggest', { now: $t(`coach.seg.what.${p.path}.${p.from}`), to: $t(`coach.seg.what.${p.path}.${p.to}`) }), chips: [
         { label: $t('coach.seg.yes'), act: 'seg_assume', arg: { path: p.path, to: p.to } },
-        { label: $t('coach.seg.keep'), act: 'keep' },
+        { label: $t('coach.seg.keep'), act: 'seg_keep' },
       ] });
     },
   };

@@ -123,7 +123,8 @@ export const Panel = (() => {
     const ids = chosenSegments(s), SG = $t('coach.seg.name');
     const guide = ids.length ? ids.map(id => SG[id]).join(' + ') : $t('panel.guide.none');
     return `<section class="sec" data-k="sec-six">
-      <div class="sec-h"><h3>${$t('card.six.title')}</h3><button type="button" class="link" data-action="guide">${$t('panel.guide.label', { guide: U.esc(guide) })}</button></div>
+      <div class="sec-h"><h3>${$t('card.six.title')}</h3><span class="muted small">${$t('card.six.sub')}</span></div>
+      <p class="muted small guide-line">${$t('panel.guide.label', { guide: U.esc(guide) })} · <button type="button" class="link small" data-action="guide">${$t('panel.guide.change')}</button></p>
       <div class="six six-sm">${list.map(cat => {
         const k = cat.need.filter(([, f]) => f(s)).length;
         return `<button type="button" class="six-i" data-action="open" data-kind="${cat.thread}"><span class="six-ic">${cat.icon}</span><b>${cat.name}</b><em>${k}/${cat.need.length}</em>${Charts.meter(k / cat.need.length, 'var(--coach)', $t('card.six.meter', { name: cat.name }))}</button>`;

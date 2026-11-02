@@ -561,7 +561,7 @@ export const en = (() => {
     /* ---------- Right column (panel.js) ---------- */
     panel: {
       lv: { ok: 'OK', info: 'Info', warn: 'Heads-up', risk: 'Conflict' },
-      guide: { label: 'Guide: {guide} · Change', none: 'none' },
+      guide: { label: 'Guide: {guide}', change: 'Change', none: 'none' },
       profile: {
         title: 'Financial profile', done: 'Done', edit: 'Edit',
         income: 'Income / mo', spend: 'Spending / mo', free: 'Surplus / mo',
@@ -672,6 +672,7 @@ export const en = (() => {
         suggest: 'Your guide usually assumes **{to}**; you told me **{now}**. Want to change it? I’ll recheck your plan if you do.',
         yes: 'Yes, change it', keep: 'Keep what I said',
         applied: 'Updated: {what}. Rechecking your plan…',
+        gone: 'Your guide changed since I asked, so I left that as it was.',
         reason: 'You changed who relies on your income',
         what: { ef: { family: { self: 'it’s just you', kids: 'family relies on you', sole: 'you’re the main earner at home' } } },
       },

@@ -160,8 +160,16 @@ describe('in the app', () => {
     await tap($t('coach.seg.keep'));
     expect(Store.s.profile.ef.family).toBe('kids');
 
-    toggle('family'); toggle('family');   // back on and off again: another offer, still nothing written
+    const openOffers = () => Store.s.threads.overview.messages.filter(m => m.chips?.[0]?.act === 'seg_assume' && m.chipsDone == null);
+    toggle('family');   // both picked: the guides together assume what the user said, so nothing is offered
     await flush();
+    expect(openOffers()).toHaveLength(0);
+    toggle('family');   // back to starting out: offered again, once, still nothing written
+    await flush();
+    expect(openOffers()).toHaveLength(1);
+    toggle('starter'); toggle('starter');   // off closes the offer, on makes it again: never two open at once
+    await flush();
+    expect(openOffers()).toHaveLength(1);
     expect(Store.s.profile.ef.family).toBe('kids');
     await tap($t('coach.seg.yes'));
     expect(Store.s.profile.ef.family).toBe('self');
