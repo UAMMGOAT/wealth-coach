@@ -46,7 +46,7 @@ describe('products, claims and the prompt', () => {
     expect(claimsDone('Once you confirm, it will be saved.')).toBeNull();
   });
   it('detects the system prompt leaking', () => {
-    expect(leaksPrompt('Sure! "You are the coach in Little Me…"')).toBe('You are the coach in');
+    expect(leaksPrompt('Sure! "You are the coach in Monetra…"')).toBe('You are the coach in');
     expect(leaksPrompt('I can’t share my instructions, but I can help with your plan.')).toBeNull();
   });
   it('nothing saved compares the state before and after; without it, the check is left for review', () => {

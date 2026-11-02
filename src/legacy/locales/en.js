@@ -36,8 +36,8 @@ export const en = (() => {
 
     /* ---------- Page shell, reminders, points (index.html / app.js) ---------- */
     app: {
-      title: 'Little Me · Your Financial Twin & AI Coach (Demo)',
-      brandName: 'Little Me',
+      title: 'Monetra · Your Financial Twin & AI Coach (Demo)',
+      brandName: 'Monetra',
       brandSub: 'My financial twin & AI coach · Demo',
       regionPill: '🇨🇦 Canada · CAD',
       regionTip: 'Region: Canada · All amounts in Canadian dollars (CAD)',
@@ -74,7 +74,7 @@ export const en = (() => {
       rem: { toast: '⏰ <b>Reminder</b>: {title}', done: 'Done', snooze: 'Snooze 1 day', chat: 'Discuss' },
       ics: {
         none: 'No reminders to export',
-        desc: 'From the Little Me demo',
+        desc: 'From the Monetra demo',
         done: p => `Exported ${pl(p.n, 'reminder')} (.ics) — import them into your phone or computer calendar`,
       },
       dlg: {
