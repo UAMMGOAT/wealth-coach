@@ -179,6 +179,15 @@ export const en = (() => {
     },
 
     /* ---------- Decision log (decision-log.ts, LOG-01): expectations and why they changed ---------- */
+    plan: {
+      why: {
+        later: '{name} moves from {a} to {b}.',
+        cant: '{name} no longer fits within the plan’s 3 years.',
+        added: '{name} is on your list but not in the plan.',
+        short: 'The plan would dip {amt} below your chequing buffer in {month}.',
+      },
+    },
+
     log: {
       exp: {
         month: '{name}: month', price: '{name}: price', fund: 'Into the purchase fund each month', edu: 'Education saving each month',
@@ -707,6 +716,10 @@ export const en = (() => {
         about: p => `📅 About “**${p.title}**” (${p.when}${p.snoozed ? `, snoozed ${p.snoozed}×` : ''}). Do it now, or pick another time?`,
         now: 'Do it now', snooze: 'Snooze 1 day', markDone: 'Mark as done', block: 'What’s in the way',
         go: 'Go for it! Tick it off on the right when you’re done and I’ll note it.',
+      },
+      replan: {
+        text: p => `**Plan ${p.id} no longer works as you confirmed it.** On the latest numbers:\n${p.reasons}\nYour earlier expectations are kept in the decision log. Let’s compare the options again and confirm a new plan.`,
+        go: 'Compare options again', later: 'Later',
       },
       recheck: { edu: 'RESP education savings continue ✓', reason: 'Profile changed', confirmed: 'Confirmed changes', intro: 'I rechecked the whole plan:' },
 
