@@ -532,7 +532,13 @@ export const en = (() => {
         userNote: 'I only organize documents and drafts — I won’t file for you or calculate the tax owing.',
       },
       cat: { known: '{k}/{n} known', need: 'Information needed', decide: 'Helps you decide' },
-      six: { title: 'Six planning areas', sub: 'One household plan', meter: '{name} info completeness' },
+      six: { title: 'Six planning areas', sub: 'One household plan', meter: '{name} info completeness', more: p => `More areas (${p.n})`, less: 'Show fewer' },
+      segments: {
+        title: 'Your guide', sub: 'Pick one or both',
+        desc: { starter: 'Taxes and a first emergency fund come first', family: 'Several goals at once, education and protection come first' },
+        on: 'On', off: 'Off',
+        note: 'Switching only changes what comes first. Your numbers, plan and tasks stay as they are; anything the guide assumes is asked, not filled in.',
+      },
       strategy: {
         title: 'Where each pot of money goes', sub: 'General principles · no specific products',
         money: 'This money', when: 'When it’s needed', keep: 'A good home for it',
@@ -555,6 +561,7 @@ export const en = (() => {
     /* ---------- Right column (panel.js) ---------- */
     panel: {
       lv: { ok: 'OK', info: 'Info', warn: 'Heads-up', risk: 'Conflict' },
+      guide: { label: 'Guide: {guide} · Change', none: 'none' },
       profile: {
         title: 'Financial profile', done: 'Done', edit: 'Edit',
         income: 'Income / mo', spend: 'Spending / mo', free: 'Surplus / mo',
@@ -658,6 +665,16 @@ export const en = (() => {
       },
       hub: ['How did this month go?', 'Can I afford a laptop, a trip and a robot vacuum together?', 'Help me get ready for this year’s taxes', 'How much should my emergency fund be?'],
       sixChip: 'Show the six planning areas',
+      // Guides (SEG-01)
+      seg: {
+        name: { starter: 'Just me — starting out', family: 'A family with kids' },
+        text: 'Pick one or both. A guide changes which questions and areas come first — **not your numbers or your plan**.',
+        suggest: 'Your guide usually assumes **{to}**; you told me **{now}**. Want to change it? I’ll recheck your plan if you do.',
+        yes: 'Yes, change it', keep: 'Keep what I said',
+        applied: 'Updated: {what}. Rechecking your plan…',
+        reason: 'You changed who relies on your income',
+        what: { ef: { family: { self: 'it’s just you', kids: 'family relies on you', sole: 'you’re the main earner at home' } } },
+      },
       suggest: {
         purchase: ['Change the laptop budget to 1800', 'I’m still unsure', 'Compare options again'],
         emergency: ['How can I fill it faster?', 'Make it 6 months'],
@@ -713,7 +730,16 @@ export const en = (() => {
       // The 3 starter questions
       ob: {
         hello: 'Hi, I’m {coach}, your financial coach 👋\nFirst, **4 quick questions** — it takes a minute. No scores; I’ll just help you see where the gap is.',
-        q1: '**① Roughly how much do you have to spend each month?**\nMortgage or rent, bills, groceries, debt payments — the things you can’t skip. (In Canadian dollars)',
+        q0: 'Before we start: **which sounds more like you?** It decides which questions and areas I show first. It doesn’t change any numbers, and you can switch anytime.',
+        segBoth: 'A bit of both', segSkip: 'Skip',
+        segSet: p => (p.n ? 'Got it. You can change this anytime from **Guide** in the right panel.' : 'OK, I’ll show everything. You can pick a guide later from the right panel.'),
+        q1: '**① Roughly how much do you have to spend each month?**\n{ex} — the things you can’t skip. (In Canadian dollars)',
+        q1Ex: {
+          starter: 'Your share of rent, phone, groceries, transit, debt payments',
+          family: 'Mortgage or rent, childcare, bills, groceries, debt payments',
+          any: 'Mortgage or rent, bills, groceries, debt payments',
+        },
+        suggested: '{label} (suggested by your guide)',
         about: 'About {amt}', aboutCalc: 'About {amt} (from the sample bills)', custom: 'I’ll type it in', skip: 'Skip — show me the sample',
         necSet: 'Got it: **{amt}** a month is your “baseline.” The emergency fund is there to protect it.',
         q2: '**② How stable is your household income?**',

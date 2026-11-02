@@ -10,6 +10,7 @@ import { Engine } from './engine';
 import { Store } from './store';
 import { isStaleCard } from './state-guard';
 import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
+import { SEGMENT_IDS, SEGMENTS, chosenSegments } from './segments';
 import { Charts } from './charts';
 import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
 
@@ -404,6 +405,15 @@ export const Cards = (() => {
         const k = cat.need.filter(([, f]) => f(s)).length;
         return `<button type="button" class="six-i" data-action="open" data-kind="${cat.thread}"><span class="six-ic">${cat.icon}</span><b>${cat.name}</b><em>${$t('card.cat.known', { k, n: cat.need.length })}</em>${Charts.meter(k / cat.need.length, 'var(--coach)', $t('card.six.meter', { name: cat.name }))}</button>`;
       }).join('')}</div>
+    </div>`;
+  };
+
+  /* ---------- Guides (SEG-01): pick one or both; reads the live choice, so it always shows the current state ---------- */
+  R.segments = (c, t, m) => {
+    const on = chosenSegments(Store.s), SC = $t('card.segments'), SG = $t('coach.seg.name');
+    return `<div class="card">${head('🧭', SC.title, SC.sub)}
+      <div class="seg-opts">${SEGMENT_IDS.map(id => `<button type="button" class="btn btn-sm${on.includes(id) ? ' btn-primary' : ''}" aria-pressed="${on.includes(id)}" ${A(t, m, 'seg-toggle', id)}>${SEGMENTS[id].icon} ${SG[id]} · ${on.includes(id) ? SC.on : SC.off}<div class="sub">${SC.desc[id]}</div></button>`).join('')}</div>
+      <p class="fine">${SC.note}</p>
     </div>`;
   };
 

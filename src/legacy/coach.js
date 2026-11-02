@@ -18,6 +18,7 @@ import { inspectFinancialData, inspectProfile, parseFinancialInput } from './dat
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { STRESS_DEFAULT, clampRate } from './stress';
+import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -116,7 +117,13 @@ export const Coach = (() => {
     return best;
   }
   const HUB = $t('coach.hub');
-  const hubChips = () => HUB.map(x => ({ label: x, act: 'ask', arg: x })).concat([{ label: $t('coach.sixChip'), act: 'six' }]);
+  // Each guide (SEG-01) puts its usual first questions first: starting out → emergency fund and taxes; family → several purchases
+  const HUB_LEAD = { starter: [3, 2], family: [1] };
+  function hubList() {
+    const lead = [...new Set(chosenSegments(S()).flatMap(id => HUB_LEAD[id]))];
+    return [...lead.map(i => HUB[i]), ...HUB.filter((_, i) => !lead.includes(i))];
+  }
+  const hubChips = () => hubList().map(x => ({ label: x, act: 'ask', arg: x })).concat([{ label: $t('coach.sixChip'), act: 'six' }]);
   const back = () => ({ label: $t('coach.backOverview'), act: 'goto', arg: 'overview' });
 
   // o.ai：来自输入框的自由文字，模型开着时交给模型；失败了再按规则回答
@@ -187,6 +194,7 @@ export const Coach = (() => {
   function cardFlow(t, c) {
     if (c.type === 'scenarios' || c.type === 'purchases' || (c.type === 'confirm' && c.what === 'purchase')) return PU;
     if (c.type === 'confirm' && c.what === 'ef') return EF;
+    if (c.type === 'segments') return SEG;
     return flowOf(t);
   }
 
@@ -201,6 +209,13 @@ export const Coach = (() => {
     six: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.six.detail') }],
       text: $t('coach.six.text'), card: { type: 'six' } }),
     reminders: t => showReminders(t.id),
+    guide: t => post(t.id, { text: $t('coach.seg.text'), card: { type: 'segments' } }),
+    // The user confirmed what their guide suggested (SEG-01): only now does it reach the profile
+    seg_assume: (t, c) => {
+      Store.set(s => Engine.applyChanges(s, [{ op: 'path', path: c.path, to: c.to }]));
+      post(t.id, { text: $t('coach.seg.applied', { what: $t(`coach.seg.what.${c.path}.${c.to}`) }) });
+      recheckSoon({ reason: $t('coach.seg.reason') });
+    },
     profile: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.profile.detail') }],
       text: $t('coach.profile.text'), card: { type: 'profile' } }),
     strategy: t => post(t.id, { trace: [{ k: 'read', label: TR.readGoals, detail: $t('coach.strategy.detail') }],
@@ -331,12 +346,29 @@ export const Coach = (() => {
 
   /* =================== 总览 + 开场 3 问 =================== */
   const OB = {
+    // ⓪ Which guide fits (SEG-01). It picks the wording and which areas show first; it changes no numbers.
+    q0(t) {
+      post(t.id, [
+        { text: $t('coach.ob.hello', { coach: DATA.COACH }), stage: 0 },
+        { text: $t('coach.ob.q0'), stage: 0, chips: [
+          { label: $t('coach.seg.name.starter'), act: 'ob_seg', arg: ['starter'] },
+          { label: $t('coach.seg.name.family'), act: 'ob_seg', arg: ['family'] },
+          { label: $t('coach.ob.segBoth'), act: 'ob_seg', arg: ['starter', 'family'] },
+          { label: $t('coach.ob.segSkip'), act: 'ob_seg', arg: [] },
+        ] },
+      ]);
+    },
+    setSeg(t, ids) {
+      Store.set(s => { if (ids.length) setSegments(s, ids); else s.segments = null; });
+      post(t.id, { text: $t('coach.ob.segSet', { n: ids.length }) });
+      OB.q1(t);
+    },
     q1(t) {
       const nec = Engine.cashflow(S().profile).necessaryCalc;
       const lo = Math.round((nec * 0.8) / 100) * 100, hi = Math.round((nec * 1.25) / 100) * 100;
+      const ids = chosenSegments(S()), ex = ids.length === 1 ? ids[0] : 'any';
       post(t.id, [
-        { text: $t('coach.ob.hello', { coach: DATA.COACH }), stage: 0 },
-        { text: $t('coach.ob.q1'), stage: 1, chips: [
+        { text: $t('coach.ob.q1', { ex: $t(`coach.ob.q1Ex.${ex}`) }), stage: 1, chips: [
           { label: $t('coach.ob.about', { amt: M(lo) }), act: 'ob_nec', arg: lo },
           { label: $t('coach.ob.aboutCalc', { amt: M(nec) }), act: 'ob_nec', arg: nec },
           { label: $t('coach.ob.about', { amt: M(hi) }), act: 'ob_nec', arg: hi },
@@ -356,8 +388,14 @@ export const Coach = (() => {
       Store.set(s => { s.profile.ef.stability = k; });
       post(t.id, [
         { text: $t(`coach.ob.stab.${k}`) },
-        { text: $t('coach.ob.q3'), chips: Object.entries(DATA.FAMILY).map(([kk, v]) => ({ label: v.label, act: 'ob_fam', arg: kk })) },
+        { text: $t('coach.ob.q3'), chips: OB.famChips() },
       ]);
+    },
+    // The guide's assumption goes first and says it's a suggestion; nothing is set until the user taps one
+    famChips() {
+      const sug = guideAssumptions(S())['ef.family'];
+      const all = Object.entries(DATA.FAMILY).map(([kk, v]) => ({ label: kk === sug ? $t('coach.ob.suggested', { label: v.label }) : v.label, act: 'ob_fam', arg: kk }));
+      return sug ? [...all.filter(c => c.arg === sug), ...all.filter(c => c.arg !== sug)] : all;
     },
     setFam(t, k) {
       Store.set(s => { s.profile.ef.family = k; });
@@ -391,8 +429,9 @@ export const Coach = (() => {
     },
   };
   const OV = {
-    start(t) { S().onboarded ? post(t.id, { text: $t('coach.ov.welcome'), chips: hubChips() }) : OB.q1(t); },
+    start(t) { S().onboarded ? post(t.id, { text: $t('coach.ov.welcome'), chips: hubChips() }) : OB.q0(t); },
     act(t, a, arg) {
+      if (a === 'ob_seg') return OB.setSeg(t, arg);
       if (a === 'ob_nec') return OB.setNec(t, arg);
       if (a === 'ob_custom') { Store.set(() => { t.ctx.awaiting = 'nec'; }); return post(t.id, { text: $t('coach.ov.typeAmount') }); }
       if (a === 'ob_stab') return OB.setStab(t, arg);
@@ -408,6 +447,22 @@ export const Coach = (() => {
       return true;
     },
     resume(t) { post(t.id, { text: $t('coach.ov.resume'), chips: hubChips() }); },
+  };
+
+  /* =================== Guides (SEG-01) =================== */
+  const SEG = {
+    card(t, m, op, arg) {
+      if (op !== 'seg-toggle') return;
+      Store.set(s => toggleSegment(s, arg));
+      // Switching guides never rewrites what the user confirmed; a different assumption is offered, not applied
+      if (!S().onboarded) return;
+      const p = pendingAssumptions(S())[0];
+      if (!p) return;
+      post(t.id, { text: $t('coach.seg.suggest', { now: $t(`coach.seg.what.${p.path}.${p.from}`), to: $t(`coach.seg.what.${p.path}.${p.to}`) }), chips: [
+        { label: $t('coach.seg.yes'), act: 'seg_assume', arg: { path: p.path, to: p.to } },
+        { label: $t('coach.seg.keep'), act: 'keep' },
+      ] });
+    },
   };
 
   /* =================== 多项购买 =================== */
