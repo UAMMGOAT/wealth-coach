@@ -2,7 +2,7 @@
   "name": "wealth-coach",
   "private": true,
   "version": "0.3.0",
-  "description": "Little Me: an AI personal finance coach (WAI Canada Hackathon 2026, Challenge 2.1)",
+  "description": "Monetra: an AI personal finance coach (WAI Canada Hackathon 2026, Challenge 2.1)",
   "type": "module",
   "engines": {
     "node": ">=22.12"

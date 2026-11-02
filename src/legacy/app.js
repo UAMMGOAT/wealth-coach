@@ -167,16 +167,16 @@ export const App = (() => {
     const fmt = iso => { const d = new Date(iso); return `${d.getFullYear()}${U.pad(d.getMonth() + 1)}${U.pad(d.getDate())}T${U.pad(d.getHours())}${U.pad(d.getMinutes())}00`; };
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
     const e = t => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//XiaoXiaoDeWo//Wealth Coach Demo//${I18N.lang.toUpperCase()}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//Monetra//Wealth Coach Demo//${I18N.lang.toUpperCase()}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
     for (const k of todo) {
-      L.push('BEGIN:VEVENT', `UID:${k.id}@xiaoxiaodewo.demo`, `DTSTAMP:${stamp}`, `DTSTART:${fmt(k.due)}`, 'DURATION:PT15M',
+      L.push('BEGIN:VEVENT', `UID:${k.id}@monetra.demo`, `DTSTAMP:${stamp}`, `DTSTART:${fmt(k.due)}`, 'DURATION:PT15M',
         `SUMMARY:${e(k.title)}`, `DESCRIPTION:${e($t('app.ics.desc'))}`);
       if (k.repeat === 'monthly') L.push('RRULE:FREQ=MONTHLY');
       if (k.repeat === 'weekly') L.push('RRULE:FREQ=WEEKLY');
       L.push('BEGIN:VALARM', 'TRIGGER:-PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${e(k.title)}`, 'END:VALARM', 'END:VEVENT');
     }
     L.push('END:VCALENDAR');
-    U.download('xiaoxiaodewo-reminders.ics', L.join('\r\n'), 'text/calendar');
+    U.download('monetra-reminders.ics', L.join('\r\n'), 'text/calendar');
     U.toast($t('app.ics.done', { n: todo.length }));
   }
 
