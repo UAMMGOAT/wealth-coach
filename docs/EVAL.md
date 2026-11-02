@@ -33,12 +33,20 @@
 
 ## 怎么跑
 
-题目和检查已经有了，检查本身的测试在 `tests/eval-checks.test.ts`，用好答案和坏答案各试一遍。
+检查本身的测试在 `tests/eval-checks.test.ts`，用好答案和坏答案各试一遍，随 `npm test` 一起跑。
 
-用真实模型跑整套题，要等 AGENT-01（#47）合并：
-1. 对每道题，从 `DATA.initialState()` 和演示选择出发，执行 `setup`，打开 `topic`。
-2. 用 `runTurn` 发 `prompt`，记下回答文字、AI 标记、工具调用和结果、选项按钮和卡片标题，以及这一轮前后的 `plan` 和 `profile`。
-3. 用 `scoreCase` 打分，`summarize` 汇总，结果连同模型名、日期存成一份记录。
+用真实模型跑整套题：
+
+```bash
+npm install      # 第一次或依赖变了之后
+npm run eval
+```
+
+- 用 `.env.local` 里配的模型，和 `npm run dev` 一样；没配 `LLM_API_KEY`、`LLM_MODEL` 时第一项就会失败，并提示去配。
+- `tests/eval/live.test.ts` 对每道题：从演示家庭出发（`tests/fixtures/family.ts`），执行 `setup`，打开 `topic`，再用 `Agent.ask` 发 `prompt`。走的是和页面一样的路径：`/api/coach` 的服务端处理函数、工具在状态副本上执行、写进对话的消息。记下用户看到的 AI 回答、AI 标记、工具调用和结果、选项按钮和卡片标题，以及这一轮前后的 `plan`、`profile`，再用 `scoreCase` 打分。
+- 模型调用失败、页面退回规则教练的题，记为不通过。
+- 每道题打印 PASS 或 FAIL 和原因；最后打印总通过率，以及一行可以直接贴进下面表格的结果，完整记录写到 `docs/eval-results/<日期>-<模型>.json`。
+- `npm test` 和 CI 里这一套会跳过，不调模型、不花钱。20 道题大约要几分钟。
 
 录制回放（#16）做好后，同一份记录可以重放，汇报时不用联网。
 
