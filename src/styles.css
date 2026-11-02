@@ -565,3 +565,6 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.task-preview { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+.task-preview li { margin: 2px 0; }

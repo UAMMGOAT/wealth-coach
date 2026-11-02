@@ -11,6 +11,7 @@ import { Store } from './store';
 import { isStaleCard } from './state-guard';
 import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
 import { Charts } from './charts';
+import { fundParams, purchasePlanTasks } from './plan-tasks';
 import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
 
 export const Cards = (() => {
@@ -194,11 +195,6 @@ export const Cards = (() => {
 
   /* ---------- 等待确认 ---------- */
   const DONE = $t('card.done');
-  // 每月进购买基金的钱：方案 D 前几个月备用金少存的部分也进购买基金（每月总分配不变）
-  function fundParams(s, cut) {
-    const rest = Math.max(0, Engine.allocation(s).remainder);
-    return cut ? { amt: M(rest), first: M(rest + Math.min(cut.amount, s.profile.alloc.ef)), months: cut.months } : { amt: M(rest) };
-  }
   R.confirm = (c, t, m) => {
     const s = Engine.withAssumptions(Store.s, c.assume), done = c.done, CO = $t('card.confirm');
     let body = '';
@@ -209,7 +205,7 @@ export const Cards = (() => {
         <li>${$t('card.confirm.schedule', { id: x.id, name: x.name, items: x.items.map(i => `${i.icon} ${i.month ? ML(i.month) : CO.tbd} ${M(i.price)}`).join(CO.itemSep) })}</li>
         <li>${$t('card.confirm.fund', fundParams(s, x.efCut))}</li>
         ${x.efCut ? `<li>${$t('card.confirm.cut', { cut: U.cap(Engine.cutText(x.efCut, s.profile)), month: ML(U.addMonths(DATA.START, x.efCut.months)) })}</li>` : ''}
-        <li>${CO.tasks}</li>
+        <li>${CO.tasks}<ol class="task-preview">${purchasePlanTasks(s, x, c.remindAt).map(k => `<li><b>${U.esc(k.title)}</b> <span class="sub">${k.repeat === 'monthly' ? $t('card.confirm.monthlyFrom', { when: U.fmtDT(k.due) }) : U.fmtDT(k.due)}</span></li>`).join('')}</ol></li>
         <li class="li-input"><span>${CO.reviewAt}</span><input type="datetime-local" value="${U.toInput(c.remindAt)}" ${I(t, m, 'remind-at')}${done ? ' disabled' : ''}></li>
       </ul>`;
     } else if (c.what === 'ef') {
