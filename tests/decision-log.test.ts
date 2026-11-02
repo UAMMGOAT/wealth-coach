@@ -7,6 +7,7 @@ import { Cards } from '../src/legacy/cards';
 import { App } from '../src/legacy/app';
 import { DATA } from '../src/legacy/data';
 import { $t } from '../src/legacy/i18n';
+import { U } from '../src/legacy/util';
 import { restoreState } from '../src/legacy/state-restore';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from '../src/legacy/decision-log';
 import type { State } from '../src/legacy/types';
@@ -127,6 +128,17 @@ describe('in the app', () => {
     expect(Store.s.decisions[0].reconciliations).toHaveLength(1);
     const html = Cards.render(msg.card, { id: 'review' }, msg);
     expect(html).toContain($t('card.reconcile.title'));
+    // the subtitle shows the day the plan was confirmed (#70: a full timestamp used to come out as "Nov NaN")
+    expect(html).toContain($t('card.reconcile.sub', { date: U.fmtDate(Store.s.decisions[0].recordedAt), id: 'D' }));
+    expect(html).not.toContain('NaN');
     expect(html).toContain('Monthly income went from $6,000 to $5,700.');
+  });
+});
+
+describe('dates', () => {
+  it('fmtDate shows a full timestamp as the local calendar day', () => {
+    const noon = new Date(2026, 10, 2, 12, 0).toISOString();
+    expect(U.fmtDate(noon)).toBe(U.fmtDate('2026-11-02'));
+    expect(U.fmtDate(noon)).not.toContain('NaN');
   });
 });
