@@ -69,12 +69,13 @@
 | Status 改成 Done | 自动关闭 issue |
 | 本仓库新开的 issue 或 PR | 自动加入 Project（`is:issue,pr is:open`） |
 | 子 issue | 跟着父 issue 自动加入 |
+| issue 被 assign | Status 改成 In progress（只从 Backlog、Ready 往前改），Start 为空时填当天。由 `.github/workflows/project-status.yml` 完成，需要仓库 secret `PROJECT_TOKEN` |
 
 免费计划每个 Project 只能设 1 条自动添加规则，用在了本仓库；文档仓库的 issue 要手动加入 Project。
 
 ## 4. 领任务
 
-1. 从 Ready 队列按优先级挑，assign 给自己，Status 改成 In progress。
+1. 从 Ready 队列按优先级挑，assign 给自己。Status 会自动改成 In progress、Start 填上当天，路线图上就能看到谁在做什么；没配 `PROJECT_TOKEN` 时手动改。
 2. 每人同时最多 2 个 In progress。
 3. Size 为 L 的，先拆成子 issue 再领。
 4. 卡住超过半天：在 issue 里写清卡在哪，加 `blocked`；或者取消 assign，放回 Ready。
