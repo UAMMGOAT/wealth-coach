@@ -1021,6 +1021,11 @@ export const en = (() => {
       pillTip: p => `What you type goes to a language model (${p.model}). It reads and runs the app’s calculator through tools, and every amount in its replies is checked against the calculator before you see it. Buttons and cards follow fixed rules. No bank or CRA connection.`,
       tag: 'AI',
       tagTip: 'Written by a language model. Every amount in it was checked against the calculator.',
+      // #16: replies played back from a recorded run
+      pillReplay: 'Fictional data · AI coach (recorded replay) · Not investment advice',
+      pillReplayTip: p => `Replay mode: the AI replies are played back from an earlier recorded run (${p.model}), not written live. The app still runs the calculator and checks every amount. No bank or CRA connection.`,
+      tagReplay: 'AI · replay',
+      tagReplayTip: 'Played back from a recorded run of the language model, not written live. Every amount in it was checked against the calculator.',
       fallback: 'The AI coach isn’t available right now ({why}), so the rule-based coach will answer.',
       why: {
         not_configured: 'it isn’t set up', auth: 'the API key was rejected', rate_limited: 'too many requests',

@@ -7,6 +7,7 @@ import { LIMITS, type CoachError, type CoachErrorType, type CoachMessage, type C
 import { modelTools } from '../shared/tools.ts';
 import { isConfigured, type CoachConfig } from './config.ts';
 import { SYSTEM_PROMPT } from './prompt.ts';
+import { Player, Recorder, readRecording } from './replay.ts';
 import { RequestError, cleanReply, parseCoachRequest } from './validate.ts';
 
 const MAX_TOKENS = 8192;        // 回答很短；部分模型把思考也算在里面，留足余量
@@ -38,6 +39,20 @@ export function buildParams(messages: CoachMessage[], c: CoachConfig): Anthropic
   };
 }
 
+// One recorder or player per file for the life of the server (#16)
+let recorder: { file: string; r: Recorder } | null = null;
+let player: { file: string; p: Player } | null = null;
+function getRecorder(c: CoachConfig) {
+  if (recorder?.file !== c.replayFile) recorder = { file: c.replayFile, r: new Recorder(c.replayFile, c.model ?? null) };
+  return recorder.r;
+}
+function getPlayer(c: CoachConfig) {
+  if (player?.file !== c.replayFile) player = { file: c.replayFile, p: new Player(readRecording(c.replayFile)) };
+  return player.p;
+}
+/** Tests start each case from a fresh recorder and player */
+export function resetReplay() { recorder = null; player = null; }
+
 const fail = (status: number, type: CoachErrorType, message: string): CoachResponse => ({ status, body: { error: { type, message } } });
 
 // 先具体后笼统；返回给页面的说明里不带 key
@@ -55,7 +70,12 @@ function upstreamError(e: unknown): CoachResponse {
 /** GET 返回是否已配置；POST 转发一轮对话。create 只在测试里替换 */
 export async function handleCoach(method: string, rawBody: string | undefined, c: CoachConfig, create?: CreateMessage): Promise<CoachResponse> {
   if (method === 'GET') {
-    return { status: 200, body: { enabled: isConfigured(c), model: isConfigured(c) ? c.model : null, maxToolRounds: c.maxToolRounds } };
+    if (c.replay === 'replay') {
+      // without a readable recording there is nothing to play: the page uses the rule-based coach
+      const rec = recordingOf(c);
+      return { status: 200, body: { enabled: !!rec, model: rec?.model ?? null, maxToolRounds: c.maxToolRounds, replay: 'replay' } };
+    }
+    return { status: 200, body: { enabled: isConfigured(c), model: isConfigured(c) ? c.model ?? null : null, maxToolRounds: c.maxToolRounds, replay: c.replay ?? null } };
   }
   if (method !== 'POST') return fail(405, 'bad_request', 'Use GET or POST');
   if (!isConfigured(c)) return fail(503, 'not_configured', 'Set LLM_API_KEY and LLM_MODEL to turn on the AI coach');
@@ -70,21 +90,26 @@ export async function handleCoach(method: string, rawBody: string | undefined, c
     throw e;
   }
 
+  if (c.replay === 'replay') return playBack(messages, c);
+
   const t0 = Date.now();
   try {
     const res = await (create ?? sdkCreate(c))(buildParams(messages, c));
     const content = cleanReply(res.content);
     const tools = content.flatMap(b => (b.type === 'tool_use' ? [b.name] : []));
     console.info(`[coach] ${res.model} ${Date.now() - t0}ms in=${res.usage?.input_tokens} out=${res.usage?.output_tokens} stop=${res.stop_reason}${tools.length ? ` tools=${tools.join(',')}` : ''}`);
-    return {
-      status: 200,
-      body: {
-        content,
-        stop_reason: res.stop_reason,
-        model: res.model,
-        usage: { input_tokens: res.usage?.input_tokens ?? 0, output_tokens: res.usage?.output_tokens ?? 0 },
-      },
+    const reply: CoachReply = {
+      content,
+      stop_reason: res.stop_reason,
+      model: res.model,
+      usage: { input_tokens: res.usage?.input_tokens ?? 0, output_tokens: res.usage?.output_tokens ?? 0 },
     };
+    if (c.replay === 'record') {
+      const r = getRecorder(c);
+      r.add(messages, reply);
+      console.info(`[coach] recorded turn ${r.size} to ${c.replayFile}`);
+    }
+    return { status: 200, body: reply };
   } catch (e) {
     const r = upstreamError(e);
     const { type, message } = (r.body as CoachError).error;
@@ -92,4 +117,26 @@ export async function handleCoach(method: string, rawBody: string | undefined, c
     console.warn(`[coach] ${c.model} ${Date.now() - t0}ms failed: ${type} — ${message.slice(0, 300)}`);
     return r;
   }
+}
+
+function recordingOf(c: CoachConfig) {
+  try { return getPlayer(c).recording; } catch { return null; }
+}
+
+// Replay: answer from the recording; a missing or broken file, or running out of replies, fails like an unavailable provider
+function playBack(messages: CoachMessage[], c: CoachConfig): CoachResponse {
+  let p: Player;
+  try {
+    p = getPlayer(c);
+  } catch (e) {
+    console.warn(`[coach] replay: can't read ${c.replayFile}: ${e instanceof Error ? e.message : e}`);
+    return fail(503, 'not_configured', `No recording to play (${c.replayFile})`);
+  }
+  const r = p.play(messages);
+  if (!r) {
+    console.warn('[coach] replay: the recording has no more replies');
+    return fail(502, 'upstream', 'The recording has no more replies');
+  }
+  console.info(`[coach] replay turn ${r.index + 1}/${p.recording.turns.length}${r.matched ? '' : ' (not the recorded request: played the next reply in order)'}`);
+  return { status: 200, body: r.reply };
 }
