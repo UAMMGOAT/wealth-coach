@@ -716,6 +716,8 @@ export const Coach = (() => {
     },
     card(t, m, op, arg, el) {
       if (op === 'pick') return choose(t, arg, m.card.assume);
+      // TRUST-01: show what this option is based on (read-only)
+      if (op === 'basis') return post(t.id, { text: $t('coach.basis.text', { id: arg }), card: { type: 'basis', sc: arg, assume: m.card.assume ?? null } });
       if (op === 'recalc') return compare(t, { reason: 'edit' });
       if (op === 'p-drop') return drop(t, arg);
       if (op === 'p-add') return addItem(t, el);

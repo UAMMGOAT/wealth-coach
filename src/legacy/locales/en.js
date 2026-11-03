@@ -438,6 +438,46 @@ export const en = (() => {
     },
 
     /* ---------- Chat cards (cards.js) ---------- */
+    // TRUST-01: what an option is based on (basis.ts)
+    basis: {
+      fact: { free: 'Free each month', fund: 'Into the purchase fund each month', chequing: 'Usable from chequing now', efTarget: 'Emergency fund target', price: '{name}: price' },
+      assume: {
+        horizon: 'Looks {n} months ahead from November 2026; plans run up to 3 years',
+        timing: 'Money is set aside at the start of each month and things are bought at the end of the month',
+        noGrowth: 'No interest, investment returns, inflation or tax changes',
+        first: '{name} is the most urgent (your answer)',
+        wait: 'Everything can wait (your answer)',
+        noFirst: 'No purchase marked as most urgent',
+      },
+      check: {
+        buffer: 'Chequing never goes below the {amt} you keep for bills',
+        efNotWithdrawn: 'Nothing is taken out of the emergency fund',
+        edu: 'Education saving stays at {amt}/mo',
+        rule: 'Your rule: {rule}',
+        pref: { postpone: 'Your preference: wait rather than compromise', cheaper: 'Your preference: a cheaper version rather than wait' },
+      },
+      source: 'from {topic}, {date}', sourcePrefs: 'from My coach',
+      trade: {
+        short: 'Not doable: {amt} short by {month}',
+        later: '{name}: {b} instead of {a}', earlier: '{name}: {b} instead of {a}',
+        cheaper: '{name}: {b} instead of {a}', dearer: '{name}: {b} instead of {a}',
+        ef: 'Emergency fund saved less in total: {b} instead of {a}',
+        efDone: 'Emergency fund: {b} instead of {a}',
+        rule: 'Breaks your rule: {rule}',
+        same: 'Same dates and prices as the recommended option',
+      },
+      rank: {
+        pref: 'This follows your preference: {pref}.',
+        instead: 'Without it, the suggestion would be {id}.',
+        excluded: 'Option {id} is left out: it breaks your rule “{rule}”.',
+        leastCost: 'Without a stated preference, the coach suggests the option with the smallest trade-off.',
+      },
+      limit: {
+        noGrowth: 'Ignores interest, investment returns and inflation, so long timelines are rough.',
+        sample: 'Uses the sample household’s numbers; your real accounts aren’t connected.',
+        notAdvice: 'A planning aid, not financial advice; the choice is yours.',
+      },
+    },
     // MEM-01: remembered rules (memory.ts)
     memory: {
       rule: {
@@ -451,6 +491,12 @@ export const en = (() => {
       used: p => `Following your rule “${p.rule}” (from ${p.topic}, ${p.date}).`,
     },
     card: {
+      basis: {
+        title: 'Why option {id}', rec: 'Recommended', notRec: 'Not recommended',
+        facts: 'Numbers it uses', assumptions: 'Assumptions', checks: 'What it keeps', tradeoff: 'Compared with the recommended option ({id})',
+        ranking: 'Why the recommendation is what it is', limits: 'What it leaves out', asOf: 'As of {date} · {engine}',
+        btn: 'Why?',
+      },
       prefs: {
         title: 'My coach', sub: 'Applies in every topic',
         tradeoffQ: 'When there isn’t enough money for everything on time, I usually prefer to…',
@@ -508,7 +554,7 @@ export const en = (() => {
       sc: {
         title: 'Compare options', none: 'No purchases to decide right now.',
         rec: 'Recommended', short: 'Over budget', cant: 'Not doable on this budget', saved: '✓ Chosen and saved', picked: 'Selected', pick: 'Choose this',
-        excludedTag: 'Breaks your rule',
+        excludedTag: 'Breaks your rule', basisBtn: 'Why?',
         excluded: p => `Left out: it breaks your rule “${p.rule}” (from ${p.topic}, ${p.date})`,
         never: 'Not within 3 years', late: '{n} mo late',
         sparkTip: 'Emergency fund low point {min}; {done}', sparkAria: 'Option {id} emergency fund trend', spark: 'Emergency fund trend',
@@ -670,6 +716,7 @@ export const en = (() => {
         left: p => `I left out option ${p.id} (${p.name}): it breaks your rule “${p.rule}” from ${p.topic}.`,
         leftShort: '(Option {id} is left out by your rule.)',
       },
+      basis: { text: 'Here’s what option {id} is based on. Tap any amount to see how it’s worked out.' },
       // COACH-01: "My coach"
       prefs: {
         text: 'Here’s how I coach you. Change anything; it applies in every topic from now on.',

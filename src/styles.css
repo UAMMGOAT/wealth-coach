@@ -615,3 +615,14 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .pref-opt { display: flex; gap: 8px; align-items: center; padding: 3px 0; font-size: 13px; }
 .rules-card li { flex-direction: row; justify-content: space-between; align-items: center; gap: 10px; }
 .rules-card li div { display: flex; flex-direction: column; gap: 2px; }
+
+/* TRUST-01: basis card */
+.card-basis h5 { margin: 10px 0 4px; font-size: 12.5px; }
+.basis-l { margin: 0; padding-left: 0; list-style: none; font-size: 13px; }
+.basis-l li { padding: 2px 0; }
+.basis-l em { font-style: normal; color: var(--ink-3); font-size: 12px; }
+.basis-facts li { display: flex; justify-content: space-between; gap: 8px; }
+.card-basis .ok { color: var(--good-ink, #2f6f4f); font-weight: 700; }
+.card-basis .no { color: var(--risk-ink, #b23); font-weight: 700; }
+.card-basis details { margin-top: 8px; font-size: 13px; }
+.sc-act .sc-why { margin-left: 6px; }
