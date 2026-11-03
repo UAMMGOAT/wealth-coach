@@ -8,6 +8,7 @@ import { U } from '../legacy/util';
 import { DATA } from '../legacy/data';
 import { Engine } from '../legacy/engine';
 import { PLAN_HORIZON_MONTHS, inspectFinancialData, lastPlanMonth } from '../legacy/data-contract';
+import { chosenSegments } from '../legacy/segments';
 import type { Assumptions, State, TraceItem } from '../legacy/types';
 import type { ChangeInput, ToolInput, ToolName } from '../../shared/tools';
 
@@ -229,6 +230,8 @@ export const handlers: ToolHandlers = {
         plans_start: DATA.START,
         currency: DATA.REGION.currency,
         household: p.household,
+        // which guides the user picked (SEG-01): they set what to ask first, never the numbers
+        guides: chosenSegments(s),
         user_age: s.user.age,
         child_age: p.kidAge,
         monthly: {

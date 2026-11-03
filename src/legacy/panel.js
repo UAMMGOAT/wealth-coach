@@ -11,6 +11,7 @@ import { UI } from './app';
 import { CalcUI } from './calc-ui';
 import { refMaker } from './calc-ref';
 import { inspectProfile, inspectFinancialData } from './data-contract';
+import { chosenSegments, splitModules } from './segments';
 
 export const Panel = (() => {
   const M = n => U.money(n);
@@ -127,13 +128,19 @@ export const Panel = (() => {
     </section>`;
   }
 
+  // The guide (SEG-01) picks which areas show by default; the rest are one click away, never hidden for good
   function six(s) {
+    const { shown, more } = splitModules(s, DATA.CATEGORIES, c => c.key), list = UI.allAreas ? [...shown, ...more] : shown;
+    const ids = chosenSegments(s), SG = $t('coach.seg.name');
+    const guide = ids.length ? ids.map(id => SG[id]).join(' + ') : $t('panel.guide.none');
     return `<section class="sec" data-k="sec-six">
       <div class="sec-h"><h3>${$t('card.six.title')}</h3><span class="muted small">${$t('card.six.sub')}</span></div>
-      <div class="six six-sm">${DATA.CATEGORIES.map(cat => {
+      <p class="muted small guide-line">${$t('panel.guide.label', { guide: U.esc(guide) })} · <button type="button" class="link small" data-action="guide">${$t('panel.guide.change')}</button></p>
+      <div class="six six-sm">${list.map(cat => {
         const k = cat.need.filter(([, f]) => f(s)).length;
         return `<button type="button" class="six-i" data-action="open" data-kind="${cat.thread}"><span class="six-ic">${cat.icon}</span><b>${cat.name}</b><em>${k}/${cat.need.length}</em>${Charts.meter(k / cat.need.length, 'var(--coach)', $t('card.six.meter', { name: cat.name }))}</button>`;
       }).join('')}</div>
+      ${more.length ? `<button type="button" class="link small" data-action="areas-more">${UI.allAreas ? $t('card.six.less') : $t('card.six.more', { n: more.length })}</button>` : ''}
     </section>`;
   }
 
