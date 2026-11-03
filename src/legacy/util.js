@@ -50,8 +50,10 @@ export const U = (() => {
     return $t('fmt.dateTime', { y: d.getFullYear(), cur: d.getFullYear() === DATA.NOW.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), hh: pad(d.getHours()), mi: pad(d.getMinutes()) });
   }
   // 'YYYY-MM-DD' → 只有日期的写法
-  function fmtDate(ymd) {
-    const [y, m, d] = String(ymd).split('-').map(Number);
+  // 'YYYY-MM-DD' is a calendar date; a full timestamp (e.g. when something was confirmed) shows the local day it happened
+  function fmtDate(v) {
+    const s = String(v), at = s.includes('T') ? new Date(s) : null;
+    const [y, m, d] = at ? [at.getFullYear(), at.getMonth() + 1, at.getDate()] : s.split('-').map(Number);
     return $t('fmt.date', { y, m, d, cur: y === DATA.NOW.getFullYear() });
   }
   const list = arr => $t('fmt.list', { a: arr });          // 中文用顿号，英文用 and
