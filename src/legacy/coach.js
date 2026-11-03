@@ -329,14 +329,15 @@ export const Coach = (() => {
       const title = c.title || $t('card.adjust.title');
       // #51: the card filled in missing data; once complete, the model answers the question the user asked before
       if (c.fills && inspectFinancialData(S()).status === 'ready' && Agent.enabled()) {
-        post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
-        Agent.resume(t.id, title);
+        post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' }).then(() => Agent.resume(t.id, title));
       } else {
         Agent.event(t.id, 'applied', { title });
         post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
       }
     }
-    recheck({ tid: t.id, force: true, reason: $t('coach.recheck.confirmed'), intro: $t('coach.recheck.intro') });
+    // a fill-in card (#51) had nothing valid to compare against before: start the next recheck from here instead
+    if (c.fills) resnap();
+    else recheck({ tid: t.id, force: true, reason: $t('coach.recheck.confirmed'), intro: $t('coach.recheck.intro') });
   }
 
   /* =================== 总览 + 开场 3 问 =================== */
