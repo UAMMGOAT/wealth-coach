@@ -86,6 +86,15 @@ export const Panel = (() => {
     </section>`;
   }
 
+  // #96: when the confirmed plan is out of date, where the latest numbers put each planned purchase that moved
+  // (null: no longer fits). Empty when the plan still holds or the data is incomplete.
+  function staleMonths(s) {
+    if (!s.plan?.stale) return {};
+    try {
+      return Object.fromEntries(Engine.replan(s).items.filter(x => x.month !== s.purchases.find(p => p.id === x.id)?.plannedMonth).map(x => [x.id, x.month]));
+    } catch { return {}; }
+  }
+
   function goals(s) {
     const GO = $t('panel.goals');
     const g = Engine.goals(s).map(x => `<button type="button" class="goal" data-action="open" data-kind="${x.open}" data-k="g-${x.id}">
@@ -93,11 +102,18 @@ export const Panel = (() => {
       <span class="goal-m"><b>${x.name}</b><em>${U.esc(x.sub)}</em>${x.target ? Charts.meter(x.saved / x.target, x.color, $t('panel.goals.meter', { name: x.name })) : ''}</span>
       <span class="goal-v">${M(x.saved)}${x.target ? `<em>/ ${M(x.target)}</em>` : ''}</span>
     </button>`).join('');
-    const ps = s.purchases.filter(p => p.status !== 'dropped').map(p => `<button type="button" class="goal goal-p" data-action="open" data-kind="purchase" data-focus="${p.id}" data-k="p-${p.id}">
+    const moved = staleMonths(s);
+    const ps = s.purchases.filter(p => p.status !== 'dropped').map(p => {
+      // #96: the plan is out of date: keep the confirmed month (nothing is rescheduled until the user re-confirms)
+      // and show next to it where the latest numbers put it
+      const now = !p.bought && p.status === 'planned' && p.id in moved ? moved[p.id] : undefined;
+      const review = now === undefined ? '' : `<span class="goal-review">${now ? $t('panel.goals.review', { month: U.monthLabel(now) }) : GO.reviewCant}</span>`;
+      return `<button type="button" class="goal goal-p${review ? ' goal-stale' : ''}" data-action="open" data-kind="purchase" data-focus="${p.id}" data-k="p-${p.id}">
       <span class="goal-i">${p.icon}</span>
-      <span class="goal-m"><b>${U.esc(p.name)}</b><em>${p.bought ? GO.bought : p.status === 'planned' ? $t('panel.goals.planned', { month: U.monthLabel(p.plannedMonth) }) : $t('panel.goals.intent', { month: U.monthLabel(p.wantBy) })}${p.monthly ? $t('panel.goals.then', { amt: M(p.monthly) }) : ''}</em></span>
+      <span class="goal-m"><b>${U.esc(p.name)}</b><em>${p.bought ? GO.bought : p.status === 'planned' ? $t('panel.goals.planned', { month: U.monthLabel(p.plannedMonth) }) : $t('panel.goals.intent', { month: U.monthLabel(p.wantBy) })}${p.monthly ? $t('panel.goals.then', { amt: M(p.monthly) }) : ''}</em>${review}</span>
       <span class="goal-v">${M(p.plannedPrice ?? p.price)}</span>
-    </button>`).join('');
+    </button>`;
+    }).join('');
     return `<section class="sec" data-k="sec-goals">
       <div class="sec-h"><h3>${GO.title}</h3></div>
       <div class="goals">${g}</div>
@@ -109,15 +125,17 @@ export const Panel = (() => {
   function tasks(s) {
     const todo = s.tasks.filter(k => k.status === 'todo').sort((a, b) => a.due.localeCompare(b.due));
     const done = s.tasks.filter(k => k.status === 'done');
-    const now = Date.now(), TK = $t('panel.tasks');
+    const now = Date.now(), TK = $t('panel.tasks'), stale = !!s.plan?.stale;
     const row = k => {
       const h = k.history || [];
       const sn = h.filter(x => x.a === 'snooze').length, dn = h.filter(x => x.a === 'done').length;
       const overdue = k.status === 'todo' && new Date(k.due).getTime() < now;
       const meta = [`${k.kind === 'reminder' ? '⏰' : '🗓'} ${U.fmtDT(k.due)}`, Cards.REPEAT[k.repeat], sn ? $t('panel.tasks.snoozed', { n: sn }) : '', dn && k.repeat !== 'none' ? $t('panel.tasks.doneN', { n: dn }) : ''].filter(Boolean).join(' · ');
-      return `<li class="task${k.status === 'done' ? ' done' : ''}${overdue ? ' overdue' : ''}" data-k="${k.id}">
+      // #96: tasks of a plan that no longer holds are marked; they are replaced only when a new plan is confirmed
+      const review = stale && k.status === 'todo' && k.group === 'purchase-plan';
+      return `<li class="task${k.status === 'done' ? ' done' : ''}${overdue ? ' overdue' : ''}${review ? ' task-stale' : ''}" data-k="${k.id}">
         <input type="checkbox"${k.status === 'done' ? ' checked' : ''} data-action="task-done" data-id="${k.id}" aria-label="${U.esc($t('panel.tasks.doneAria', { title: k.title }))}">
-        <div class="task-m"><b>${U.esc(k.title)}</b><em>${meta}</em></div>
+        <div class="task-m"><b>${U.esc(k.title)}</b><em>${meta}</em>${review ? `<span class="goal-review">${TK.review}</span>` : ''}</div>
         ${k.status === 'todo' ? `<button type="button" class="icon-btn" data-action="task-snooze" data-id="${k.id}" data-tip="${TK.snooze}" aria-label="${TK.snooze}">⏭</button><button type="button" class="icon-btn" data-action="task-chat" data-id="${k.id}" data-tip="${TK.chat}" aria-label="${TK.chat}">💬</button>` : ''}
       </li>`;
     };
