@@ -24,6 +24,7 @@ import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { markPlanHealth } from './plan-health';
 import { STRESS_DEFAULT, clampRate } from './stress';
+import { purchasePlanTasks } from './plan-tasks';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -510,7 +511,8 @@ export const Coach = (() => {
     // The option may have gone away or become infeasible after the card was posted: say why instead of doing nothing.
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id: m.card.sc }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
     if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
-    const fund = Cards.fundParams(s, x.efCut);
+    // the same tasks the confirmation card listed (UX-01); worked out before the plan is saved, as the card was
+    const planned = purchasePlanTasks(s, x, m.card.remindAt);
     let first = false;
     Store.set(st => {
       first = claimOnce(st, `confirm:${m.id}`, 'confirm-purchase', { basis: m.card.basis, ref: x.id });
@@ -524,15 +526,7 @@ export const Coach = (() => {
       recordDecision(st, 'purchase-plan', { id: `confirm:${m.id}`, basis: m.card.basis });   // LOG-01: what we expect, for the review
     });
     if (!first) return;
-    const ids = [];
-    ids.push(App.addTask({ title: $t('coach.pu.taskFund', fund), due: U.dateAt(DATA.START, 5), thread: 'purchase', group: 'purchase-plan' }));
-    x.items.forEach((i, k) => {
-      if (!i.month) return;
-      if (k === 0 && !i.flexible) ids.push(App.addTask({ title: $t('coach.pu.taskCompare', { name: i.name, amt: M(i.price) }), due: U.dateAt(U.addMonths(i.month, -1), 20), thread: 'purchase', group: 'purchase-plan' }));
-      ids.push(App.addTask({ title: $t('coach.pu.taskBuy', { icon: i.icon, name: i.name, amt: M(i.price), note: i.reduced ? i.cheaperNote : '' }), due: U.dateAt(i.month, 10), thread: 'purchase', group: 'purchase-plan', link: { purchase: i.id } }));
-    });
-    if (x.efCut) ids.push(App.addTask({ title: $t('coach.pu.taskEf', { amt: M(s.profile.alloc.ef) }), due: U.dateAt(U.addMonths(DATA.START, x.efCut.months), 1), thread: 'emergency', group: 'purchase-plan' }));
-    ids.push(App.addTask({ title: $t('coach.pu.taskReview'), due: m.card.remindAt, repeat: 'monthly', kind: 'reminder', thread: 'purchase', group: 'purchase-plan' }));
+    const ids = planned.map(k => App.addTask(k));
     resnap();
     post(t.id, [
       { trace: [{ k: 'save', label: TR.save, detail: $t('coach.pu.saveDetail', { n: ids.length }) }],
