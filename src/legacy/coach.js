@@ -28,6 +28,7 @@ import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, togg
 import { canLoadSample, loadStarterSample } from './samples';
 import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory';
 import { purchasePlanTasks } from './plan-tasks';
+import { makeImportFlow } from './import-flow';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -208,6 +209,7 @@ export const Coach = (() => {
     if (c.type === 'confirm' && c.what === 'ef') return EF;
     if (c.type === 'segments') return SEG;
     if (c.type === 'memory') return MEM;
+    if (c.type === 'import') return IMP;
     return flowOf(t);
   }
 
@@ -222,6 +224,10 @@ export const Coach = (() => {
     six: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.six.detail') }],
       text: $t('coach.six.text'), card: { type: 'six' } }),
     reminders: t => showReminders(t.id),
+    // DOC-01: read a spreadsheet; every value waits on the card until the user confirms it
+    import: t => IMP.intro(t),
+    import_pick: t => IMP.pick(t),
+    import_sample: t => IMP.sample(t),
     guide: t => post(t.id, { text: $t('coach.seg.text'), card: { type: 'segments' } }),
     seg_keep: t => { Store.set(() => { t.ctx.segOffer = null; }); GLOBAL.keep(t); },
     // The user confirmed what their guide suggested (SEG-01): only now does it reach the profile
@@ -556,6 +562,8 @@ export const Coach = (() => {
   /* =================== MEM-01: remembered rules =================== */
   // A chip offering to remember a rule, unless it's already on
   const memChip = key => (ruleFor(S(), key) ? null : { label: $t(`coach.mem.chip.${key}`), act: 'mem_offer', arg: key });
+  const IMP = makeImportFlow({ post, recheckSoon });
+
   const MEM = {
     card(t, m, op) {
       const c = m.card;
