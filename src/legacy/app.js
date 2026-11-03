@@ -11,6 +11,7 @@ import { Charts } from './charts';
 import { Room } from './room';
 import { Coach } from './coach';
 import { Panel } from './panel';
+import { CalcUI } from './calc-ui';
 import { inspectProfile, parseFinancialInput } from './data-contract';
 
 // 只在页面里用、不需要保存的界面状态
@@ -66,12 +67,23 @@ export const App = (() => {
     return id;
   }
   const nextDue = (iso, rep) => { const d = new Date(iso); if (rep === 'weekly') d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + 1); return d.toISOString(); };
+  const TASK_POINTS = 10;
   // 返回 true 表示已经完成；购买类任务要先请用户确认实际花了多少，返回 false
   function completeTask(id) {
     const k = S().tasks.find(x => x.id === id);
     if (!k) return false;
     if (k.status === 'done') {
-      Store.set(() => { k.status = 'todo'; k.history.push({ a: 'reopen', at: new Date().toISOString() }); });
+      // #77: reopening takes back the points given for finishing it; finishing it again gives them again
+      const last = [...k.history].reverse().find(h => h.a === 'done'), key = last && `task-${k.id}-${last.due}`;
+      const refund = !!(key && S().awarded[key]);
+      Store.set(s => {
+        k.status = 'todo';
+        k.history.push({ a: 'reopen', at: new Date().toISOString() });
+        if (!refund) return;
+        s.points -= TASK_POINTS;
+        s.pointsLog.unshift({ at: new Date().toISOString(), reason: $t('app.reopenReason', { title: k.title }), delta: -TASK_POINTS });
+        delete s.awarded[key];
+      });
       return true;
     }
     const p = k.link && k.link.purchase && S().purchases.find(x => x.id === k.link.purchase);
@@ -101,7 +113,7 @@ export const App = (() => {
       }
     });
     if (bought) Coach.resnap();
-    points(10, $t('app.doneReason', { title: k.title }), `task-${k.id}-${occurrence}`);
+    points(TASK_POINTS, $t('app.doneReason', { title: k.title }), `task-${k.id}-${occurrence}`);
     if (bought) {
       setTimeout(() => Room.say($t('app.gotIt')), 2700);
       U.toast($t('app.bought', { icon: bought.icon, name: U.esc(bought.name), amt: U.money(rec.amount), date: U.fmtDate(rec.date), monthly: rec.monthly ? U.money(rec.monthly) : '', note: bought.monthlyNote || $t('app.buy.follow') }), { timeout: 6000 });
@@ -167,16 +179,16 @@ export const App = (() => {
     const fmt = iso => { const d = new Date(iso); return `${d.getFullYear()}${U.pad(d.getMonth() + 1)}${U.pad(d.getDate())}T${U.pad(d.getHours())}${U.pad(d.getMinutes())}00`; };
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
     const e = t => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//XiaoXiaoDeWo//Wealth Coach Demo//${I18N.lang.toUpperCase()}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//Monetra//Wealth Coach Demo//${I18N.lang.toUpperCase()}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
     for (const k of todo) {
-      L.push('BEGIN:VEVENT', `UID:${k.id}@xiaoxiaodewo.demo`, `DTSTAMP:${stamp}`, `DTSTART:${fmt(k.due)}`, 'DURATION:PT15M',
+      L.push('BEGIN:VEVENT', `UID:${k.id}@monetra.demo`, `DTSTAMP:${stamp}`, `DTSTART:${fmt(k.due)}`, 'DURATION:PT15M',
         `SUMMARY:${e(k.title)}`, `DESCRIPTION:${e($t('app.ics.desc'))}`);
       if (k.repeat === 'monthly') L.push('RRULE:FREQ=MONTHLY');
       if (k.repeat === 'weekly') L.push('RRULE:FREQ=WEEKLY');
       L.push('BEGIN:VALARM', 'TRIGGER:-PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${e(k.title)}`, 'END:VALARM', 'END:VEVENT');
     }
     L.push('END:VCALENDAR');
-    U.download('xiaoxiaodewo-reminders.ics', L.join('\r\n'), 'text/calendar');
+    U.download('monetra-reminders.ics', L.join('\r\n'), 'text/calendar');
     U.toast($t('app.ics.done', { n: todo.length }));
   }
 
@@ -215,6 +227,10 @@ export const App = (() => {
     'new-thread': () => { Coach.open('overview'); Coach.act('overview', 'hub'); },
     chip: el => Coach.chip(el.dataset.t, el.dataset.m, Number(el.dataset.i)),
     card: el => Coach.cardOp(el),
+    // NUM-01: an amount was clicked, show how it is worked out
+    calc: el => CalcUI.open(el),
+    'calc-back': () => CalcUI.back(),
+    'calc-close': () => CalcUI.close(),
     suggest: el => Coach.text(el.dataset.text),
     open: el => Coach.open(el.dataset.kind, el.dataset.focus ? { focus: el.dataset.focus } : {}),
     room(el) {
@@ -238,6 +254,12 @@ export const App = (() => {
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
+    // #76: jump past the room; on a phone, switch to that tab first
+    skip(el, e) {
+      e?.preventDefault();
+      showTab(el.dataset.tab);
+      $(el.dataset.target)?.focus();
+    },
     'task-done': el => completeTask(el.dataset.id),
     'task-snooze': el => { snoozeTask(el.dataset.id); U.toast($t('app.snoozed')); },
     'task-chat': el => Coach.discussTask(el.dataset.id),
@@ -309,6 +331,7 @@ export const App = (() => {
     Store.on(render);
     Store.onSaveFail(() => U.toast($t('dataQuality.notSaved'), { timeout: 9000 }));
     Charts.bind();
+    CalcUI.bind();
     bind();
     render();
     Coach.init();

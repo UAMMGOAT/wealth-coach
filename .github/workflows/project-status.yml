@@ -1,0 +1,81 @@
+# When an issue is assigned, move it to "In progress" on the team Project and fill in Start
+# (docs/WORKFLOW.md section 4: whoever takes an issue assigns it to themselves).
+# The Project belongs to the organization, which the default GITHUB_TOKEN can't write to,
+# so this uses a fine-grained token saved as the repository secret PROJECT_TOKEN
+# (organization UAMMGOAT, permission Projects: read and write). Without the secret the job is skipped.
+name: Project status
+
+on:
+  issues:
+    types: [assigned]
+
+permissions: {}
+
+jobs:
+  in-progress:
+    if: github.event.issue.state == 'open'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      ISSUE_ID: ${{ github.event.issue.node_id }}
+      ORG: UAMMGOAT
+      PROJECT_NUMBER: 1
+    steps:
+      - name: Skip when the token isn't set
+        id: token
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "PROJECT_TOKEN is not set; nothing to do."; echo "ok=false" >> "$GITHUB_OUTPUT"; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Set Status to In progress and Start to today
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          # The project, its Status field and options, and its Start field
+          gh api graphql -f org="$ORG" -F number="$PROJECT_NUMBER" -f query='
+            query($org: String!, $number: Int!) {
+              organization(login: $org) { projectV2(number: $number) {
+                id
+                status: field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } }
+                start: field(name: "Start") { ... on ProjectV2Field { id } }
+              } }
+            }' > project.json
+          PROJECT_ID=$(jq -r '.data.organization.projectV2.id' project.json)
+          STATUS_FIELD=$(jq -r '.data.organization.projectV2.status.id' project.json)
+          IN_PROGRESS=$(jq -r '.data.organization.projectV2.status.options[] | select(.name == "In progress") | .id' project.json)
+          START_FIELD=$(jq -r '.data.organization.projectV2.start.id // empty' project.json)
+
+          # This issue's item on that project (new issues are added automatically; add it if it isn't)
+          gh api graphql -f id="$ISSUE_ID" -f query='
+            query($id: ID!) { node(id: $id) { ... on Issue { projectItems(first: 20) { nodes {
+              id
+              project { id }
+              status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+              start: fieldValueByName(name: "Start") { ... on ProjectV2ItemFieldDateValue { date } }
+            } } } } }' > item.json
+          ITEM_ID=$(jq -r --arg p "$PROJECT_ID" '.data.node.projectItems.nodes[] | select(.project.id == $p) | .id' item.json)
+          STATUS=$(jq -r --arg p "$PROJECT_ID" '.data.node.projectItems.nodes[] | select(.project.id == $p) | .status.name // ""' item.json)
+          START=$(jq -r --arg p "$PROJECT_ID" '.data.node.projectItems.nodes[] | select(.project.id == $p) | .start.date // ""' item.json)
+          if [ -z "$ITEM_ID" ]; then
+            ITEM_ID=$(gh api graphql -f project="$PROJECT_ID" -f content="$ISSUE_ID" -f query='
+              mutation($project: ID!, $content: ID!) { addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } } }' \
+              --jq '.data.addProjectV2ItemById.item.id')
+          fi
+
+          # Only move forward from Backlog or Ready: an issue already In review or Done stays where it is
+          case "$STATUS" in
+            ""|Backlog|Ready)
+              gh api graphql -f project="$PROJECT_ID" -f item="$ITEM_ID" -f field="$STATUS_FIELD" -f option="$IN_PROGRESS" -f query='
+                mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+                  updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option } }) { projectV2Item { id } }
+                }' > /dev/null
+              echo "Status: ${STATUS:-none} -> In progress" ;;
+            *) echo "Status stays $STATUS" ;;
+          esac
+
+          if [ -n "$START_FIELD" ] && [ -z "$START" ]; then
+            gh api graphql -f project="$PROJECT_ID" -f item="$ITEM_ID" -f field="$START_FIELD" -f date="$(date -u +%F)" -f query='
+              mutation($project: ID!, $item: ID!, $field: ID!, $date: Date!) {
+                updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $item, fieldId: $field, value: { date: $date } }) { projectV2Item { id } }
+              }' > /dev/null
+            echo "Start: $(date -u +%F)"
+          fi

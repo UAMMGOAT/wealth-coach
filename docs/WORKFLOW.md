@@ -69,12 +69,13 @@
 | Status 改成 Done | 自动关闭 issue |
 | 本仓库新开的 issue 或 PR | 自动加入 Project（`is:issue,pr is:open`） |
 | 子 issue | 跟着父 issue 自动加入 |
+| issue 被 assign | Status 改成 In progress（只从 Backlog、Ready 往前改），Start 为空时填当天。由 `.github/workflows/project-status.yml` 完成，需要仓库 secret `PROJECT_TOKEN` |
 
 免费计划每个 Project 只能设 1 条自动添加规则，用在了本仓库；文档仓库的 issue 要手动加入 Project。
 
 ## 4. 领任务
 
-1. 从 Ready 队列按优先级挑，assign 给自己，Status 改成 In progress。
+1. 从 Ready 队列按优先级挑，assign 给自己。Status 会自动改成 In progress、Start 填上当天，路线图上就能看到谁在做什么；没配 `PROJECT_TOKEN` 时手动改。
 2. 每人同时最多 2 个 In progress。
 3. Size 为 L 的，先拆成子 issue 再领。
 4. 卡住超过半天：在 issue 里写清卡在哪，加 `blocked`；或者取消 assign，放回 Ready。
@@ -86,7 +87,7 @@
 - **提交：** 以 `feat:` `fix:` `docs:` `test:` `chore:` 开头，和文档仓库一致；一个提交只做一件事。
 - **注释：** 新写或改写的代码注释用英文，包括测试名（`describe`／`it`）、JSDoc、配置文件和 `.env.example`；已有的中文注释先不改。docs/ 里的文档、PR 和 issue 仍用中文。
 - **PR：** 小而快；正文写 `Closes #12`；按模板写改了什么、怎么验证的，界面改动附截图。
-- **重构（D-21）：** 11/13 前不单开重构 PR，改到哪里整理哪里；React、服务端、monorepo 赛后按 DECISIONS 里的触发条件做。PR 主要在改 `coach.js` 的某一个事项，又要往里加一段新流程、新卡片，或者几十行以上的代码时，在同一个 PR 里把这个事项拆成单独的文件：
+- **重构（D-23）：** 11/13 前不单开重构 PR，改到哪里整理哪里；React、服务端、monorepo 赛后按 DECISIONS 里的触发条件做。PR 主要在改 `coach.js` 的某一个事项，又要往里加一段新流程、新卡片，或者几十行以上的代码时，在同一个 PR 里把这个事项拆成单独的文件：
   - 文件名用 `FLOWS` 里的事项名：`src/legacy/coach-<kind>.js`，`<kind>` 是 `overview`、`purchase`、`emergency`、`review`、`tax`、`category` 之一。只拆自己在改的事项。
   - 几个事项共用的函数（`S`、`T`、`post`、`ensure` 等）由第一个拆分的 PR 移到 `src/legacy/coach-core.js`；后面的 PR 复用它，缺什么往里加，不另建。
   - `FLOWS` 留在 `coach.js`，改成从新文件导入。

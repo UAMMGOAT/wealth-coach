@@ -4,7 +4,7 @@
  * 这里的文案按规则生成。接了模型以后（src/agent），输入框的自由文字交给模型，按钮、卡片和建议问题仍走这里；
  * 模型出错时也退回这里。各语言的文案和识别用的关键词在 locales/<语言>.js 的 coach 部分。
  */
-/* Splitting this file (D-21; steps in docs/WORKFLOW.md section 5): when a PR adds a new step, card
+/* Splitting this file (D-23; steps in docs/WORKFLOW.md section 5): when a PR adds a new step, card
  * or a few dozen lines to one topic flow in FLOWS, move that topic into src/legacy/coach-<kind>.js
  * in the same PR. Commit the move unchanged first, then the feature. Helpers shared by topics
  * (S, T, post, ensure…) go to coach-core.js; the first split creates it.
