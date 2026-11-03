@@ -569,3 +569,8 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.sec-foryou .fy-card { border: 1px solid var(--line, #eadfce); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+.sec-foryou .fy-card h4 { margin: 0 0 6px; font-size: 14px; }
+.sec-foryou .fy-card p { margin: 4px 0; font-size: 13px; }
+.sec-foryou .fy-card .btn { margin-top: 6px; }

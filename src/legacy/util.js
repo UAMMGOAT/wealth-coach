@@ -9,10 +9,11 @@ export const U = (() => {
   const nf = new Intl.NumberFormat('en-CA', { maximumFractionDigits: 0 });
   const pad = n => String(n).padStart(2, '0');
 
+  // opt.cents: keep cents when there are any (e.g. a $111.25 benefit payment); otherwise whole dollars
   function money(n, opt = {}) {
     if (n == null || !isFinite(n)) return '—';
-    const r = Math.round(n);
-    const body = CUR + nf.format(Math.abs(r));
+    const r = opt.cents ? Math.round(n * 100) / 100 : Math.round(n);
+    const body = CUR + (Number.isInteger(r) ? nf.format(Math.abs(r)) : Math.abs(r).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     if (r < 0) return '−' + body;
     return (opt.sign && r > 0 ? '+' : '') + body;
   }

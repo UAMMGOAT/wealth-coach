@@ -116,6 +116,17 @@ AGENT-01 可导入 `getFinancialSnapshot(state)`（`src/legacy/financial-snapsho
 - **AI 教练**：`get_financial_snapshot` 多返回 `guides`，模型知道用户选了哪套引导；引导只影响先问什么，不影响数字。
 - **还没做的**：SEG-02 的“今年报税了吗”和首页上的“报税才能领的钱”“第一笔备用金”两张卡片；19 岁 persona 的样例数据。
 
+## 19 岁第一次报税的样例（SEG-02 #33）
+
+- **样例数据**：`src/legacy/samples.ts`，数字来自 FLOWS-AND-ACCEPTANCE 第 1 节的第二个 persona：Sam，19 岁，兼职税后每月 1,800；必要支出 1,000（和家人合住，分担房租和伙食），可选 300，手机 100，无债务，每月结余 400；第一笔备用金现有 200，用户确认按 1 个月必付支出（1,100）算，每月存 200，2027-03 补齐；2025 年度净收入 9,000。
+- **只在没有确认数据时载入**：建档时选了“个人”引导，才问要不要用 Sam 的数字。已经建档、有方案、有任务或决策日志时，`loadStarterSample` 什么都不改。载入后 `State.sample = 'starter'`、`profile.kidAge = null`。
+- **没有孩子**：`kidAge` 为 `null` 时，整体检查、目标和“按用途放钱”里不出现教育金。其余 engine 计算不变。
+- **报税问题**：个人引导在开场 4 问前先问“今年报税了吗”，答案记在 `State.tax.lastYear = { year: 2025, filed, netIncome }`（`filed` 为 `null` 表示不确定）。
+- **报税才能领的钱**：`src/legacy/benefits.ts` 按 PRD 第 5 节的 CGEB 参数估算（2026-07 至 2027-06，按 2025 年度报税，单身基本额 445）。只估最简单的情况：满 19 岁、没有孩子、净收入不超过 11,564（单身附加额从这里才开始算）。其他情况我们没有附加额和递减的费率，就不给数字，写明由 CRA 在报税后计算。Sam 的结果：全年 445，每季 111.25。
+- **首页两张卡**：右栏最上面的 “For you”，选了个人引导并完成建档后显示。“Money you only get if you file” 显示估算、来源链接和报税途径（认证软件或免费报税诊所，产品不代为申报），没报的还有 “Remind me to file” 按钮，点了才加一条提醒；已经报了的，显示这一年已经发放的日期。“Your first emergency fund” 的目标、缺口和补齐月份都来自 `Engine.currentEf`。
+- **金额显示**：`U.money(n, { cents: true })` 有零头时显示到分（$111.25），其余地方仍按整数显示。
+- **还没做的**：用 CRA 通知和到账记录核对（BEN-01 #36）；Sam 的月度复盘和报税资料清单仍然用家庭样例的流水和资料。
+
 ## 存档与版本
 
 - `State.version = 4` 是存储结构版本；`State.dataVersion = family-2026-10-v1` 是样例来源修订。两者均不表示画像修改次数。

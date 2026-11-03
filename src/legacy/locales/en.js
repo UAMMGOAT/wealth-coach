@@ -176,6 +176,13 @@ export const en = (() => {
           robot: { name: 'Robot vacuum', monthlyNote: 'filters and brushes', why: 'Saves half an hour of cleaning a day' },
         },
       },
+      // SEG-02: the second sample, 19 and filing taxes for the first time (FLOWS-AND-ACCEPTANCE §1)
+      starter: {
+        userName: 'Sam',
+        household: 'Just me · living with family',
+        names: { i1: 'Part-time pay (after tax)', f1: 'Phone', d1: 'Share of rent & food at home', d3: 'Going out & shopping' },
+        accounts: { ef: 'First emergency fund', edu: 'RESP education', retire: 'RRSP retirement' },
+      },
     },
 
     /* ---------- Decision log (decision-log.ts, LOG-01): expectations and why they changed ---------- */
@@ -562,10 +569,36 @@ export const en = (() => {
     panel: {
       lv: { ok: 'OK', info: 'Info', warn: 'Heads-up', risk: 'Conflict' },
       guide: { label: 'Guide: {guide}', change: 'Change', none: 'none' },
+      // SEG-02: the starting-out guide's two home cards
+      forYou: {
+        title: 'For you', sub: 'Starting out',
+        benefit: {
+          title: 'Money you only get if you file',
+          name: 'Canada Groceries and Essentials Benefit (CGEB)',
+          est: p => `About **${p.annual} a year** (${p.quarter} a quarter) for July 2026 – June 2027, based on your 2025 return.`,
+          unknown: 'How much depends on your income and family; CRA works it out after you file.',
+          underAge: 'You can usually get it from 19; CRA works it out after you file.',
+          notFiled: 'It only starts once your **2025 return** is filed — even with a small income. If you file late, CRA may still pay what you missed.',
+          filed: p => `Already paid this benefit year: ${p.dates}. The January and April 2027 dates are set by CRA.`,
+          unsure: 'Not sure if you filed? CRA My Account shows it.',
+          how: 'File with certified tax software or a free tax clinic. Monetra doesn’t file for you.',
+          next: 'Next deadline: April 30, 2027 (2026 return).',
+          source: p => `Estimate from CRA’s published amounts (2025 base year, checked ${p.date}). CRA decides the actual amount.`,
+          link: 'canada.ca: CGEB',
+          remind: 'Remind me to file', reminded: 'Reminder set',
+          task: 'File my 2025 tax return (certified software or a free tax clinic)',
+        },
+        ef: {
+          title: 'Your first emergency fund',
+          body: p => `Target **${p.target}** (${p.months} × ${p.amt} of essentials). Saved ${p.saved}, **${p.gap} to go**.`,
+          pace: p => `At ${p.monthly} a month: ${p.done}.`,
+          open: 'Talk about it',
+        },
+      },
       profile: {
         title: 'Financial profile', done: 'Done', edit: 'Edit',
         income: 'Income / mo', spend: 'Spending / mo', free: 'Surplus / mo',
-        breakdown: 'Bills {fixed} · everyday {daily} · debt {debt} · after tax, incl. CCB',
+        breakdown: p => `Bills ${p.fixed} · everyday ${p.daily} · debt ${p.debt} · after tax${p.ccb ? ', incl. CCB' : ''}`,
       },
       draft: {
         title: '⏳ Changes not saved yet', sub: 'Preview the impact; nothing is saved until you confirm',
@@ -741,6 +774,20 @@ export const en = (() => {
           any: 'Mortgage or rent, bills, groceries, debt payments',
         },
         suggested: '{label} (suggested by your guide)',
+        // SEG-02
+        sampleQ: 'Want to try it with a sample? **Sam is 19**, started a part-time job last year, lives with family and has a first tax return to deal with. This replaces the sample family’s numbers; nothing you confirmed is touched.',
+        sampleUse: 'Use Sam’s numbers', sampleKeep: 'Keep the sample family',
+        sampleSet: 'OK, you’re Sam now: **{income}** a month after tax, **{spend}** of spending, **{free}** left each month.',
+        sampleKept: 'OK, keeping the sample family’s numbers.',
+        taxQ: '**Have you filed your taxes this year?** Some money only comes if you file — even with a small income.',
+        taxNo: 'Not yet', taxYes: 'Yes, I filed', taxUnsure: 'Not sure',
+        taxSet: {
+          no: 'Got it. I’ve put **“Money you only get if you file”** on your page on the right — it shows what filing could bring in and how to do it. I can’t file for you.',
+          yes: 'Nice! On your page I show what CRA should pay you, so you can check it when it arrives.',
+          unsure: 'No problem — I’ve put what filing could bring in on your page on the right. CRA My Account shows whether a return was filed.',
+        },
+        monthsOne: 'Start small: 1 month',
+
         about: 'About {amt}', aboutCalc: 'About {amt} (from the sample bills)', custom: 'I’ll type it in', skip: 'Skip — show me the sample',
         necSet: 'Got it: **{amt}** a month is your “baseline.” The emergency fund is there to protect it.',
         q2: '**② How stable is your household income?**',

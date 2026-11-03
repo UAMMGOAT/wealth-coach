@@ -356,7 +356,8 @@ export const Engine = (() => {
         if (added.length) out.push({ lv: 'warn', text: $t('engine.chk.added', { names: U.list(added.map(x => x.name)) }), kind: 'purchase' });
       }
     }
-    out.push(p.alloc.edu > 0
+    // no children (the starting-out sample, SEG-02): there is no education fund to check
+    if (p.kidAge != null) out.push(p.alloc.edu > 0
       ? { lv: 'ok', text: $t('engine.chk.edu', { amt: M(p.alloc.edu) }), kind: 'cat-edu' }
       : { lv: 'warn', text: $t('engine.chk.eduPaused'), kind: 'cat-edu' });
     p.debts.filter(d => d.months > 0).forEach(d => out.push({ lv: 'info', text: $t('engine.chk.debt', { name: d.name, n: d.months, month: U.monthLabel(U.addMonths(DATA.START, d.months)), amt: M(d.monthly) }) }));
@@ -443,7 +444,7 @@ export const Engine = (() => {
     const p = s.profile, e = currentEf(s);
     const eduTarget = s.cats.edu.target ?? null;
     const retireAge = s.cats.retire.age ?? null;
-    return [
+    const list = [
       { id: 'ef', icon: '🛟', name: $t('engine.goal.ef'), saved: e.current, target: e.target, monthly: p.alloc.ef, color: 'var(--s1)', purpose: 'emergency', open: 'emergency',
         sub: $t('engine.goal.efSub', { amt: M(p.alloc.ef), done: doneText(e.doneMonth) }) },
       { id: 'edu', icon: '🎒', name: $t('engine.goal.edu'), saved: p.accounts.edu, target: eduTarget, monthly: p.alloc.edu, color: 'var(--s2)', purpose: 'education', open: 'cat-edu',
@@ -451,6 +452,7 @@ export const Engine = (() => {
       { id: 'retire', icon: '🌅', name: $t('engine.goal.retire'), saved: p.accounts.retire, target: null, monthly: p.alloc.retire, color: 'var(--s3)', purpose: 'retirement', open: 'cat-retire',
         sub: $t('engine.goal.retireSub', { amt: M(p.alloc.retire), age: retireAge }) },
     ];
+    return p.kidAge == null ? list.filter(g => g.id !== 'edu') : list;
   }
 
   // 教育金：RESP + CESG（按供款 20% 补助，每年最多 $500，终身最多 $7,200；假设过去每年都拿满）
@@ -484,7 +486,7 @@ export const Engine = (() => {
       const last = s.plan ? Math.max(...replan(s).items.map(x => x.m ?? 0)) : Math.max(...act.map(earliest));
       rows.push({ name: $t('engine.names.fund'), amount: null, purpose: DATA.PURPOSE.short, when: $t('engine.strat.within', { n: last + 1 }) });
     }
-    rows.push({ name: $t('engine.names.edu'), amount: p.accounts.edu, purpose: DATA.PURPOSE.education, when: $t('engine.strat.inYears', { n: 18 - p.kidAge }) });
+    if (p.kidAge != null) rows.push({ name: $t('engine.names.edu'), amount: p.accounts.edu, purpose: DATA.PURPOSE.education, when: $t('engine.strat.inYears', { n: 18 - p.kidAge }) });
     const age = s.cats.retire.age;
     rows.push({ name: $t('engine.names.retire'), amount: p.accounts.retire, purpose: DATA.PURPOSE.retirement, when: age == null ? $t('dataQuality.retireDateUnknown') : $t('engine.strat.inYears', { n: age - s.user.age }) });
     return rows;
