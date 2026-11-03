@@ -240,6 +240,12 @@ export const Cards = (() => {
   }
   R.confirm = (c, t, m) => {
     const s = Engine.withAssumptions(Store.s, c.assume), done = c.done, CO = $t('card.confirm');
+    // #98: once handled, the card shrinks to its outcome. It no longer says "Waiting for your OK", and it doesn't
+    // redraw the schedule from today's numbers, which may differ from what was confirmed.
+    if (done) {
+      const sub = done === 'confirmed' ? (c.what === 'purchase' ? $t('card.confirm.savedPurchase', { id: c.sc }) : CO.savedEf) : '';
+      return `<div class="card card-confirm is-done card-collapsed">${head('', DONE[done], sub)}</div>`;
+    }
     const cx = cxOf(c, t, m);
     let body = '';
     if (c.what === 'purchase') {

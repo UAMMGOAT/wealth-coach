@@ -540,6 +540,7 @@ export const en = (() => {
       stale: { note: 'The numbers behind this card changed after it was shown, so it can’t be confirmed as it is.', btn: 'See the updated numbers' },
       confirm: {
         title: 'Waiting for your OK', note: 'Nothing is saved until you confirm',
+        savedPurchase: 'Option {id} — its tasks are in your list on the right', savedEf: 'Emergency fund plan saved, with its check-in reminder',
         schedule: 'Schedule by option <b>{id} · {name}</b>: {items}', tbd: 'TBD', itemSep: ' · ',
         fund: p => (p.first ? `${p.first}/mo for the first ${pl(p.months, 'month')}, then ${p.amt}/mo, goes into the “purchase fund” (kept in a HISA)` : `The unallocated ${p.amt} of each month’s surplus goes into the “purchase fund” (kept in a HISA)`),
         cut: '{cut}; back to normal from {month}',
