@@ -178,6 +178,13 @@ export const en = (() => {
           robot: { name: 'Robot vacuum', monthlyNote: 'filters and brushes', why: 'Saves half an hour of cleaning a day' },
         },
       },
+      // SEG-02: the second sample, 19 and filing taxes for the first time (FLOWS-AND-ACCEPTANCE §1)
+      starter: {
+        userName: 'Sam',
+        household: 'Just me · living with family',
+        names: { i1: 'Part-time pay (after tax)', f1: 'Phone', d1: 'Share of rent & food at home', d3: 'Going out & shopping' },
+        accounts: { ef: 'First emergency fund', edu: 'RESP education', retire: 'RRSP retirement' },
+      },
     },
 
     /* ---------- Decision log (decision-log.ts, LOG-01): expectations and why they changed ---------- */
@@ -586,7 +593,13 @@ export const en = (() => {
         userNote: 'I only organize documents and drafts — I won’t file for you or calculate the tax owing.',
       },
       cat: { known: '{k}/{n} known', need: 'Information needed', decide: 'Helps you decide' },
-      six: { title: 'Six planning areas', sub: 'One household plan', meter: '{name} info completeness' },
+      six: { title: 'Six planning areas', sub: 'One household plan', meter: '{name} info completeness', more: p => `More areas (${p.n})`, less: 'Show fewer' },
+      segments: {
+        title: 'Your guide', sub: 'Pick one or both',
+        desc: { starter: 'Taxes and a first emergency fund come first', family: 'Several goals at once, education and protection come first' },
+        on: 'On', off: 'Off',
+        note: 'Switching only changes what comes first. Your numbers, plan and tasks stay as they are; anything the guide assumes is asked, not filled in.',
+      },
       strategy: {
         title: 'Where each pot of money goes', sub: 'General principles · no specific products',
         money: 'This money', when: 'When it’s needed', keep: 'A good home for it',
@@ -609,11 +622,38 @@ export const en = (() => {
     /* ---------- Right column (panel.js) ---------- */
     panel: {
       lv: { ok: 'OK', info: 'Info', warn: 'Heads-up', risk: 'Conflict' },
+      guide: { label: 'Guide: {guide}', change: 'Change', none: 'none' },
+      // SEG-02: the starting-out guide's two home cards
+      forYou: {
+        title: 'For you', sub: 'Starting out',
+        benefit: {
+          title: 'Money you only get if you file',
+          name: 'Canada Groceries and Essentials Benefit (CGEB)',
+          est: p => `About **${p.annual} a year** (${p.quarter} a quarter) for July 2026 – June 2027, based on your 2025 return.`,
+          unknown: 'How much depends on your income and family; CRA works it out after you file.',
+          underAge: 'You can usually get it from 19; CRA works it out after you file.',
+          notFiled: 'It only starts once your **2025 return** is filed — even with a small income. If you file late, CRA may still pay what you missed.',
+          filed: p => `Already paid this benefit year: ${p.dates}. The January and April 2027 dates are set by CRA.`,
+          unsure: 'Not sure if you filed? CRA My Account shows it.',
+          how: 'File with certified tax software or a free tax clinic. Monetra doesn’t file for you.',
+          next: 'Next deadline: April 30, 2027 (2026 return).',
+          source: p => `Estimate from CRA’s published amounts (2025 base year, checked ${p.date}). CRA decides the actual amount.`,
+          link: 'canada.ca: CGEB',
+          remind: 'Remind me to file', reminded: 'Reminder set',
+          task: 'File my 2025 tax return (certified software or a free tax clinic)',
+        },
+        ef: {
+          title: 'Your first emergency fund',
+          body: p => `Target **${p.target}** (${p.months} × ${p.amt} of essentials). Saved ${p.saved}, **${p.gap} to go**.`,
+          pace: p => `At ${p.monthly} a month: ${p.done}.`,
+          open: 'Talk about it',
+        },
+      },
       rules: { title: 'What I remember', sub: 'Rules you confirmed', from: p => `From ${p.topic} · ${p.date}` },
       profile: {
         title: 'Financial profile', done: 'Done', edit: 'Edit',
         income: 'Income / mo', spend: 'Spending / mo', free: 'Surplus / mo',
-        breakdown: 'Bills {fixed} · everyday {daily} · debt {debt} · after tax, incl. CCB',
+        breakdown: p => `Bills ${p.fixed} · everyday ${p.daily} · debt ${p.debt} · after tax${p.ccb ? ', incl. CCB' : ''}`,
       },
       draft: {
         title: '⏳ Changes not saved yet', sub: 'Preview the impact; nothing is saved until you confirm',
@@ -728,6 +768,17 @@ export const en = (() => {
       },
       hub: ['How did this month go?', 'Can I afford a laptop, a trip and a robot vacuum together?', 'Help me get ready for this year’s taxes', 'How much should my emergency fund be?'],
       sixChip: 'Show the six planning areas',
+      // Guides (SEG-01)
+      seg: {
+        name: { starter: 'Just me — starting out', family: 'A family with kids' },
+        text: 'Pick one or both. A guide changes which questions and areas come first — **not your numbers or your plan**.',
+        suggest: 'Your guide usually assumes **{to}**; you told me **{now}**. Want to change it? I’ll recheck your plan if you do.',
+        yes: 'Yes, change it', keep: 'Keep what I said',
+        applied: 'Updated: {what}. Rechecking your plan…',
+        gone: 'Your guide changed since I asked, so I left that as it was.',
+        reason: 'You changed who relies on your income',
+        what: { ef: { family: { self: 'it’s just you', kids: 'family relies on you', sole: 'you’re the main earner at home' } } },
+      },
       suggest: {
         purchase: ['Change the laptop budget to 1800', 'I’m still unsure', 'Compare options again'],
         emergency: ['How can I fill it faster?', 'Make it 6 months'],
@@ -787,7 +838,30 @@ export const en = (() => {
       // The 3 starter questions
       ob: {
         hello: 'Hi, I’m {coach}, your financial coach 👋\nFirst, **4 quick questions** — it takes a minute. No scores; I’ll just help you see where the gap is.',
-        q1: '**① Roughly how much do you have to spend each month?**\nMortgage or rent, bills, groceries, debt payments — the things you can’t skip. (In Canadian dollars)',
+        q0: 'Before we start: **which sounds more like you?** It decides which questions and areas I show first. It doesn’t change any numbers, and you can switch anytime.',
+        segBoth: 'A bit of both', segSkip: 'Skip',
+        segSet: p => (p.n ? 'Got it. You can change this anytime from **Guide** in the right panel.' : 'OK, I’ll show everything. You can pick a guide later from the right panel.'),
+        q1: '**① Roughly how much do you have to spend each month?**\n{ex} — the things you can’t skip. (In Canadian dollars)',
+        q1Ex: {
+          starter: 'Your share of rent, phone, groceries, transit, debt payments',
+          family: 'Mortgage or rent, childcare, bills, groceries, debt payments',
+          any: 'Mortgage or rent, bills, groceries, debt payments',
+        },
+        suggested: '{label} (suggested by your guide)',
+        // SEG-02
+        sampleQ: 'Want to try it with a sample? **Sam is 19**, started a part-time job last year, lives with family and has a first tax return to deal with. This replaces the sample family’s numbers; nothing you confirmed is touched.',
+        sampleUse: 'Use Sam’s numbers', sampleKeep: 'Keep the sample family',
+        sampleSet: 'OK, you’re Sam now: **{income}** a month after tax, **{spend}** of spending, **{free}** left each month.',
+        sampleKept: 'OK, keeping the sample family’s numbers.',
+        taxQ: '**Have you filed your taxes this year?** Some money only comes if you file — even with a small income.',
+        taxNo: 'Not yet', taxYes: 'Yes, I filed', taxUnsure: 'Not sure',
+        taxSet: {
+          no: 'Got it. I’ve put **“Money you only get if you file”** on your page on the right — it shows what filing could bring in and how to do it. I can’t file for you.',
+          yes: 'Nice! On your page I show what CRA should pay you, so you can check it when it arrives.',
+          unsure: 'No problem — I’ve put what filing could bring in on your page on the right. CRA My Account shows whether a return was filed.',
+        },
+        monthsOne: 'Start small: 1 month',
+
         about: 'About {amt}', aboutCalc: 'About {amt} (from the sample bills)', custom: 'I’ll type it in', skip: 'Skip — show me the sample',
         necSet: 'Got it: **{amt}** a month is your “baseline.” The emergency fund is there to protect it.',
         q2: '**② How stable is your household income?**',
@@ -1118,6 +1192,12 @@ export const en = (() => {
       change: {
         price: '{name} budget', month: 'When to buy {name}', saving: 'Monthly saving: {name}',
         efMonths: 'Emergency fund size', months: p => pl(p.n, 'month'),
+        monthly: '{name}: monthly cost after buying', debt: '{name}: monthly payment',
+      },
+      // #51: a card that fills in missing data
+      fill: {
+        complete: 'Fills in what was missing, so I can work out the numbers again',
+        partial: 'Fills in part of what’s missing; a few values are still needed before I can work out the numbers',
       },
       impact: {
         allOnTime: 'All on time with the original budget: {a} → {b}', fits: 'fits', short: 'short {amt} in {month}',

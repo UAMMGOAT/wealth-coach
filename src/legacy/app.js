@@ -16,7 +16,7 @@ import { inspectProfile, parseFinancialInput } from './data-contract';
 
 // 只在页面里用、不需要保存的界面状态
 // draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
-export const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, showDone: false, draft: {} };
+export const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, showDone: false, allAreas: false, draft: {} };
 
 export const App = (() => {
   const $ = id => document.getElementById(id);
@@ -254,6 +254,14 @@ export const App = (() => {
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
+    'areas-more': () => { UI.allAreas = !UI.allAreas; render(); },
+    // SEG-02: the user asked for a reminder to file; one open reminder at a time
+    'benefit-remind'() {
+      if (S().tasks.some(k => k.group === 'tax-file' && k.status === 'todo')) return;
+      addTask({ title: $t('panel.forYou.benefit.task'), due: U.daysFrom(DATA.NOW, 7), kind: 'reminder', thread: 'tax', group: 'tax-file' });
+      U.toast($t('panel.forYou.benefit.reminded'));
+    },
+    guide: () => { Coach.open('overview'); Coach.act('overview', 'guide'); },
     // #76: jump past the room; on a phone, switch to that tab first
     skip(el, e) {
       e?.preventDefault();

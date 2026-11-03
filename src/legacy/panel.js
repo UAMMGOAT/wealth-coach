@@ -11,6 +11,8 @@ import { UI } from './app';
 import { CalcUI } from './calc-ui';
 import { refMaker } from './calc-ref';
 import { inspectProfile, inspectFinancialData } from './data-contract';
+import { chosenSegments, splitModules } from './segments';
+import { CGEB, cgebEstimate } from './benefits';
 import { activeRules } from './memory';
 
 export const Panel = (() => {
@@ -34,7 +36,7 @@ export const Panel = (() => {
         <div class="tile"><span>${PR.spend}</span><b>${amt(cf.spend, 'cf.spend')}</b></div>
         <div class="tile tile-hero"><span>${PR.free}</span><b>${amt(cf.free, 'cf.free')}</b></div>
       </div>
-      <div class="breakdown">${$t('panel.profile.breakdown', { fixed: amt(cf.fixed, 'cf.fixed'), daily: amt(cf.daily, 'cf.daily'), debt: amt(cf.debt, 'cf.debt') })}</div>
+      <div class="breakdown">${$t('panel.profile.breakdown', { fixed: amt(cf.fixed, 'cf.fixed'), daily: amt(cf.daily, 'cf.daily'), debt: amt(cf.debt, 'cf.debt'), ccb: p.kidAge != null })}</div>
       <div class="accts">${Object.keys(a).map(k => `<span><em>${N[k]}</em><b>${acct(k)}</b></span>`).join('')}
         ${p.debts.filter(d => d.months > 0 || d.months == null).map(d => `<span><em>${$t('card.profile.debt', { name: d.name, n: d.months ?? '—' })}</em><b>${d.monthly == null || d.months == null ? '—' : `−${M(d.monthly * d.months)}`}</b></span>`).join('')}</div>
       ${UI.profileEdit || !ready ? editor(p) : ''}
@@ -128,13 +130,19 @@ export const Panel = (() => {
     </section>`;
   }
 
+  // The guide (SEG-01) picks which areas show by default; the rest are one click away, never hidden for good
   function six(s) {
+    const { shown, more } = splitModules(s, DATA.CATEGORIES, c => c.key), list = UI.allAreas ? [...shown, ...more] : shown;
+    const ids = chosenSegments(s), SG = $t('coach.seg.name');
+    const guide = ids.length ? ids.map(id => SG[id]).join(' + ') : $t('panel.guide.none');
     return `<section class="sec" data-k="sec-six">
       <div class="sec-h"><h3>${$t('card.six.title')}</h3><span class="muted small">${$t('card.six.sub')}</span></div>
-      <div class="six six-sm">${DATA.CATEGORIES.map(cat => {
+      <p class="muted small guide-line">${$t('panel.guide.label', { guide: U.esc(guide) })} · <button type="button" class="link small" data-action="guide">${$t('panel.guide.change')}</button></p>
+      <div class="six six-sm">${list.map(cat => {
         const k = cat.need.filter(([, f]) => f(s)).length;
         return `<button type="button" class="six-i" data-action="open" data-kind="${cat.thread}"><span class="six-ic">${cat.icon}</span><b>${cat.name}</b><em>${k}/${cat.need.length}</em>${Charts.meter(k / cat.need.length, 'var(--coach)', $t('card.six.meter', { name: cat.name }))}</button>`;
       }).join('')}</div>
+      ${more.length ? `<button type="button" class="link small" data-action="areas-more">${UI.allAreas ? $t('card.six.less') : $t('card.six.more', { n: more.length })}</button>` : ''}
     </section>`;
   }
 
@@ -177,6 +185,35 @@ export const Panel = (() => {
     </section>`;
   }
 
+  /* ---------- SEG-02: the starting-out guide's home cards: money you only get if you file, and a first emergency fund ---------- */
+  function forYou(s) {
+    if (!s.onboarded || !chosenSegments(s).includes('starter')) return '';
+    const FY = $t('panel.forYou'), B = FY.benefit, est = cgebEstimate(s), ly = s.tax.lastYear;
+    const amount = est.status === 'estimate' ? B.est({ annual: M(est.annual), quarter: U.money(est.quarterly, { cents: true }) }) : est.status === 'under-age' ? B.underAge : B.unknown;
+    const filed = ly?.filed === true;
+    const reminded = s.tasks.some(k => k.group === 'tax-file' && k.status === 'todo');
+    const benefit = `<div class="fy-card">
+        <h4>💵 ${B.title}</h4>
+        <p><b>${B.name}</b>. ${U.md(amount)}</p>
+        <p>${U.md(filed ? B.filed({ dates: CGEB.paid.map(d => U.fmtDate(d)).join(', ') }) : B.notFiled)}${ly?.filed == null ? ` ${B.unsure}` : ''}</p>
+        ${filed ? '' : `<p>${B.how} ${B.next}</p>`}
+        <p class="fine">${est.status === 'estimate' ? `${B.source({ date: U.fmtDate(CGEB.checkedOn) })} ` : ''}<a href="${CGEB.source}" target="_blank" rel="noopener">${B.link}</a></p>
+        ${filed ? '' : `<button type="button" class="btn btn-sm" data-action="benefit-remind"${reminded ? ' disabled' : ''}>${reminded ? B.reminded : B.remind}</button>`}
+      </div>`;
+    const e = Engine.currentEf(s), F = FY.ef;
+    const ef = `<div class="fy-card">
+        <h4>🛟 ${F.title}</h4>
+        <p>${U.md(F.body({ target: M(e.target), months: e.months, amt: M(e.necessary), saved: M(e.current), gap: M(e.gap) }))}</p>
+        ${Charts.meter(e.pct, 'var(--s1)', F.title)}
+        <p>${F.pace({ monthly: M(e.monthly), done: Engine.doneText(e.doneMonth) })}</p>
+        <button type="button" class="btn btn-sm" data-action="open" data-kind="emergency">${F.open}</button>
+      </div>`;
+    return `<section class="sec sec-foryou" data-k="sec-foryou">
+      <div class="sec-h"><h3>${FY.title}</h3><span class="muted small">${FY.sub}</span></div>
+      ${benefit}${ef}
+    </section>`;
+  }
+
   function render(s) {
     const changes = Object.entries(UI.draft).map(([path, to]) => ({ op: 'path', path, to }));
     const preview = changes.length ? Engine.withChanges(s, changes) : s;
@@ -184,7 +221,7 @@ export const Panel = (() => {
       return (changes.length ? draftBar(s, changes) : '') + profile(preview) +
         `<section class="sec" role="status"><h3>${$t('dataQuality.title')}</h3><p>${$t('dataQuality.incomplete')}</p></section>` + tasks(s) + foot();
     }
-    if (!changes.length) return profile(s, true) + alloc(s, true) + checks(s) + goals(s) + rules(s) + tasks(s) + six(s) + foot();
+    if (!changes.length) return forYou(s) + profile(s, true) + alloc(s, true) + checks(s) + goals(s) + rules(s) + tasks(s) + six(s) + foot();
     // 有未确认的改动时，画像、分配、检查和目标都显示预览（副本），任务仍是真实状态
     const v = Engine.withChanges(s, changes);
     return draftBar(s, changes) + profile(v) + alloc(v) + checks(v) + goals(v) + tasks(s) + six(s) + foot();
