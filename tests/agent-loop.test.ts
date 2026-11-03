@@ -31,7 +31,7 @@ const user = (text: string) => [{ type: 'text' as const, text }];
 
 describe('数字校验', () => {
   it('认得各种写法', () => {
-    expect(amountsIn('Save $1,800, about $5.1k, or 600 dollars; CA$11,100; −$600').map(a => a.value)).toEqual([1800, 5100, 600, 11100, 600]);
+    expect(amountsIn('Save $1,800, about $5.1k, or 600 dollars; CA$11,100; −$600').map(a => a.value)).toEqual([1800, 5100, 600, 11100, -600]);
     expect(amountsIn('3 months, 2027-04, 20%')).toEqual([]);
   });
 
