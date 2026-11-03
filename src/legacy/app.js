@@ -255,6 +255,12 @@ export const App = (() => {
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
     'areas-more': () => { UI.allAreas = !UI.allAreas; render(); },
+    // SEG-02: the user asked for a reminder to file; one open reminder at a time
+    'benefit-remind'() {
+      if (S().tasks.some(k => k.group === 'tax-file' && k.status === 'todo')) return;
+      addTask({ title: $t('panel.forYou.benefit.task'), due: U.daysFrom(DATA.NOW, 7), kind: 'reminder', thread: 'tax', group: 'tax-file' });
+      U.toast($t('panel.forYou.benefit.reminded'));
+    },
     guide: () => { Coach.open('overview'); Coach.act('overview', 'guide'); },
     // #76: jump past the room; on a phone, switch to that tab first
     skip(el, e) {

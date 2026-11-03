@@ -25,6 +25,7 @@ import { appendReconciliation, latestDecision, reconcileDecision, recordDecision
 import { markPlanHealth } from './plan-health';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
+import { canLoadSample, loadStarterSample } from './samples';
 import { purchasePlanTasks } from './plan-tasks';
 
 export const Coach = (() => {
@@ -394,6 +395,38 @@ export const Coach = (() => {
     setSeg(t, ids) {
       Store.set(s => { if (ids.length) setSegments(s, ids); else s.segments = null; });
       post(t.id, { text: $t('coach.ob.segSet', { n: ids.length }) });
+      // SEG-02: starting out on your own → offer the 19-year-old sample (only while nothing is confirmed)
+      if (ids.length === 1 && ids[0] === 'starter' && canLoadSample(S()) && S().sample !== 'starter') {
+        return post(t.id, { text: $t('coach.ob.sampleQ'), chips: [
+          { label: $t('coach.ob.sampleUse'), act: 'ob_sample', arg: 'starter' },
+          { label: $t('coach.ob.sampleKeep'), act: 'ob_sample', arg: 'keep' },
+        ] });
+      }
+      OB.afterSeg(t);
+    },
+    setSample(t, which) {
+      let loaded = false;
+      if (which === 'starter') Store.set(s => { loaded = loadStarterSample(s); });
+      if (loaded) {
+        const cf = Engine.cashflow(S().profile);
+        post(t.id, { text: $t('coach.ob.sampleSet', { income: M(cf.income), spend: M(cf.spend), free: M(cf.free) }) });
+      } else post(t.id, { text: $t('coach.ob.sampleKept') });
+      OB.afterSeg(t);
+    },
+    // the starting-out guide asks about taxes first (SEG-02); then the four questions
+    afterSeg(t) {
+      if (!chosenSegments(S()).includes('starter')) return OB.q1(t);
+      post(t.id, { text: $t('coach.ob.taxQ'), stage: 1, chips: [
+        { label: $t('coach.ob.taxNo'), act: 'ob_tax', arg: 'no' },
+        { label: $t('coach.ob.taxYes'), act: 'ob_tax', arg: 'yes' },
+        { label: $t('coach.ob.taxUnsure'), act: 'ob_tax', arg: 'unsure' },
+      ] });
+    },
+    setTax(t, a) {
+      Store.set(s => {
+        s.tax.lastYear = { year: 2025, netIncome: null, ...s.tax.lastYear, filed: a === 'yes' ? true : a === 'no' ? false : null };
+      });
+      post(t.id, { text: $t(`coach.ob.taxSet.${a}`) });
       OB.q1(t);
     },
     q1(t) {
@@ -442,6 +475,8 @@ export const Coach = (() => {
         { label: $t('coach.ob.monthsRec', { n: rec }), act: 'ob_months', arg: rec },
         rec > 1 ? { label: $t('coach.ob.monthsLess', { n: rec - 1 }), act: 'ob_months', arg: rec - 1 } : null,
         { label: $t('coach.ob.monthsMore', { n: rec + 2 }), act: 'ob_months', arg: rec + 2 },
+        // starting out: a first emergency fund can be one month (the SEG-02 sample confirms 1 month)
+        chosenSegments(S()).includes('starter') && rec > 2 ? { label: $t('coach.ob.monthsOne'), act: 'ob_months', arg: 1 } : null,
       ].filter(Boolean) });
     },
     setMonths(t, n) {
@@ -465,6 +500,8 @@ export const Coach = (() => {
     start(t) { S().onboarded ? post(t.id, { text: $t('coach.ov.welcome'), chips: hubChips() }) : OB.q0(t); },
     act(t, a, arg) {
       if (a === 'ob_seg') return OB.setSeg(t, arg);
+      if (a === 'ob_sample') return OB.setSample(t, arg);
+      if (a === 'ob_tax') return OB.setTax(t, arg);
       if (a === 'ob_nec') return OB.setNec(t, arg);
       if (a === 'ob_custom') { Store.set(() => { t.ctx.awaiting = 'nec'; }); return post(t.id, { text: $t('coach.ov.typeAmount') }); }
       if (a === 'ob_stab') return OB.setStab(t, arg);

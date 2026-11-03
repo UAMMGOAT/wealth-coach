@@ -49,7 +49,8 @@ export interface Profile {
   amountUnit: 'dollars';
   incomeBasis: 'net_monthly';
   household: string;
-  kidAge: number;
+  /** null: no children (the starting-out sample, SEG-02) */
+  kidAge: number | null;
   income: LineItem[];
   fixed: LineItem[];
   daily: LineItem[];
@@ -197,7 +198,13 @@ export interface State {
   active: string;
   /** 六类规划里补问到的信息，如 retire.age、edu.target */
   cats: Record<string, { age?: number; target?: number } & Record<string, unknown>>;
-  tax: { yearOk: boolean; province: string | null; drafted: boolean; docs: unknown[] };
+  tax: {
+    yearOk: boolean; province: string | null; drafted: boolean; docs: unknown[];
+    /** SEG-02: last year's return; filed is the user's answer to "have you filed this year?" (null: not asked) */
+    lastYear?: { year: number; filed: boolean | null; netIncome: number | null };
+  };
+  /** which sample household the demo runs on (SEG-02); missing means the family sample */
+  sample?: 'family' | 'starter';
   review: { done: boolean } & Record<string, unknown>;
   /** One-time writes (STATE-01). Missing in states saved before it; treated as empty. */
   events?: StateEvent[];
