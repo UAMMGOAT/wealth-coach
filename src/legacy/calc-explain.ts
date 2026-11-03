@@ -2,15 +2,16 @@
  * Read-only: recomputes with the engine from the state it is given, never stores anything.
  * If the inputs changed since the ref was made, the answer is "stale" rather than a new number under an old label.
  * Agent cards computed under assumptions (a priority order) are explained with Engine.withAssumptions(state, assume).
+ * "fact.<path>" refs are figures the user gave: they explain to their value and where it came from (a file, for DOC-01 imports).
  * Text comes from the calc section of en.js.
  */
 import { $t } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
 import { Engine } from './engine';
-import { FINANCIAL_CONTEXT, FinancialDataError, PLAN_HORIZON_MONTHS } from './data-contract';
+import { FINANCIAL_CONTEXT, FinancialDataError, PLAN_HORIZON_MONTHS, inspectProfile, requireReady } from './data-contract';
 import { ENGINE_VERSION, familyOf, fingerprint, parseCalcRef, refMaker, type CalcRef } from './calc-ref';
-import type { State } from './types';
+import type { FactSource, State } from './types';
 
 export type CalcUnit = 'CAD' | 'month' | 'months';
 /** fact: an amount the user gave; setting: a choice the user made; rule: a default from the app's rules; calc: computed (has a ref) */
@@ -32,6 +33,8 @@ export interface CalcExplanation {
   key: string | null;
   /** stale: the inputs changed since the ref was made; unknown: not a ref this engine makes; needs_info: data incomplete */
   status: 'ok' | 'stale' | 'unknown' | 'needs_info';
+  /** fact or setting when the number is a figure the user gave (a fact.<path> ref); absent for calculations */
+  kind?: TermKind;
   label: string;
   value: number | string | null;
   unit: CalcUnit;
@@ -43,7 +46,7 @@ export interface CalcExplanation {
   basis: { currency: string; amountUnit: string; incomeBasis: string };
 }
 
-type Body = Pick<CalcExplanation, 'label' | 'value' | 'unit' | 'formula' | 'terms'> & { notes?: string[] };
+type Body = Pick<CalcExplanation, 'label' | 'value' | 'unit' | 'formula' | 'terms'> & { notes?: string[]; kind?: TermKind };
 type Mk = (key: string) => CalcRef;
 
 const C = (k: string, p?: Record<string, unknown>) => $t(`calc.${k}`, p);
@@ -57,6 +60,9 @@ function items(group: 'income' | 'fixed' | 'daily', s: State, filter: (x) => boo
 }
 const debtTerms = (s: State, m = 0) => s.profile.debts.map((d, i) => ({ d, i })).filter(({ d }) => m < d.months)
   .map(({ d, i }) => money(C('term.debt', { name: d.name, n: d.months }), d.monthly, 'fact', { source: `profile.debts.${i}.monthly` }));
+// With "after the debt ends, its payment goes to the emergency fund" switched on
+const debtFreed = (s: State) => (s.profile.ef.afterDebt ? s.profile.debts.filter(d => d.months > 0) : [])
+  .map(d => money(C('term.debtFreed', { name: d.name, month: ML(U.addMonths(DATA.START, d.months)) }), d.monthly, 'setting', { source: 'profile.ef.afterDebt' }));
 
 function cashflowKey(key: string, s: State, mk: Mk): Body | null {
   const cf = Engine.cashflow(s.profile), p = s.profile;
@@ -67,6 +73,19 @@ function cashflowKey(key: string, s: State, mk: Mk): Body | null {
     case 'cf.daily': return sum(cf.daily, items('daily', s));
     case 'cf.essential': return sum(cf.essential, items('daily', s, x => x.essential));
     case 'cf.debt': return sum(cf.debt, debtTerms(s));
+    case 'cf.spend': return {
+      label: C('label.cf.spend'), value: cf.spend, unit: 'CAD', formula: C('formula.spend'),
+      terms: [
+        money(C('label.cf.fixed'), cf.fixed, 'calc', { ref: mk('cf.fixed') }),
+        money(C('label.cf.daily'), cf.daily, 'calc', { ref: mk('cf.daily') }),
+        money(C('label.cf.debt'), cf.debt, 'calc', { ref: mk('cf.debt') }),
+      ],
+    };
+    case 'cf.accounts': {
+      requireReady(inspectProfile(p));   // an unknown balance isn't zero
+      const keys = Object.keys(p.accounts);
+      return sum(U.sum(keys, k => p.accounts[k]), keys.map(k => money(p.accountNames?.[k] ?? k, p.accounts[k], 'fact', { source: `profile.accounts.${k}` })));
+    }
     case 'cf.free': return {
       label: C('label.cf.free'), value: cf.free, unit: 'CAD', formula: C('formula.free'),
       terms: [
@@ -144,9 +163,7 @@ function efKey(key: string, s: State, mk: Mk): Body | null {
         money(C('label.ef.target'), e.target, 'calc', { ref: mk('ef.target') }),
       ];
       const notes = [C('note.noGrowth')];
-      if (p.ef.afterDebt) p.debts.filter(d => d.months > 0).forEach(d => {
-        terms.push(money(C('term.debtFreed', { name: d.name, month: ML(U.addMonths(DATA.START, d.months)) }), d.monthly, 'setting', { source: 'profile.ef.afterDebt' }));
-      });
+      terms.push(...debtFreed(s));
       if (e.adjustment) {
         const less = Math.min(e.adjustment.amount, p.alloc.ef);
         terms.push(money(C('term.planCut', { id: s.plan.scenario, n: e.adjustment.months }), less, 'setting', { source: 'plan.efCut' }));
@@ -205,6 +222,10 @@ function purchaseKey(key: string, s: State, mk: Mk): Body | null {
     label: C('label.ind.total'), value: ind.total, unit: 'CAD', formula: C('formula.sum'),
     terms: items.map(it => money(it.name, it.price, 'fact', { source: `purchases.${it.id}.price` })),
   };
+  if (key === 'ind.monthly') return {
+    label: C('label.ind.monthly'), value: sc.totals.monthly, unit: 'CAD', formula: C('formula.sum'),
+    terms: items.map(it => money(it.name, it.monthly || 0, 'fact', { source: `purchases.${it.id}.monthly` })),
+  };
   if (key === 'ind.short') {
     const b = shortfall(s, Engine.simulate(s, { sched: ind.sched }), Engine.simulate(s, {}), mk, C('label.ind.short'));
     return b.value ? { ...b, notes: [...(b.notes || []), C('note.sameAsA')] } : b;
@@ -234,14 +255,79 @@ function purchaseKey(key: string, s: State, mk: Mk): Body | null {
     return { label: C('label.sc.fundFirst', { n: x.efCut.months }), value: rest + less, unit: 'CAD', formula: C('formula.fundFirst'),
       terms: [money(C('label.sc.fund'), rest, 'calc', { ref: mk('sc.fund') }), money(C('term.lessPerMonth'), less, 'rule')] };
   }
-  const im = /^item\.([A-Za-z0-9_-]+)\.price$/.exec(what);
+  // The cut the engine searched for: the smallest total that gets every purchase on time (Engine buildScenarios)
+  if (what === 'cut' && x.efCut) return {
+    label: C('label.sc.cut', { id: x.id }), value: x.efCut.amount, unit: 'CAD', formula: C('formula.cut'),
+    terms: [
+      money(C('label.ef.monthly'), p.alloc.ef, 'setting', { source: 'profile.alloc.ef' }),
+      { label: C('term.cutMonths'), value: x.efCut.months, unit: 'months', kind: 'rule' },
+      money(C('label.sc.paused', { id: x.id }), x.paused, 'calc', { ref: mk(`sc.${x.id}.paused`) }),
+    ],
+    notes: [C('note.cutSearch')],
+  };
+  if (what === 'efDone') {
+    const e = Engine.ef(p), value = x.efTargetMonth;
+    const terms: CalcTerm[] = [
+      money(C('label.ef.current'), e.current, 'calc', { ref: mk('ef.current') }),
+      money(C('label.ef.monthly'), p.alloc.ef, 'calc', { ref: mk('ef.monthly') }),
+      money(C('label.ef.target'), e.target, 'calc', { ref: mk('ef.target') }),
+      ...debtFreed(s),
+    ];
+    if (x.efCut) terms.push(money(C('term.optionCut', { id: x.id, n: x.efCut.months }), x.efCut.amount, 'calc', { ref: mk(`sc.${x.id}.cut`) }));
+    const notes = [C('note.noGrowth')], b = sc.base.efTargetIdx;
+    if (x.efDelay > 0 && b != null && b >= 0) notes.push(C('note.efWithout', { month: ML(U.addMonths(DATA.START, b)) }));
+    return { label: C('label.sc.efDone', { id: x.id }), value, unit: 'month',
+      formula: C(value === 'done' ? 'formula.reached' : value ? 'formula.done' : 'formula.notInOptions', { n: PLAN_HORIZON_MONTHS }), terms, notes };
+  }
+  const im = /^item\.([A-Za-z0-9_-]+)\.(price|saving)$/.exec(what);
   const it = im && x.items.find(i => i.id === im[1]);
+  if (it && im[2] === 'saving') return it.reduced
+    ? { label: C('label.sc.saving', { name: it.name }), value: it.basePrice - it.price, unit: 'CAD', formula: C('formula.saving'),
+      terms: [money(C('term.original'), it.basePrice, 'fact', { source: `purchases.${it.id}.price` }), money(C('term.cheaper', { note: it.cheaperNote || '' }), it.price, 'fact', { source: `purchases.${it.id}.cheaper.price` })] }
+    : null;
   if (it) return it.reduced
     ? { label: C('label.sc.item', { name: it.name }), value: it.price, unit: 'CAD', formula: C('formula.cheaper'),
       terms: [money(C('term.cheaper', { note: it.cheaperNote || '' }), it.price, 'fact', { source: `purchases.${it.id}.cheaper.price` }), money(C('term.original'), it.basePrice, 'fact', { source: `purchases.${it.id}.price` })] }
     : { label: C('label.sc.item', { name: it.name }), value: it.price, unit: 'CAD', formula: C('formula.price'),
       terms: [money(it.name, it.price, 'fact', { source: `purchases.${it.id}.price` })] };
   return null;
+}
+
+/* ---------- figures the user gave: fact.<path> ---------- */
+// The paths are the same as CalcTerm.source, so an input of a calculation can be opened on its own
+const FACT_PATHS = [
+  /^profile\.accounts\.(checking|ef|edu|retire)$/, /^profile\.alloc\.(ef|edu|retire)$/, /^profile\.bufferMin$/,
+  /^profile\.(income|fixed|daily)\.\d+\.amount$/, /^profile\.debts\.\d+\.monthly$/,
+  /^purchases\.[A-Za-z0-9_-]+\.(price|monthly|cheaper\.price)$/,
+];
+/** The fact.<path> key for an input's source path, or null when that path can't be explained on its own */
+export const factKey = (path?: string): string | null => (path && FACT_PATHS.some(re => re.test(path)) ? `fact.${path}` : null);
+
+const fromFile = (src?: FactSource) => (src?.type === 'file'
+  ? [C('note.fromFile', { file: src.file, row: src.row, column: src.column, date: U.fmtDate(src.confirmedAt.slice(0, 10)) })] : []);
+
+function factBody(path: string, s: State): Body | null {
+  if (!factKey(path)) return null;
+  const p = s.profile, parts = path.split('.');
+  const fact = (label: string, value: number | null, kind: TermKind, notes: string[] = []): Body =>
+    ({ kind, label, value, unit: 'CAD', formula: C(kind === 'fact' ? 'formula.yourFigure' : 'formula.yourChoice'), terms: [], notes });
+  if (parts[0] === 'purchases') {
+    const it = s.purchases.find(x => x.id === parts[1]);
+    if (!it) return null;
+    const field = parts.slice(2).join('.');
+    const value = field === 'price' ? it.price : field === 'monthly' ? it.monthly ?? 0 : it.cheaper?.price ?? null;
+    return fact(C(`fact.${field === 'cheaper.price' ? 'cheaper' : field}`, { name: it.name }), value, 'fact');
+  }
+  const [, group, at, field] = parts;
+  if (group === 'accounts') return fact(p.accountNames?.[at] ?? at, p.accounts[at], 'fact');
+  if (group === 'alloc') return fact(C('term.saving', { name: $t(`engine.names.${at}`) }), p.alloc[at], 'setting');
+  if (group === 'bufferMin') return fact(C('term.buffer'), p.bufferMin, 'setting');
+  if (group === 'debts') {
+    const d = p.debts[Number(at)];
+    return d ? fact(C('fact.debtMonthly', { name: d.name }), d.monthly, 'fact', fromFile(d.source)) : null;
+  }
+  const item = p[group]?.[Number(at)];
+  return item && field === 'amount' ? fact(item.name, item.amount, 'fact', fromFile(item.source)) : null;
 }
 
 /** Explain a calcRef against the current state (or a state with the card's assumptions applied). */
@@ -258,8 +344,10 @@ export function explainCalc(s: State, ref: string): CalcExplanation {
   const mk = refMaker(s);
   try {
     const family = familyOf(key);
-    const body = family === 'cf' ? cashflowKey(key, s, mk) : family === 'ef' ? efKey(key, s, mk) : purchaseKey(key, s, mk);
+    const body = key.startsWith('fact.') ? factBody(key.slice(5), s)
+      : family === 'cf' ? cashflowKey(key, s, mk) : family === 'ef' ? efKey(key, s, mk) : purchaseKey(key, s, mk);
     if (!body) return { ...head, ...empty, key, status: 'unknown', notes: [C('note.unknown')] };
+    if (body.value == null && body.kind) return { ...head, ...empty, key, kind: body.kind, label: body.label, status: 'needs_info', notes: [C('note.needsInfo', { fields: key.slice(5) })] };
     return { ...head, key, status: 'ok', ...body, notes: body.notes ?? [] };
   } catch (e) {
     if (e instanceof FinancialDataError) return { ...head, ...empty, key, status: 'needs_info', notes: [C('note.needsInfo', { fields: [...e.readiness.missingFields, ...e.readiness.invalidFields].join(', ') })] };
