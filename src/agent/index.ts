@@ -8,7 +8,8 @@ import { U } from '../legacy/util';
 import { Store } from '../legacy/store';
 import { Coach } from '../legacy/coach';
 import { stampCard } from '../legacy/state-guard';
-import type { Assumptions, Thread } from '../legacy/types';
+import { fingerprint } from '../legacy/calc-ref';
+import type { Assumptions, State, Thread } from '../legacy/types';
 import { LIMITS, type CoachStatus, type TextBlock } from '../../shared/coach-api';
 import { isToolName, parseToolInput } from '../../shared/tools';
 import { CoachApiError, callCoach, getStatus } from './api';
@@ -52,19 +53,25 @@ export const Agent = (() => {
   // 每轮开头一行：用户在哪个事项里（系统提示词里解释了 [app] 行）
   const contextLine = (t: Thread): TextBlock => ({ type: 'text', text: `[app] Topic: ${t.icon} ${t.title} (${t.kind})` });
 
-  function execute(name: string, raw: unknown, ctx: { assume: Assumptions | null }): Executed {
+  // #95: one turn works from one snapshot of the data, taken when it starts. Tools compute from it and the cards it
+  // posts are stamped with it, so if the user changes something while the model is answering, those cards come out
+  // stale (and can't be confirmed) instead of pairing old numbers with the new fingerprint.
+  interface TurnCtx { assume: Assumptions | null; snap: State }
+  const changedSince = (snap: State) => (['sc', 'ef'] as const).some(f => fingerprint(f, snap) !== fingerprint(f, Store.s));
+
+  function execute(name: string, raw: unknown, ctx: TurnCtx): Executed {
     if (!isToolName(name)) return { content: `Error: there is no tool called "${name}".`, isError: true };
     const parsed = parseToolInput(name, raw);
     if ('error' in parsed) return { content: `Error: invalid input for ${name}.\n${parsed.error}`, isError: true };
     try {
       // 工具拿到的是副本：模型的工具写不了真实数据
-      const outcome = runTool(name, parsed.input, { state: structuredClone(Store.s), assume: ctx.assume });
+      const outcome = runTool(name, parsed.input, { state: structuredClone(ctx.snap), assume: ctx.assume });
       if (outcome.assume !== undefined) ctx.assume = outcome.assume;
       return { content: JSON.stringify(outcome.result), isError: false, outcome };
     } catch (e) {
       if (e instanceof ToolError) return { content: `Error: ${e.message}`, isError: true };
       // #51: incomplete data is not a failure; the model learns what's missing and asks the user
-      if (e instanceof FinancialDataError) return { content: JSON.stringify(needsInfoResult(Store.s)), isError: false };
+      if (e instanceof FinancialDataError) return { content: JSON.stringify(needsInfoResult(ctx.snap)), isError: false };
       console.error('[agent] tool failed:', name, e);
       return { content: `Error: ${name} failed inside the app. Don’t guess the result; tell the user this step didn’t work.`, isError: true };
     }
@@ -78,7 +85,7 @@ export const Agent = (() => {
   const CARD_STEP = { scenarios: { stage: 3 }, cashflow: { stage: 4 }, confirm: { stage: 5, status: 'waiting' }, adjust: { stage: 5, status: 'waiting' } };
 
   // 回答、卡片和对话在同一次 Store.set 里写进去：中途刷新也不会出现“模型说了、页面没显示”
-  function present(tid: string, r: TurnResult, assume: Assumptions | null) {
+  function present(tid: string, r: TurnResult, assume: Assumptions | null, snap: State) {
     const trace = r.outcomes.flatMap(o => (o.trace ? [o.trace] : []));
     const choices = [...r.outcomes].reverse().find(o => o.choices)?.choices;
     const cards = unique(r.outcomes.flatMap(o => o.cards || []));
@@ -88,6 +95,8 @@ export const Agent = (() => {
     else if (r.text) list.push({ trace, text: r.text, ai: true, ...(status.replay === 'replay' && { replay: true }), chips: choices?.map(label => ({ label, act: 'ai', arg: label })) });
     else if (!cards.length) list.push({ trace, text: $t('agent.empty') });
     cards.forEach((card, i) => list.push({ card, ...CARD_STEP[card.type], ...(i === 0 && !list.length && { trace }) }));
+    // the data changed while the model was answering: say the answer used the earlier numbers
+    if (r.outcomes.length && changedSince(snap)) list.push({ role: 'note', text: $t('agent.changedDuring') });
 
     Store.set(s => {
       const t = s.threads[tid];
@@ -103,7 +112,7 @@ export const Agent = (() => {
       }
       for (const { stage, status, ...m } of list) {
         // STATE-01: cards the model posts are stamped like the rule-based ones, so they can go stale too
-        if (m.card) stampCard(m.card as Card, s);
+        if (m.card) stampCard(m.card as Card, snap);
         t.messages.push({ id: U.uid('m'), role: 'coach', ...m });
         if (stage != null) t.stage = stage as number;
         if (status) t.status = status as string;
@@ -117,7 +126,7 @@ export const Agent = (() => {
     return enqueue(tid, async () => {
       const t = Store.s.threads[tid];
       if (!t) return true;
-      const ctx = { assume: (t.ctx.aiAssume as Assumptions | undefined) ?? null };
+      const ctx: TurnCtx = { assume: (t.ctx.aiAssume as Assumptions | undefined) ?? null, snap: structuredClone(Store.s) };
       Store.set(s => { s.threads[tid].typing = true; });
       try {
         // 给这一轮留出余地：最多十几条消息、几十 KB 的工具结果
@@ -127,7 +136,7 @@ export const Agent = (() => {
           exec: (name, input) => execute(name, input, ctx),
         }, status.maxToolRounds);
         if (r.verdict !== 'ok') console.warn(`[agent] number check: ${r.verdict}`, r.unknown);
-        present(tid, r, ctx.assume);
+        present(tid, r, ctx.assume, ctx.snap);
         const open = [...r.outcomes].reverse().find(o => o.open)?.open;
         if (open) { await U.wait(400); Coach.open(open); }
         return true;
