@@ -1131,7 +1131,7 @@ export const Coach = (() => {
     if (m.role === 'user') return `<div class="msg msg-user${cls}" data-k="${m.id}"><div class="bubble">${U.esc(m.text)}</div></div>`;
     if (m.role === 'note') return `<div class="msg msg-note${cls}" data-k="${m.id}">${U.md(m.text)}</div>`;
     // 模型写的文字标 “AI”
-    const ai = m.ai ? `<span class="ai-tag" data-tip="${U.esc($t('agent.tagTip'))}" tabindex="0">${$t('agent.tag')}</span>` : '';
+    const ai = m.ai ? `<span class="ai-tag" data-tip="${U.esc($t(m.replay ? 'agent.tagReplayTip' : 'agent.tagTip'))}" tabindex="0">${$t(m.replay ? 'agent.tagReplay' : 'agent.tag')}</span>` : '';
     return `<div class="msg msg-coach${cls}" data-k="${m.id}"><div class="coach-face" aria-hidden="true">${FACE}</div><div class="msg-body">
       ${m.trace && m.trace.length ? traceHTML(m.trace) : ''}
       ${m.text ? `<div class="bubble">${ai}${U.md(m.text)}</div>` : ''}

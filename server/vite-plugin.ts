@@ -40,9 +40,11 @@ export function coachApi(env: Record<string, string>): Plugin {
     name: 'coach-api',
     configureServer(server) {
       server.middlewares.use('/api/coach', handler);
-      server.config.logger.info(config.apiKey && config.model
-        ? `  AI coach: ${config.model}${config.baseURL ? ` via ${new URL(config.baseURL).host}` : ''}`
-        : '  AI coach: off (set LLM_API_KEY and LLM_MODEL in .env.local)');
+      server.config.logger.info(config.replay === 'replay'
+        ? `  AI coach: replaying ${config.replayFile} (no model calls)`
+        : config.apiKey && config.model
+          ? `  AI coach: ${config.model}${config.baseURL ? ` via ${new URL(config.baseURL).host}` : ''}${config.replay === 'record' ? ` — recording to ${config.replayFile}` : ''}`
+          : '  AI coach: off (set LLM_API_KEY and LLM_MODEL in .env.local)');
     },
     configurePreviewServer(server) {
       server.middlewares.use('/api/coach', handler);

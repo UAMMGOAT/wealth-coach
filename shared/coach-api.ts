@@ -35,6 +35,8 @@ export interface CoachStatus {
   model: string | null;
   /** 前端工具循环最多几轮（LLM_MAX_TOOL_ROUNDS，默认 6） */
   maxToolRounds: number;
+  /** #16: 'replay' means replies come from a recorded run, and the page says so; 'record' means this run is being recorded */
+  replay?: 'record' | 'replay' | null;
 }
 
 export const LIMITS = {

@@ -147,6 +147,8 @@ export interface Message {
   trace?: TraceItem[];
   /** 文字由语言模型写的（标 “AI”） */
   ai?: boolean;
+  /** the AI reply came from a recorded run (#16) */
+  replay?: boolean;
 }
 
 /** 一个事项（对话标签页） */
