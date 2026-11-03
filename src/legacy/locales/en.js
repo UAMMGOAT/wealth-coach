@@ -42,10 +42,12 @@ export const en = (() => {
       regionPill: '🇨🇦 Canada · CAD',
       regionTip: 'Region: Canada · All amounts in Canadian dollars (CAD)',
       protoPill: 'Fictional data · Rule-based coach · Not investment advice',
+      protoPillShort: 'Demo · Rules',
       skipsAria: 'Skip links', skipChat: 'Skip to the conversation', skipPlan: 'Skip to your plan and tasks',
       protoTip: 'An interactive prototype with fictional data: the calculations and points are real, but the coach’s replies are rule-based — no real AI, bank or CRA connection.',
       pointsTip: 'Points only decorate your room and can’t be exchanged for cash',
       langTip: 'Switching language reloads the page; each language keeps its own demo progress',
+      taskDropped: '{name} was removed from your purchases, so this task is closed. Add it back and confirm a plan to get new tasks.',
       reset: 'Reset demo',
       resetConfirm: 'Reset the demo? All conversations, plans, reminders and points will be cleared.',
       tabsAria: 'Switch section',
@@ -69,6 +71,7 @@ export const en = (() => {
         note: 'Planned budget: {amt}. Enter what you actually paid and I’ll update your balance from your record.',
         amount: 'Amount paid (CAD)', date: 'Date paid', monthly: 'Monthly follow-on cost (0 if none)',
         wont: 'This only records it — no money is moved and no other account is touched.',
+        stale: 'Your plan is out of date. You can still record what you actually bought; afterwards, compare the options again so the rest of the plan fits.',
         follow: 'follow-on costs',
         cancel: 'Not bought yet', ok: 'Save record',
       },
@@ -177,6 +180,13 @@ export const en = (() => {
           trip: { name: 'Family trip', why: 'Visiting the grandparents with our kid in April' },
           robot: { name: 'Robot vacuum', monthlyNote: 'filters and brushes', why: 'Saves half an hour of cleaning a day' },
         },
+      },
+      // SEG-02: the second sample, 19 and filing taxes for the first time (FLOWS-AND-ACCEPTANCE §1)
+      starter: {
+        userName: 'Sam',
+        household: 'Just me · living with family',
+        names: { i1: 'Part-time pay (after tax)', f1: 'Phone', d1: 'Share of rent & food at home', d3: 'Going out & shopping' },
+        accounts: { ef: 'First emergency fund', edu: 'RESP education', retire: 'RRSP retirement' },
       },
     },
 
@@ -516,6 +526,34 @@ export const en = (() => {
         on: 'On', off: 'Off',
         fine: 'These only change what I suggest first and how much I explain. The numbers stay the same for everyone with the same finances.',
       },
+      // NUM-02: at most three numbers to check first in a review
+      keyChecks: {
+        title: 'Check these first', asOf: 'As of {date}', reached: 'Reached', was: '(was {was})',
+        kind: { pending: 'Waiting for your OK', unrecorded: 'Not recorded', forecast: 'Forecast', confirmed: 'You gave this', estimate: 'Planned price' },
+        label: { pending: '{name} (from {file})', income: 'Monthly income after tax', price: '{name}: price' },
+        why: {
+          pending: 'Read from a file and not confirmed yet, so it isn’t counted. Use it or skip it on the import card.',
+          unrecorded: 'Its month has passed and nothing was recorded. If it happened, record the real amount so the plan is based on it.',
+          moved: 'Changed the most since you decided. {reason}',
+          income: 'Every date in the plan rests on it. If it is off, all of them move.',
+          price: 'The biggest amount still to pay, and a planned price rather than a quote. If the real price differs, the purchases after it move.',
+        },
+        note: 'Picked by how much each number changes the plan and how sure we are of it. At most three.',
+      },
+      import: {
+        title: 'From {file}', note: 'Nothing is used until you confirm it',
+        now: 'Now', file: 'In the file', new: 'new item', ok: 'Use', no: 'Skip',
+        where: 'row {row}, column {col}',
+        group: { income: 'Income', fixed: 'Bill', daily: 'Everyday spending', debts: 'Debt payment' },
+        status: { pending: 'Waiting', confirmed: '✓ Used', rejected: '— Skipped' },
+        flag: '⚠️ This text reads like an instruction. It is kept as plain text and never followed; only the amount can be used.',
+        all: p => `Use ${p.n === 1 ? 'it' : `all ${p.n}`}`, rest: 'Skip the rest',
+        skipped: p => `${p.n === 1 ? '1 row' : `${p.n} rows`} couldn’t be read`,
+        issue: 'Row {row}, column {col}: {why}',
+        why: { unknown_type: 'the type isn’t income, bill, everyday or debt', invalid_amount: 'the amount isn’t a number of 0 or more', missing_amount: 'no amount', missing_name: 'no item name' },
+        done: '✅ All lines handled',
+        fine: 'Each value you use goes into your profile with this file and row as its source; tap an amount in the profile to see it. No money moves.',
+      },
       memory: { title: 'Remember this for every topic?', note: 'Only kept if you confirm', ok: 'Remember', no: 'Not now', done: '✅ Remembered', skipped: '↩︎ Not remembered' },
       stress: {
         title: 'If investments drop {n}%',
@@ -588,6 +626,7 @@ export const en = (() => {
       stale: { note: 'The numbers behind this card changed after it was shown, so it can’t be confirmed as it is.', btn: 'See the updated numbers' },
       confirm: {
         title: 'Waiting for your OK', note: 'Nothing is saved until you confirm',
+        savedPurchase: 'Option {id} — its tasks are in your list on the right', savedEf: 'Emergency fund plan saved, with its check-in reminder',
         schedule: 'Schedule by option <b>{id} · {name}</b>: {items}', tbd: 'TBD', itemSep: ' · ',
         fund: p => (p.first ? `${p.first}/mo for the first ${pl(p.months, 'month')}, then ${p.amt}/mo, goes into the “purchase fund” (kept in a HISA)` : `The unallocated ${p.amt} of each month’s surplus goes into the “purchase fund” (kept in a HISA)`),
         cut: '{cut}; back to normal from {month}',
@@ -644,7 +683,13 @@ export const en = (() => {
         userNote: 'I only organize documents and drafts — I won’t file for you or calculate the tax owing.',
       },
       cat: { known: '{k}/{n} known', need: 'Information needed', decide: 'Helps you decide' },
-      six: { title: 'Six planning areas', sub: 'One household plan', meter: '{name} info completeness' },
+      six: { title: 'Six planning areas', sub: 'One household plan', meter: '{name} info completeness', more: p => `More areas (${p.n})`, less: 'Show fewer' },
+      segments: {
+        title: 'Your guide', sub: 'Pick one or both',
+        desc: { starter: 'Taxes and a first emergency fund come first', family: 'Several goals at once, education and protection come first' },
+        on: 'On', off: 'Off',
+        note: 'Switching only changes what comes first. Your numbers, plan and tasks stay as they are; anything the guide assumes is asked, not filled in.',
+      },
       strategy: {
         title: 'Where each pot of money goes', sub: 'General principles · no specific products',
         money: 'This money', when: 'When it’s needed', keep: 'A good home for it',
@@ -667,14 +712,42 @@ export const en = (() => {
     /* ---------- Right column (panel.js) ---------- */
     panel: {
       lv: { ok: 'OK', info: 'Info', warn: 'Heads-up', risk: 'Conflict' },
+      guide: { label: 'Guide: {guide}', change: 'Change', none: 'none' },
+      // SEG-02: the starting-out guide's two home cards
+      forYou: {
+        title: 'For you', sub: 'Starting out',
+        benefit: {
+          title: 'Money you only get if you file',
+          name: 'Canada Groceries and Essentials Benefit (CGEB)',
+          est: p => `About **${p.annual} a year** (${p.quarter} a quarter) for July 2026 – June 2027, based on your 2025 return.`,
+          unknown: 'How much depends on your income and family; CRA works it out after you file.',
+          underAge: 'You can usually get it from 19; CRA works it out after you file.',
+          notFiled: 'It only starts once your **2025 return** is filed — even with a small income. If you file late, CRA may still pay what you missed.',
+          filed: p => `Already paid this benefit year: ${p.dates}. The January and April 2027 dates are set by CRA.`,
+          unsure: 'Not sure if you filed? CRA My Account shows it.',
+          how: 'File with certified tax software or a free tax clinic. Monetra doesn’t file for you.',
+          next: 'Next deadline: April 30, 2027 (2026 return).',
+          source: p => `Estimate from CRA’s published amounts (2025 base year, checked ${p.date}). CRA decides the actual amount.`,
+          link: 'canada.ca: CGEB',
+          remind: 'Remind me to file', reminded: 'Reminder set',
+          task: 'File my 2025 tax return (certified software or a free tax clinic)',
+        },
+        ef: {
+          title: 'Your first emergency fund',
+          body: p => `Target **${p.target}** (${p.months} × ${p.amt} of essentials). Saved ${p.saved}, **${p.gap} to go**.`,
+          pace: p => `At ${p.monthly} a month: ${p.done}.`,
+          open: 'Talk about it',
+        },
+      },
       rules: {
         title: 'My coach', edit: 'Change', from: p => `From ${p.topic} · ${p.date}`,
         tradeoff: 'When money is short:', depth: 'Explanations:', none: 'No rules yet. You can add them on the card, or when a topic offers one.',
       },
       profile: {
-        title: 'Financial profile', done: 'Done', edit: 'Edit',
+        title: 'Financial profile', done: 'Done', edit: 'Edit', import: 'Import CSV',
+        waiting: p => `${p.n === 1 ? '1 value' : `${p.n} values`} from a file ${p.n === 1 ? 'is' : 'are'} waiting for your OK — not counted yet`,
         income: 'Income / mo', spend: 'Spending / mo', free: 'Surplus / mo',
-        breakdown: 'Bills {fixed} · everyday {daily} · debt {debt} · after tax, incl. CCB',
+        breakdown: p => `Bills ${p.fixed} · everyday ${p.daily} · debt ${p.debt} · after tax${p.ccb ? ', incl. CCB' : ''}`,
       },
       draft: {
         title: '⏳ Changes not saved yet', sub: 'Preview the impact; nothing is saved until you confirm',
@@ -697,20 +770,35 @@ export const en = (() => {
         title: 'Goals & wishes', meter: '{name} progress',
         bought: 'Bought ✓', planned: 'Planned · {month}', intent: 'Wish · by {month}', then: ' · then +{amt}/mo',
         wishes: 'Purchase wishes', shared: p => `shared purchase fund${p.id ? ` · option ${p.id}` : ''}`, none: 'No purchase wishes',
+        review: '⚠️ Needs review · latest numbers say {month}', reviewCant: '⚠️ Needs review · no longer fits in 3 years',
       },
       tasks: {
         title: 'Tasks & reminders', add: '+ Reminder', export: 'Export calendar',
+        review: '⚠️ Plan out of date · needs review',
         snoozed: 'snoozed {n}×', doneN: 'done {n}×', doneAria: 'Complete: {title}', snooze: 'Snooze 1 day', chat: 'Talk to the coach',
         empty: 'No tasks yet. Once you confirm a plan, the coach will break it into small steps here.',
         toggle: p => `${p.show ? 'Hide' : 'Show'} completed (${p.n})`,
         fine: 'Reminders live in this browser: they pop up while the page is open, but not after it’s closed. You can export them to your calendar.',
       },
       foot: 'An interactive prototype with fictional data: the calculations and points are real, but the coach’s replies are rule-based — no real AI, bank or CRA connection. Timelines ignore interest, investment returns and inflation. Amounts are in Canadian dollars.',
+      footAi: 'An interactive prototype with fictional data. What you type goes to an AI model; the calculations, every amount it states and the points come from the app’s calculator, and buttons and cards follow fixed rules. No bank or CRA connection. Timelines ignore interest, investment returns and inflation. Amounts are in Canadian dollars.',
     },
 
     /* ---------- Coach (coach.js) ---------- */
     coach: {
       // MEM-01: rules remembered across topics
+      imp: {
+        intro: 'You can bring in a spreadsheet saved as **CSV**, with three columns: **type** (income, bill, everyday or debt), **item** and **monthly amount**. I’ll show every value next to what you have now, and nothing changes until you say which ones to use.',
+        pick: 'Choose a CSV file', sample: 'Try the sample file',
+        traceLabel: 'read the file', traceDetail: p => `${p.file}: ${p.n} values read${p.bad ? `, ${p.bad} rows skipped` : ''}`,
+        read: p => `I read **${p.n} values** from ${p.file}. They’re waiting below — nothing is in your profile or the plan yet.`,
+        flagged: p => `${p.n === 1 ? 'One line reads' : `${p.n} lines read`} like an instruction. I treat ${p.n === 1 ? 'it' : 'them'} as plain text and won’t act on ${p.n === 1 ? 'it' : 'them'}.`,
+        notCsv: '{file} isn’t a .csv file. Save the spreadsheet as CSV and try again.',
+        tooBig: '{file} is too big for a monthly budget, so I didn’t read it.',
+        nothing: p => `I couldn’t read any values from ${p.file}${p.n ? ` (${p.n} rows didn’t match the format)` : ''}. The columns should be type, item and monthly amount.`,
+        reason: 'Values from {file} confirmed',
+        done: p => `Done: ${p.ok} used, ${p.no} skipped. I’ve rechecked the plan with the values you used.`,
+      },
       mem: {
         chip: { 'no-ef-cut': 'Remember: don’t cut the emergency fund', 'keep-edu': 'Remember: never reduce education saving' },
         offer: 'Want me to remember this for every topic? I’ll only keep it if you confirm.',
@@ -800,6 +888,17 @@ export const en = (() => {
       },
       hub: ['How did this month go?', 'Can I afford a laptop, a trip and a robot vacuum together?', 'Help me get ready for this year’s taxes', 'How much should my emergency fund be?'],
       sixChip: 'Show the six planning areas',
+      // Guides (SEG-01)
+      seg: {
+        name: { starter: 'Just me — starting out', family: 'A family with kids' },
+        text: 'Pick one or both. A guide changes which questions and areas come first — **not your numbers or your plan**.',
+        suggest: 'Your guide usually assumes **{to}**; you told me **{now}**. Want to change it? I’ll recheck your plan if you do.',
+        yes: 'Yes, change it', keep: 'Keep what I said',
+        applied: 'Updated: {what}. Rechecking your plan…',
+        gone: 'Your guide changed since I asked, so I left that as it was.',
+        reason: 'You changed who relies on your income',
+        what: { ef: { family: { self: 'it’s just you', kids: 'family relies on you', sole: 'you’re the main earner at home' } } },
+      },
       suggest: {
         purchase: ['Change the laptop budget to 1800', 'I’m still unsure', 'Compare options again'],
         emergency: ['How can I fill it faster?', 'Make it 6 months'],
@@ -859,7 +958,30 @@ export const en = (() => {
       // The 3 starter questions
       ob: {
         hello: 'Hi, I’m {coach}, your financial coach 👋\nFirst, **4 quick questions** — it takes a minute. No scores; I’ll just help you see where the gap is.',
-        q1: '**① Roughly how much do you have to spend each month?**\nMortgage or rent, bills, groceries, debt payments — the things you can’t skip. (In Canadian dollars)',
+        q0: 'Before we start: **which sounds more like you?** It decides which questions and areas I show first. It doesn’t change any numbers, and you can switch anytime.',
+        segBoth: 'A bit of both', segSkip: 'Skip',
+        segSet: p => (p.n ? 'Got it. You can change this anytime from **Guide** in the right panel.' : 'OK, I’ll show everything. You can pick a guide later from the right panel.'),
+        q1: '**① Roughly how much do you have to spend each month?**\n{ex} — the things you can’t skip. (In Canadian dollars)',
+        q1Ex: {
+          starter: 'Your share of rent, phone, groceries, transit, debt payments',
+          family: 'Mortgage or rent, childcare, bills, groceries, debt payments',
+          any: 'Mortgage or rent, bills, groceries, debt payments',
+        },
+        suggested: '{label} (suggested by your guide)',
+        // SEG-02
+        sampleQ: 'Want to try it with a sample? **Sam is 19**, started a part-time job last year, lives with family and has a first tax return to deal with. This replaces the sample family’s numbers; nothing you confirmed is touched.',
+        sampleUse: 'Use Sam’s numbers', sampleKeep: 'Keep the sample family',
+        sampleSet: 'OK, you’re Sam now: **{income}** a month after tax, **{spend}** of spending, **{free}** left each month.',
+        sampleKept: 'OK, keeping the sample family’s numbers.',
+        taxQ: '**Have you filed your taxes this year?** Some money only comes if you file — even with a small income.',
+        taxNo: 'Not yet', taxYes: 'Yes, I filed', taxUnsure: 'Not sure',
+        taxSet: {
+          no: 'Got it. I’ve put **“Money you only get if you file”** on your page on the right — it shows what filing could bring in and how to do it. I can’t file for you.',
+          yes: 'Nice! On your page I show what CRA should pay you, so you can check it when it arrives.',
+          unsure: 'No problem — I’ve put what filing could bring in on your page on the right. CRA My Account shows whether a return was filed.',
+        },
+        monthsOne: 'Start small: 1 month',
+
         about: 'About {amt}', aboutCalc: 'About {amt} (from the sample bills)', custom: 'I’ll type it in', skip: 'Skip — show me the sample',
         necSet: 'Got it: **{amt}** a month is your “baseline.” The emergency fund is there to protect it.',
         q2: '**② How stable is your household income?**',
@@ -950,6 +1072,7 @@ export const en = (() => {
         coolSet: 'OK, on {when} I’ll remind you to think about “{name}” again. It stays on your wish wall for these 7 days, and the plan stays as is.',
         seeOptions: 'Look at the options first',
         dropped: 'OK, “{name}” is out of the plan for now (you can add it back anytime). Should I recalculate the rest?',
+        droppedTasks: p => `I also closed ${p.n === 1 ? 'its open task' : `its ${p.n} open tasks`}. If you add it back, we’ll compare and confirm again before it gets new ones.`,
         addBack: 'Add “{name}” back',
         droppedReason: 'Removed “{name}”',
         fillFirst: 'Fill in a name and budget first',
@@ -1025,6 +1148,7 @@ export const en = (() => {
         special: { label: 'Thanksgiving was a one-off', reply: 'Got it — Thanksgiving comes once a year, so there’s no need to change the plan for it. I’ll keep an eye on next month.', steps: [] },
       },
       rv: {
+        checks: p => `Before anything else, ${p.n === 1 ? 'one number is' : `${p.n} numbers are`} worth a quick check:`,
         logDetail: p => `${pl(p.n, 'expectation')} from your last confirmed plan, checked against today’s numbers`,
         logOk: 'First, the plan you confirmed: so far everything is going as expected.',
         logOff: p => `First, the plan you confirmed: ${pl(p.n, 'thing has', 'things have')} moved since you decided. Here’s what and why:`,
@@ -1164,11 +1288,13 @@ export const en = (() => {
     /* ---------- AI coach (src/agent) ---------- */
     agent: {
       pill: 'Fictional data · AI coach · Not investment advice',
+      pillShort: 'Demo · AI',
       pillTip: p => `What you type goes to a language model (${p.model}). It reads and runs the app’s calculator through tools, and every amount in its replies is checked against the calculator before you see it. Buttons and cards follow fixed rules. No bank or CRA connection.`,
       tag: 'AI',
       tagTip: 'Written by a language model. Every amount in it was checked against the calculator.',
       // #16: replies played back from a recorded run
       pillReplay: 'Fictional data · AI coach (recorded replay) · Not investment advice',
+      pillReplayShort: 'Demo · Replay',
       pillReplayTip: p => `Replay mode: the AI replies are played back from an earlier recorded run (${p.model}), not written live. The app still runs the calculator and checks every amount. No bank or CRA connection.`,
       tagReplay: 'AI · replay',
       tagReplayTip: 'Played back from a recorded run of the language model, not written live. Every amount in it was checked against the calculator.',
@@ -1190,6 +1316,12 @@ export const en = (() => {
       change: {
         price: '{name} budget', month: 'When to buy {name}', saving: 'Monthly saving: {name}',
         efMonths: 'Emergency fund size', months: p => pl(p.n, 'month'),
+        monthly: '{name}: monthly cost after buying', debt: '{name}: monthly payment',
+      },
+      // #51: a card that fills in missing data
+      fill: {
+        complete: 'Fills in what was missing, so I can work out the numbers again',
+        partial: 'Fills in part of what’s missing; a few values are still needed before I can work out the numbers',
       },
       impact: {
         allOnTime: 'All on time with the original budget: {a} → {b}', fits: 'fits', short: 'short {amt} in {month}',

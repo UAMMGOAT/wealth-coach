@@ -13,11 +13,13 @@ import { LIMITS, type CoachStatus, type TextBlock } from '../../shared/coach-api
 import { isToolName, parseToolInput } from '../../shared/tools';
 import { CoachApiError, callCoach, getStatus } from './api';
 import { LoopError, appendUser, runTurn, trimHistory, type Executed, type TurnResult } from './loop';
-import { ToolError, runTool, type Card } from './tools';
+import { FinancialDataError } from '../legacy/data-contract';
+import { ToolError, needsInfoResult, runTool, type Card } from './tools';
 
 // 用户在界面上做了什么，告诉模型（发给模型的文字，不是界面文案）
 const EVENTS = {
   applied: (p: { title: string }) => `The user applied the changes on the card "${p.title}".`,
+  filled: (p: { title: string }) => `The user applied "${p.title}" and the data is complete now. Answer the question they asked before.`,
   remembered: (p: { rule: string }) => `The user confirmed a rule for every topic: "${p.rule}".`,
   prefs: (p: { summary: string }) => `The user changed their coach settings: ${p.summary}.`,
   declined: (p: { title: string }) => `The user kept things as they were instead of applying "${p.title}".`,
@@ -44,7 +46,10 @@ export const Agent = (() => {
     if (pill && status.enabled) {
       // #16: a recorded run is labelled as one, so nobody mistakes it for a live model
       const replay = status.replay === 'replay';
-      pill.textContent = $t(replay ? 'agent.pillReplay' : 'agent.pill');
+      const long = pill.querySelector('.pl-long'), short = pill.querySelector('.pl-short');
+      if (long) long.textContent = $t(replay ? 'agent.pillReplay' : 'agent.pill'); else pill.textContent = $t(replay ? 'agent.pillReplay' : 'agent.pill');
+      if (short) short.textContent = $t(replay ? 'agent.pillReplayShort' : 'agent.pillShort');
+      document.body.dataset.coach = 'ai';   // #98: the panel footer follows the coach that is on
       pill.dataset.tip = $t(replay ? 'agent.pillReplayTip' : 'agent.pillTip', { model: status.model ?? '—' });
     }
   }
@@ -63,6 +68,8 @@ export const Agent = (() => {
       return { content: JSON.stringify(outcome.result), isError: false, outcome };
     } catch (e) {
       if (e instanceof ToolError) return { content: `Error: ${e.message}`, isError: true };
+      // #51: incomplete data is not a failure; the model learns what's missing and asks the user
+      if (e instanceof FinancialDataError) return { content: JSON.stringify(needsInfoResult(Store.s)), isError: false };
       console.error('[agent] tool failed:', name, e);
       return { content: `Error: ${name} failed inside the app. Don’t guess the result; tell the user this step didn’t work.`, isError: true };
     }
@@ -148,5 +155,10 @@ export const Agent = (() => {
     });
   }
 
-  return { init, ask, event, enabled: () => status.enabled, status: () => status };
+  /** #51: after the user filled in missing data, let the model pick up the question they asked before */
+  function resume(tid: string, title: string): Promise<boolean> {
+    return ask(tid, `[app] ${EVENTS.filled({ title })}`);
+  }
+
+  return { init, ask, event, resume, enabled: () => status.enabled, status: () => status };
 })();
