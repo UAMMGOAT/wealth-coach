@@ -12,11 +12,19 @@ import { isStaleCard } from './state-guard';
 import { activeRules } from './memory';
 import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
 import { Charts } from './charts';
+import { CalcUI } from './calc-ui';
+import { refMaker } from './calc-ref';
 import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
 
 export const Cards = (() => {
   const M = n => U.money(n);
   const ML = s => U.monthLabel(s);
+  // NUM-01: amounts that open their explanation. cx points at a card the AI worked out under assumptions (c.assume),
+  // so the popover explains it with the same assumptions; other cards use the current state.
+  const N = (v, ref, cx) => CalcUI.money(v, ref, cx);
+  const L = (html, ref, cx) => CalcUI.link(html, ref, cx);
+  const F = (s, path, v, cx) => CalcUI.fact(s, path, v, cx);
+  const cxOf = (c, t, m) => (c.assume ? { t: t.id, m: m.id } : null);
   const REPEAT = $t('card.repeat');
   const A = (t, m, op, arg) => `data-action="card" data-t="${t.id}" data-m="${m.id}" data-op="${op}"${arg != null ? ` data-arg="${U.esc(arg)}"` : ''}`;
   const I = (t, m, op, arg, live) => `data-change="card" data-t="${t.id}" data-m="${m.id}" data-op="${op}"${arg != null ? ` data-arg="${U.esc(arg)}"` : ''}${live ? ' data-live="1"' : ''}`;
@@ -37,10 +45,11 @@ export const Cards = (() => {
 
   /* ---------- 备用金 ---------- */
   function efNumbers(e) {
+    const r = e.refs;
     return `<div class="kv3">
-      <div><span>${$t('card.ef.target')}</span><b>${M(e.target)}</b><small>${$t('card.ef.formula', { months: e.months, amt: M(e.necessary) })}</small></div>
-      <div><span>${$t('card.ef.saved')}</span><b>${M(e.current)}</b><small>${$t('card.ef.where')}</small></div>
-      <div class="kv-hero"><span>${$t('card.ef.gap')}</span><b>${M(e.gap)}</b><small>${U.cap(Engine.doneText(e.doneMonth))}</small></div>
+      <div><span>${$t('card.ef.target')}</span><b>${N(e.target, r.target)}</b><small>${$t('card.ef.formula', { months: e.months, amt: N(e.necessary, r.necessary) })}</small></div>
+      <div><span>${$t('card.ef.saved')}</span><b>${N(e.current, r.current)}</b><small>${$t('card.ef.where')}</small></div>
+      <div class="kv-hero"><span>${$t('card.ef.gap')}</span><b>${N(e.gap, r.gap)}</b><small>${L(U.cap(Engine.doneText(e.doneMonth)), r.doneMonth)}</small></div>
     </div>
     ${Charts.meter(e.pct, 'var(--s1)', $t('card.ef.meter'))}
     <div class="meter-cap"><span>${$t('card.ef.pct', { pct: Math.round(e.pct * 100) })}</span><span>${$t('card.ef.cover', { n: e.cover.toFixed(1) })}</span></div>
@@ -49,7 +58,7 @@ export const Cards = (() => {
   R.gap = () => {
     const e = Engine.currentEf(Store.s);
     return `<div class="card">${head('🛟', $t('card.gap.title'))}${efNumbers(e)}
-      <p class="fine">${e.adjustment ? $t('dataQuality.planEf', { amt: M(Math.max(0, e.monthly - e.adjustment.amount)), months: e.adjustment.months, normal: M(e.monthly) }) : $t('card.gap.fine', { amt: M(e.monthly) })}</p></div>`;
+      <p class="fine">${e.adjustment ? $t('dataQuality.planEf', { amt: M(Math.max(0, e.monthly - e.adjustment.amount)), months: e.adjustment.months, normal: N(e.monthly, e.refs.monthly) }) : $t('card.gap.fine', { amt: N(e.monthly, e.refs.monthly) })}</p></div>`;
   };
   R.ef = (c, t, m) => {
     const p = Store.s.profile, e = Engine.currentEf(Store.s), st = DATA.PURPOSE.emergency;
@@ -63,7 +72,7 @@ export const Cards = (() => {
           <input type="range" min="1" max="12" step="1" value="${e.months}" ${I(t, m, 'ef-months', null, true)}></label>
       </div>
       ${efNumbers(e)}
-      ${e.adjustment ? `<p class="fine">${$t('dataQuality.planEf', { amt: M(Math.max(0, e.monthly - e.adjustment.amount)), months: e.adjustment.months, normal: M(e.monthly) })}</p>` : ''}
+      ${e.adjustment ? `<p class="fine">${$t('dataQuality.planEf', { amt: M(Math.max(0, e.monthly - e.adjustment.amount)), months: e.adjustment.months, normal: N(e.monthly, e.refs.monthly) })}</p>` : ''}
       <div class="strategy">${$t('card.ef.strategy', { keep: U.esc(st.keep), why: U.esc(st.why) })}</div>
       ${custom ? `<div class="card-actions">${btn($t('card.ef.reset'), A(t, m, 'ef-reset'), 'btn-sm btn-ghost')}</div>` : ''}
     </div>`;
@@ -88,22 +97,23 @@ export const Cards = (() => {
       </tr>` : `
       <tr data-k="${it.id}">
         <td>${it.icon} ${U.esc(it.name)}${it.why ? `<div class="sub">${U.esc(it.why)}</div>` : ''}</td>
-        <td class="num">${M(it.price)}</td>
-        <td class="num">${it.monthly ? `${$t('card.pu.perMonth', { amt: M(it.monthly) })}<div class="sub">${U.esc(it.monthlyNote)}</div>` : '—'}</td>
+        <td class="num">${F(s, `purchases.${it.id}.price`, it.price)}</td>
+        <td class="num">${it.monthly ? `${$t('card.pu.perMonth', { amt: F(s, `purchases.${it.id}.monthly`, it.monthly) })}<div class="sub">${U.esc(it.monthlyNote)}</div>` : '—'}</td>
         <td>${ML(it.wantBy)}<div class="sub">${it.flexible ? P.noRush : P.fixedDate}</div></td>
       </tr>`)).join('');
+    const potStart = ready ? Engine.potStart(s.profile) : null;
     return `<div class="card card-wide">${head('🛒', P.title, P.shared)}
       <div class="tbl-wrap"><table class="tbl">
         <thead><tr><th>${P.item}</th><th class="num">${P.budget}</th><th class="num">${P.after}</th><th>${P.want}</th>${ed ? '<th></th><th></th>' : ''}</tr></thead>
         <tbody>${rows}</tbody>
-        <tfoot><tr><td>${P.total}</td><td class="num">${M(tot?.oneOff)}</td><td class="num">${$t('card.pu.perMonth', { amt: M(tot?.monthly) })}</td><td${ed ? ' colspan="3"' : ''}></td></tr></tfoot>
+        <tfoot><tr><td>${P.total}</td><td class="num">${N(tot?.oneOff, ind?.refs.total)}</td><td class="num">${$t('card.pu.perMonth', { amt: N(tot?.monthly, ind?.refs.monthly) })}</td><td${ed ? ' colspan="3"' : ''}></td></tr></tfoot>
       </table></div>
       ${ed ? addRow(t, m) : ''}
       ${ready ? `<div class="insight">
         <div class="ind"><span>${P.each}</span>${ind.each.map(x => `<span class="ok-chip ${x.ok ? 'ok' : 'no'}">${x.icon} ${x.ok ? P.ok : P.no}</span>`).join('')}</div>
         ${ind.short > 0
-          ? `<p>${$t('card.pu.short', { deadline: ML(ind.deadline), avail: M(ind.available), usable: M(Math.max(0, Engine.potStart(s.profile))), total: M(ind.total), short: M(ind.short) })}</p>`
-          : `<p>${$t('card.pu.enough', { deadline: ML(ind.deadline), avail: M(ind.available), total: M(ind.total) })}</p>`}
+          ? `<p>${$t('card.pu.short', { deadline: ML(ind.deadline), avail: N(ind.available, ind.refs.available), usable: potStart >= 0 ? N(potStart, sc.refs.potStart) : M(0), total: N(ind.total, ind.refs.total), short: N(ind.short, ind.refs.short) })}</p>`
+          : `<p>${$t('card.pu.enough', { deadline: ML(ind.deadline), avail: N(ind.available, ind.refs.available), total: N(ind.total, ind.refs.total) })}</p>`}
       </div>` : `<p role="status">${$t('dataQuality.incomplete')}</p>`}
       ${ed ? `<div class="card-actions">${btn(P.recalc, A(t, m, 'recalc'), 'btn-sm btn-primary')}</div>` : ''}
     </div>`;
@@ -132,6 +142,7 @@ export const Cards = (() => {
     const SC = $t('card.sc');
     if (!sc) return `<div class="card">${head('🧮', SC.title)}<p class="muted">${SC.none}</p></div>`;
     const e = sc.ef, chosen = t.ctx.chosen, locked = !!t.ctx.confirmed;
+    const cx = cxOf(c, t, m), fmt = CalcUI.htmlFormat(cx), mk = refMaker(s);
     const H = DATA.HORIZON;
     const yMax = Math.max(e.target, ...sc.list.flatMap(x => x.series.slice(0, H).map(v => v.ef))) * 1.06;
     const cols = sc.list.map(x => {
@@ -145,17 +156,17 @@ export const Cards = (() => {
         : btn(chosen === x.id ? SC.picked : SC.pick, A(t, m, 'pick', x.id), `btn-sm${isRec ? ' btn-primary' : ''}`);
       return `<div class="sc risk-${x.risk}${isRec ? ' sc-rec' : ''}${chosen === x.id ? ' sc-on' : ''}" data-k="${x.id}">
         <div class="sc-h"><span class="sc-id">${x.id}</span><b>${x.name}</b>${tag}</div>
-        <div class="sc-sub">${U.esc(x.sub)}</div>
-        <ul class="sc-tl">${x.items.map(i => `<li><span class="sc-ic">${i.icon}</span><span>${i.month ? ML(i.month) : SC.never}${i.reduced ? ` · ${M(i.price)}` : ''}</span>${i.late ? `<em class="late">${$t('card.sc.late', { n: i.late })}</em>` : ''}</li>`).join('')}</ul>
+        <div class="sc-sub">${x.efCut ? U.cap(Engine.cutText(x.efCut, s.profile, fmt, x.refs.cut)) : U.esc(x.sub)}</div>
+        <ul class="sc-tl">${x.items.map(i => `<li><span class="sc-ic">${i.icon}</span><span>${i.month ? ML(i.month) : SC.never}${i.reduced ? ` · ${N(i.price, x.refs.items[i.id], cx)}` : ''}</span>${i.late ? `<em class="late">${$t('card.sc.late', { n: i.late })}</em>` : ''}</li>`).join('')}</ul>
         <div class="sc-spark" data-tip="${U.esc($t('card.sc.sparkTip', { min: M(x.efMin), done: Engine.doneText(x.efTargetMonth) }))}" tabindex="0">${Charts.spark(x.series.slice(0, H).map(v => v.ef), e.target, yMax, { aria: $t('card.sc.sparkAria', { id: x.id }) })}<span>${SC.spark}</span></div>
         <ul class="sc-pros">${x.pros.map(p => `<li>${U.esc(p)}</li>`).join('')}</ul>
-        ${x.cons.length ? `<ul class="sc-cons">${x.cons.map(p => `<li>${U.esc(p)}</li>`).join('')}</ul>` : ''}
+        ${x.cons.length ? `<ul class="sc-cons">${Engine.consOf(x, s.profile, fmt).map(p => `<li>${p}</li>`).join('')}</ul>` : ''}
         <div class="sc-act">${pick}</div>
       </div>`;
     }).join('');
     return `<div class="card card-wide">${head('🧮', SC.title, $t('card.sc.horizon', { n: H }))}
       <div class="sc-grid">${cols}</div>
-      <p class="fine">${$t('card.sc.fine', { target: M(e.target), edu: M(s.profile.alloc.edu) })} ${assumeLine(s, c.assume)}</p>
+      <p class="fine">${$t('card.sc.fine', { target: N(e.target, mk('ef.target'), cx), edu: F(s, 'profile.alloc.edu', s.profile.alloc.edu, cx) })} ${assumeLine(s, c.assume)}</p>
       ${rulesLine(s)}
     </div>`;
   };
@@ -200,18 +211,20 @@ export const Cards = (() => {
       markers, events: ser.map(v => v.events),
       aria: $t('card.cf.aria', { id: x.id, n: DATA.HORIZON }),
     });
-    const fundText = x.efCut ? $t('card.cf.fundCut', fundParams(s, x.efCut)) : M(fund);
+    const cx = cxOf(c, t, m), fmt = CalcUI.htmlFormat(cx), mk = refMaker(s);
+    const fundText = x.efCut ? $t('card.cf.fundCut', fundLinks(s, sc, x, cx)) : N(fund, sc.refs.fund, cx);
+    // Values are HTML: amounts open their explanation, names are escaped
     const rows = [
-      [CF.toFund, $t('card.cf.toFundVal', { fund: fundText, debt: !!debt, month: debt ? ML(U.addMonths(DATA.START, debt.months)) : '', name: debt ? debt.name : '', after: debt ? M(fund + debt.monthly) : '' })],
-      [CF.ef, x.efCut ? $t('card.cf.efCut', { cut: U.cap(Engine.cutText(x.efCut, p)), amt: M(p.alloc.ef) }) : $t('card.cf.efSame', { amt: M(p.alloc.ef) })],
-      [CF.newFixed, subs.length ? $t('card.cf.subs', { amt: M(U.sum(subs, i => i.monthly)), notes: U.list(subs.map(i => i.monthlyNote)) }) : CF.none],
-      [CF.efFull, $t('card.cf.efFullVal', { done: U.cap(Engine.doneText(x.efTargetMonth)), delay: x.efDelay })],
-      [CF.edu, $t('card.cf.eduVal', { amt: M(p.alloc.edu) })],
+      [CF.toFund, $t('card.cf.toFundVal', { fund: fundText, debt: !!debt, month: debt ? ML(U.addMonths(DATA.START, debt.months)) : '', name: debt ? U.esc(debt.name) : '', after: debt ? M(fund + debt.monthly) : '' })],
+      [CF.ef, x.efCut ? $t('card.cf.efCut', { cut: U.cap(Engine.cutText(x.efCut, p, fmt, x.refs.cut)), amt: N(p.alloc.ef, mk('ef.monthly'), cx) }) : $t('card.cf.efSame', { amt: N(p.alloc.ef, mk('ef.monthly'), cx) })],
+      [CF.newFixed, subs.length ? $t('card.cf.subs', { amt: N(U.sum(subs, i => i.monthly), sc.individual.refs.monthly, cx), notes: U.esc(U.list(subs.map(i => i.monthlyNote))) }) : CF.none],
+      [CF.efFull, $t('card.cf.efFullVal', { done: L(U.cap(Engine.doneText(x.efTargetMonth)), x.refs.efDone, cx), delay: x.efDelay })],
+      [CF.edu, $t('card.cf.eduVal', { amt: F(s, 'profile.alloc.edu', p.alloc.edu, cx) })],
     ];
     return `<div class="card card-wide">${head('📈', $t('card.cf.title', { id: x.id }), $t('card.cf.horizon', { n: DATA.HORIZON }))}
       <div class="legend-row"><span><i class="key-line" style="background:var(--s1)"></i>${CF.ef}</span><span><i class="key-line" style="background:var(--s4)"></i>${CF.fund}</span><span><i class="key-ref"></i>${CF.targetKey}</span><span class="muted">${CF.iconKey}</span></div>
       <div class="chart-box">${chart}</div>
-      <table class="tbl tbl-compact"><tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${U.esc(v)}</td></tr>`).join('')}</tbody></table>
+      <table class="tbl tbl-compact"><tbody>${rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</tbody></table>
     </div>`;
   };
 
@@ -222,24 +235,31 @@ export const Cards = (() => {
     const rest = Math.max(0, Engine.allocation(s).remainder);
     return cut ? { amt: M(rest), first: M(rest + Math.min(cut.amount, s.profile.alloc.ef)), months: cut.months } : { amt: M(rest) };
   }
+  // The same amounts as fundParams, as links to their explanation (sc.fund, and sc.<id>.fundFirst while the cut lasts)
+  function fundLinks(s, sc, x, cx) {
+    const rest = Math.max(0, Engine.allocation(s).remainder), cut = x.efCut;
+    const amt = N(rest, sc.refs.fund, cx);
+    return cut ? { amt, first: N(rest + Math.min(cut.amount, s.profile.alloc.ef), x.refs.fundFirst, cx), months: cut.months } : { amt };
+  }
   R.confirm = (c, t, m) => {
     const s = Engine.withAssumptions(Store.s, c.assume), done = c.done, CO = $t('card.confirm');
+    const cx = cxOf(c, t, m);
     let body = '';
     if (c.what === 'purchase') {
       const sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === c.sc);
       if (!x) return '';
       body = `<ul class="todo-list">
-        <li>${$t('card.confirm.schedule', { id: x.id, name: x.name, items: x.items.map(i => `${i.icon} ${i.month ? ML(i.month) : CO.tbd} ${M(i.price)}`).join(CO.itemSep) })}</li>
-        <li>${$t('card.confirm.fund', fundParams(s, x.efCut))}</li>
-        ${x.efCut ? `<li>${$t('card.confirm.cut', { cut: U.cap(Engine.cutText(x.efCut, s.profile)), month: ML(U.addMonths(DATA.START, x.efCut.months)) })}</li>` : ''}
+        <li>${$t('card.confirm.schedule', { id: x.id, name: x.name, items: x.items.map(i => `${i.icon} ${i.month ? ML(i.month) : CO.tbd} ${N(i.price, x.refs.items[i.id], cx)}`).join(CO.itemSep) })}</li>
+        <li>${$t('card.confirm.fund', fundLinks(s, sc, x, cx))}</li>
+        ${x.efCut ? `<li>${$t('card.confirm.cut', { cut: U.cap(Engine.cutText(x.efCut, s.profile, CalcUI.htmlFormat(cx), x.refs.cut)), month: ML(U.addMonths(DATA.START, x.efCut.months)) })}</li>` : ''}
         <li>${CO.tasks}</li>
         <li class="li-input"><span>${CO.reviewAt}</span><input type="datetime-local" value="${U.toInput(c.remindAt)}" ${I(t, m, 'remind-at')}${done ? ' disabled' : ''}></li>
       </ul>`;
     } else if (c.what === 'ef') {
       const e = Engine.currentEf(s);
       body = `<ul class="todo-list">
-        <li>${$t('card.confirm.efTarget', { target: M(e.target), months: e.months, amt: M(e.necessary) })}</li>
-        <li>${$t('card.confirm.efSave', { amt: M(e.monthly), done: Engine.doneText(e.doneMonth) })}</li>
+        <li>${$t('card.confirm.efTarget', { target: N(e.target, e.refs.target, cx), months: e.months, amt: N(e.necessary, e.refs.necessary, cx) })}</li>
+        <li>${$t('card.confirm.efSave', { amt: N(e.monthly, e.refs.monthly, cx), done: L(Engine.doneText(e.doneMonth), e.refs.doneMonth, cx) })}</li>
         <li>${$t('card.confirm.efKeep', { keep: U.esc(DATA.PURPOSE.emergency.keep) })}</li>
         <li class="li-input"><span>${CO.checkAt}</span><input type="datetime-local" value="${U.toInput(c.remindAt)}" ${I(t, m, 'remind-at')}${done ? ' disabled' : ''}></li>
       </ul>`;
@@ -455,18 +475,18 @@ export const Cards = (() => {
 
   /* ---------- 共享财务画像 ---------- */
   R.profile = () => {
-    const s = Store.s, p = s.profile, cf = Engine.cashflow(p), a = p.accounts, N = p.accountNames, PR = $t('card.profile');
-    const debts = p.debts.filter(d => d.months > 0);
+    const s = Store.s, p = s.profile, cf = Engine.cashflow(p), a = p.accounts, names = p.accountNames, PR = $t('card.profile');
+    const debts = p.debts.filter(d => d.months > 0), mk = refMaker(s);
     return `<div class="card">${head('📊', PR.title, PR.sub)}
       <div class="kv3">
-        <div><span>${PR.income}</span><b>${M(cf.income)}</b><small>${PR.incomeNote}</small></div>
-        <div><span>${PR.spend}</span><b>${M(cf.spend)}</b><small>${$t('card.profile.split', { fixed: M(cf.fixed), daily: M(cf.daily), debt: M(cf.debt) })}</small></div>
-        <div class="kv-hero"><span>${PR.free}</span><b>${M(cf.free)}</b></div>
+        <div><span>${PR.income}</span><b>${N(cf.income, mk('cf.income'))}</b><small>${PR.incomeNote}</small></div>
+        <div><span>${PR.spend}</span><b>${N(cf.spend, mk('cf.spend'))}</b><small>${$t('card.profile.split', { fixed: N(cf.fixed, mk('cf.fixed')), daily: N(cf.daily, mk('cf.daily')), debt: N(cf.debt, mk('cf.debt')) })}</small></div>
+        <div class="kv-hero"><span>${PR.free}</span><b>${N(cf.free, mk('cf.free'))}</b></div>
       </div>
       <table class="tbl tbl-compact"><tbody>
-        ${Object.keys(a).map(k => `<tr><td>${N[k]}</td><td class="num">${M(a[k])}</td></tr>`).join('')}
+        ${Object.keys(a).map(k => `<tr><td>${names[k]}</td><td class="num">${F(s, `profile.accounts.${k}`, a[k])}</td></tr>`).join('')}
         ${debts.map(d => `<tr><td>${$t('card.profile.debt', { name: d.name, n: d.months })}</td><td class="num">−${M(d.monthly * d.months)}</td></tr>`).join('')}
-      </tbody><tfoot><tr><td>${PR.total}</td><td class="num">${M(U.sum(Object.values(a)))}</td></tr></tfoot></table>
+      </tbody><tfoot><tr><td>${PR.total}</td><td class="num">${N(U.sum(Object.values(a)), mk('cf.accounts'))}</td></tr></tfoot></table>
     </div>`;
   };
 
