@@ -209,7 +209,11 @@ export const handlers: ToolHandlers = {
         your_rules: yourRules(s),
         coach_profile: { when_money_is_short: coachOf(s).tradeoff ?? 'no preference', explanation_depth: coachOf(s).depth },
         confirmed_plan: s.plan
-          ? { option: s.plan.scenario, name: s.plan.name, schedule: Engine.replan(s).items.map(i => ({ name: i.name, month: i.month, price: i.price })) }
+          ? {
+            option: s.plan.scenario, name: s.plan.name, schedule: Engine.replan(s).items.map(i => ({ name: i.name, month: i.month, price: i.price })),
+            // REVIEW-01: the latest numbers no longer support it as confirmed; the user needs to compare and confirm again
+            out_of_date: s.plan.stale ? { since: s.plan.stale.since.slice(0, 10), reasons: s.plan.stale.reasons } : null,
+          }
           : null,
         plan_checks: Engine.checks(s).map(c => c.text),
       },

@@ -42,8 +42,10 @@ export const Agent = (() => {
     status = await getStatus();
     const pill = document.getElementById('coachPill');
     if (pill && status.enabled) {
-      pill.textContent = $t('agent.pill');
-      pill.dataset.tip = $t('agent.pillTip', { model: status.model });
+      // #16: a recorded run is labelled as one, so nobody mistakes it for a live model
+      const replay = status.replay === 'replay';
+      pill.textContent = $t(replay ? 'agent.pillReplay' : 'agent.pill');
+      pill.dataset.tip = $t(replay ? 'agent.pillReplayTip' : 'agent.pillTip', { model: status.model ?? '—' });
     }
   }
 
@@ -81,7 +83,7 @@ export const Agent = (() => {
 
     const list: Record<string, unknown>[] = [];
     if (r.verdict === 'withheld') list.push({ trace, text: $t('agent.withheld') });
-    else if (r.text) list.push({ trace, text: r.text, ai: true, chips: choices?.map(label => ({ label, act: 'ai', arg: label })) });
+    else if (r.text) list.push({ trace, text: r.text, ai: true, ...(status.replay === 'replay' && { replay: true }), chips: choices?.map(label => ({ label, act: 'ai', arg: label })) });
     else if (!cards.length) list.push({ trace, text: $t('agent.empty') });
     cards.forEach((card, i) => list.push({ card, ...CARD_STEP[card.type], ...(i === 0 && !list.length && { trace }) }));
 
