@@ -81,7 +81,7 @@ describe('importing the sample file', () => {
 });
 
 describe('files that are refused', () => {
-  const flow = () => { const post = vi.fn(async (_tid: string, _m: Record<string, unknown>) => {}); return { post, f: makeImportFlow({ post, recheckSoon: () => {} }) }; };
+  const flow = () => { const post = vi.fn<(tid: string, m: Record<string, unknown>) => Promise<void>>(async () => {}); return { post, f: makeImportFlow({ post, recheckSoon: () => {} }) }; };
   const t = { id: 'overview' } as never;
   it('a file that isn’t .csv', () => {
     setup();
