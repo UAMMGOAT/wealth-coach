@@ -18,6 +18,7 @@ import { ToolError, runTool, type Card } from './tools';
 // 用户在界面上做了什么，告诉模型（发给模型的文字，不是界面文案）
 const EVENTS = {
   applied: (p: { title: string }) => `The user applied the changes on the card "${p.title}".`,
+  remembered: (p: { rule: string }) => `The user confirmed a rule for every topic: "${p.rule}".`,
   declined: (p: { title: string }) => `The user kept things as they were instead of applying "${p.title}".`,
   picked: (p: { id: string }) => `The user picked option ${p.id} on the comparison card; the app showed its cash-flow chart and a confirmation card.`,
   saved: (p: { id: string; name: string }) => `The user confirmed and saved option ${p.id} (${p.name}). The plan and its dated tasks are saved.`,

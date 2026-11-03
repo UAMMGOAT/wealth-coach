@@ -409,7 +409,20 @@ export const en = (() => {
     },
 
     /* ---------- Chat cards (cards.js) ---------- */
+    // MEM-01: remembered rules (memory.ts)
+    memory: {
+      rule: {
+        'no-ef-cut': 'Don’t save less in the emergency fund to pay for other goals',
+        'keep-edu': 'Don’t reduce the education saving',
+      },
+      why: {
+        'no-ef-cut': 'Options that save less in the emergency fund (option D) will be left out of every comparison. You can stop using this rule anytime.',
+        'keep-edu': 'Every option already keeps the education saving as it is; I’ll show that this rule is kept, in every topic.',
+      },
+      used: p => `Following your rule “${p.rule}” (from ${p.topic}, ${p.date}).`,
+    },
     card: {
+      memory: { title: 'Remember this for every topic?', note: 'Only kept if you confirm', ok: 'Remember', no: 'Not now', done: '✅ Remembered', skipped: '↩︎ Not remembered' },
       stress: {
         title: 'If investments drop {n}%',
         sub: 'A scenario to see what changes, not a forecast',
@@ -456,6 +469,8 @@ export const en = (() => {
       sc: {
         title: 'Compare options', none: 'No purchases to decide right now.',
         rec: 'Recommended', short: 'Over budget', cant: 'Not doable on this budget', saved: '✓ Chosen and saved', picked: 'Selected', pick: 'Choose this',
+        excludedTag: 'Breaks your rule',
+        excluded: p => `Left out: it breaks your rule “${p.rule}” (from ${p.topic}, ${p.date})`,
         never: 'Not within 3 years', late: '{n} mo late',
         sparkTip: 'Emergency fund low point {min}; {done}', sparkAria: 'Option {id} emergency fund trend', spark: 'Emergency fund trend',
         horizon: 'Next {n} months · no interest',
@@ -557,6 +572,7 @@ export const en = (() => {
     /* ---------- Right column (panel.js) ---------- */
     panel: {
       lv: { ok: 'OK', info: 'Info', warn: 'Heads-up', risk: 'Conflict' },
+      rules: { title: 'What I remember', sub: 'Rules you confirmed', from: p => `From ${p.topic} · ${p.date}` },
       profile: {
         title: 'Financial profile', done: 'Done', edit: 'Edit',
         income: 'Income / mo', spend: 'Spending / mo', free: 'Surplus / mo',
@@ -596,6 +612,21 @@ export const en = (() => {
 
     /* ---------- Coach (coach.js) ---------- */
     coach: {
+      // MEM-01: rules remembered across topics
+      mem: {
+        chip: { 'no-ef-cut': 'Remember: don’t cut the emergency fund', 'keep-edu': 'Remember: never reduce education saving' },
+        offer: 'Want me to remember this for every topic? I’ll only keep it if you confirm.',
+        already: 'I already remember that: “{rule}”.',
+        saved: 'Remembered: “{rule}”. Every topic follows it from now on, and I’ll say where it came from when it matters.',
+        skipped: 'OK, I won’t remember it.',
+        blocked: p => `Option ${p.id} breaks your rule “${p.rule}” (you confirmed it in ${p.topic} on ${p.date}), so I can’t pick it. Choose another option, or stop using the rule.`,
+        retireChip: 'Stop using this rule',
+        retired: 'OK, I’ve stopped using “{rule}”. It stays in the history. Compare again?',
+        planBreaks: 'Heads-up: your saved plan (option {id}) breaks this rule. Nothing has changed; compare again when you’re ready.',
+        trace: 'read your rules',
+        traceDetail: '“{rule}” — from {topic}, {date}',
+        left: p => `I left out option ${p.id} (${p.name}): it breaks your rule “${p.rule}” from ${p.topic}.`,
+      },
       stale: {
         plan: 'Your numbers changed after that card was shown, so I didn’t save it. Here it is again with the current numbers:',
         ef: 'Your numbers changed after that card was shown, so I didn’t save it. Here’s the emergency fund with the current numbers:',

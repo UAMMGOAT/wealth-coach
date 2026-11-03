@@ -9,6 +9,7 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
 import { isStaleCard } from './state-guard';
+import { activeRules } from './memory';
 import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
 import { Charts } from './charts';
 import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
@@ -135,10 +136,12 @@ export const Cards = (() => {
     const yMax = Math.max(e.target, ...sc.list.flatMap(x => x.series.slice(0, H).map(v => v.ef))) * 1.06;
     const cols = sc.list.map(x => {
       const isRec = sc.rec.id === x.id;
-      const tag = isRec ? `<span class="tag tag-coach">${SC.rec}</span>` : !x.feasible ? `<span class="tag tag-risk">${SC.short}</span>` : '';
+      const tag = isRec ? `<span class="tag tag-coach">${SC.rec}</span>` : !x.feasible ? `<span class="tag tag-risk">${SC.short}</span>`
+        : x.excludedBy ? `<span class="tag tag-muted">${SC.excludedTag}</span>` : '';
       const pick = locked
         ? (chosen === x.id ? `<div class="sc-picked">${SC.saved}</div>` : '')
         : !x.feasible ? `<div class="sc-no">${SC.cant}</div>`
+        : x.excludedBy ? `<div class="sc-no">${ruleText(x.excludedBy, 'card.sc.excluded')}</div>`
         : btn(chosen === x.id ? SC.picked : SC.pick, A(t, m, 'pick', x.id), `btn-sm${isRec ? ' btn-primary' : ''}`);
       return `<div class="sc risk-${x.risk}${isRec ? ' sc-rec' : ''}${chosen === x.id ? ' sc-on' : ''}" data-k="${x.id}">
         <div class="sc-h"><span class="sc-id">${x.id}</span><b>${x.name}</b>${tag}</div>
@@ -153,6 +156,26 @@ export const Cards = (() => {
     return `<div class="card card-wide">${head('🧮', SC.title, $t('card.sc.horizon', { n: H }))}
       <div class="sc-grid">${cols}</div>
       <p class="fine">${$t('card.sc.fine', { target: M(e.target), edu: M(s.profile.alloc.edu) })} ${assumeLine(s, c.assume)}</p>
+      ${rulesLine(s)}
+    </div>`;
+  };
+  /* ---------- MEM-01: rules the user confirmed, with the topic and date they came from ---------- */
+  function ruleText(r, key) {
+    return $t(key, { rule: $t(`memory.rule.${r.key}`), topic: U.esc(DATA.KINDS[r.thread]?.title ?? r.thread), date: U.fmtDate(r.confirmedAt) });
+  }
+  function rulesLine(s) {
+    const rules = activeRules(s);
+    if (!rules.length) return '';
+    return `<p class="rules-line">🧷 ${rules.map(m => ruleText({ key: m.key, thread: m.source.thread, confirmedAt: m.confirmedAt }, 'memory.used')).join(' ')}</p>`;
+  }
+  // A rule offered for remembering: confirmed only by the click
+  R.memory = (c, t, m) => {
+    const MC = $t('card.memory'), done = c.done;
+    return `<div class="card card-confirm${done ? ' is-done' : ''}">${head('🧷', MC.title, MC.note)}
+      <p><b>${$t(`memory.rule.${c.key}`)}</b></p>
+      <p class="fine">${$t(`memory.why.${c.key}`)}</p>
+      ${done ? `<div class="done-line">${done === 'confirmed' ? MC.done : MC.skipped}</div>`
+        : `<div class="card-actions">${btn(MC.ok, A(t, m, 'mem-ok'), 'btn-sm btn-primary')}${btn(MC.no, A(t, m, 'mem-no'), 'btn-sm btn-ghost')}</div>`}
     </div>`;
   };
 

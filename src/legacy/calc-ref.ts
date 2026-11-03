@@ -8,6 +8,7 @@
  */
 import { DATASET_VERSION } from './data-contract';
 import type { State } from './types';
+import { ruleKeys } from './memory';
 
 /** Bump when a formula changes: every existing ref then reads as stale. */
 export const ENGINE_VERSION = 'engine-2026.11.1';
@@ -30,7 +31,10 @@ const purchaseInputs = (s: State) => s.purchases
 export function inputsOf(family: CalcFamily, s: State): unknown {
   const base = { engine: ENGINE_VERSION, data: s.dataVersion ?? DATASET_VERSION, profile: s.profile };
   if (family === 'cf') return base;
-  const sc = { ...base, purchases: purchaseInputs(s), priority: s.priority, urgency: s.urgency };
+  // MEM-01: confirmed rules change which options are allowed; added only when there are any, so fingerprints made
+  // before rules existed still match
+  const rules = ruleKeys(s);
+  const sc = { ...base, purchases: purchaseInputs(s), priority: s.priority, urgency: s.urgency, ...(rules.length && { rules }) };
   if (family === 'sc') return sc;
   const plan = s.plan ? { mode: s.plan.mode, prices: s.plan.prices, efCut: s.plan.efCut } : null;
   return { ...sc, plan };

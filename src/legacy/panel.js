@@ -9,6 +9,7 @@ import { Charts } from './charts';
 import { Cards } from './cards';
 import { UI } from './app';
 import { inspectProfile, inspectFinancialData } from './data-contract';
+import { activeRules } from './memory';
 
 export const Panel = (() => {
   const M = n => U.money(n);
@@ -126,6 +127,17 @@ export const Panel = (() => {
     </section>`;
   }
 
+  // MEM-01: the rules the user confirmed, and where each came from
+  function rules(s) {
+    const list = activeRules(s);
+    if (!list.length) return '';
+    const RL = $t('panel.rules');
+    return `<section class="sec" data-k="sec-rules">
+      <div class="sec-h"><h3>${RL.title}</h3><span class="muted small">${RL.sub}</span></div>
+      <ul class="rules">${list.map(m => `<li><b>${$t(`memory.rule.${m.key}`)}</b><em>${RL.from({ topic: U.esc(DATA.KINDS[m.source.thread]?.title ?? m.source.thread), date: U.fmtDate(m.confirmedAt) })}</em></li>`).join('')}</ul>
+    </section>`;
+  }
+
   const foot = () => `<p class="boundary">${$t('panel.foot')}</p>`;
 
   /* ---------- 还没确认的改动：预览影响，确认后才写进画像 ---------- */
@@ -161,7 +173,7 @@ export const Panel = (() => {
       return (changes.length ? draftBar(s, changes) : '') + profile(preview) +
         `<section class="sec" role="status"><h3>${$t('dataQuality.title')}</h3><p>${$t('dataQuality.incomplete')}</p></section>` + tasks(s) + foot();
     }
-    if (!changes.length) return profile(s) + alloc(s) + checks(s) + goals(s) + tasks(s) + six(s) + foot();
+    if (!changes.length) return profile(s) + alloc(s) + checks(s) + goals(s) + rules(s) + tasks(s) + six(s) + foot();
     // 有未确认的改动时，画像、分配、检查和目标都显示预览（副本），任务仍是真实状态
     const v = Engine.withChanges(s, changes);
     return draftBar(s, changes) + profile(v) + alloc(v) + checks(v) + goals(v) + tasks(s) + six(s) + foot();

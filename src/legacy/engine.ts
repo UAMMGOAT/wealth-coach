@@ -10,6 +10,7 @@ import { DATA } from './data';
 import type { Assumptions, Profile, ScheduleOptions, SimOptions, State } from './types';
 import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady, PLAN_HORIZON_MONTHS } from './data-contract';
 import { refMaker } from './calc-ref';
+import { ruleExcluding, ruleKeys } from './memory';
 
 export const Engine = (() => {
   const H = PLAN_HORIZON_MONTHS;   // 模拟 36 个月，图表只画前 18 个月；想要的月份超出范围时 data-contract 判为无效
@@ -183,7 +184,7 @@ export const Engine = (() => {
   let memo = { key: null, val: null };
   function scenarios(s: State) {
     requireReady(inspectFinancialData(s));
-    const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency, s.dataVersion]);   // same inputs as the calcRef 'sc' fingerprint
+    const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency, s.dataVersion, ruleKeys(s)]);   // same inputs as the calcRef 'sc' fingerprint
     if (memo.key === key) return memo.val;
     memo = { key, val: buildScenarios(s) };
     return memo.val;
@@ -222,7 +223,11 @@ export const Engine = (() => {
     }
     const e = ef(p);
     const mk = refMaker(s);
-    const list = raw.map(([id, name, sub, r]) => withRefs(decorate(id, name, sub, r, base, e, p), mk));
+    // MEM-01: an option that breaks a rule the user confirmed stays on the card, marked, and is never recommended
+    const list = raw.map(([id, name, sub, r]) => {
+      const x = withRefs(decorate(id, name, sub, r, base, e, p), mk), rule = ruleExcluding(s, id);
+      return { ...x, excludedBy: rule ? { key: rule.key, id: rule.id, thread: rule.source.thread, confirmedAt: rule.confirmedAt } : null };
+    });
     return { list, rec: recommend(list, s), individual: individual(s, base), totals: totals(items), base, ef: e, refs: { fund: mk('sc.fund'), potStart: mk('sc.potStart') } };
   }
   // calcRef for every amount on an option card (#19); explainCalc in calc-explain.ts reads them back
@@ -269,7 +274,7 @@ export const Engine = (() => {
   }
 
   function recommend(list, s) {
-    const by = id => list.find(x => x.id === id);
+    const by = id => list.find(x => x.id === id && !x.excludedBy);
     const A = by('A'), B = by('B'), C = by('C'), D = by('D');
     if (A && A.feasible) return { id: 'A', why: $t('engine.rec.A') };
     if (B && B.onTime) return { id: 'B', why: $t('engine.rec.B') };

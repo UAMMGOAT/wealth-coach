@@ -6,6 +6,7 @@
 import type { CoachMessage } from '../../shared/coach-api';
 import type { DecisionEntry } from './decision-log';
 import type { ImportBatch } from './doc-import';
+import type { Memory } from './memory';
 
 /** Where a confirmed value came from, when it was read from a file (DOC-01) */
 export interface FactSource { type: 'file'; file: string; row: number; column: string; confirmedAt: string }
@@ -198,6 +199,8 @@ export interface State {
   events?: StateEvent[];
   /** Decision log (LOG-01): expectations recorded at each confirmation, append-only. Missing in older saves. */
   decisions?: DecisionEntry[];
+  /** Confirmed memories (MEM-01): rules the user confirmed in one topic, read by every topic. Missing in older saves. */
+  memories?: Memory[];
   /** Values read from files, pending until the user confirms each one (DOC-01). Never used in calculations. */
   imports?: ImportBatch[];
 }
