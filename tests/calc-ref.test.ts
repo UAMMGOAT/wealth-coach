@@ -28,19 +28,29 @@ function shownAmounts(s: State): [string, number | string | null, string][] {
   out.push(['ef.doneMonth', e.doneMonth, e.refs.doneMonth]);
   const a = Engine.allocation(s);
   out.push(['free', a.free, a.refs.free], ['remainder', a.remainder, a.refs.remainder]);
+  // NUM-01 (#20): the profile card and the right panel
+  const cf = Engine.cashflow(s.profile);
+  out.push(['cf.spend', cf.spend, calcRef('cf.spend', s)], ['cf.accounts', Object.values(s.profile.accounts).reduce((t, v) => t + v, 0), calcRef('cf.accounts', s)]);
+  // figures the user gave
+  out.push(['fact checking', s.profile.accounts.checking, calcRef('fact.profile.accounts.checking', s)], ['fact edu saving', s.profile.alloc.edu, calcRef('fact.profile.alloc.edu', s)],
+    ['fact first income', s.profile.income[0].amount, calcRef('fact.profile.income.0.amount', s)], ['fact laptop price', s.purchases[0].price, calcRef(`fact.purchases.${s.purchases[0].id}.price`, s)]);
   const sc = Engine.scenarios(s);
   if (!sc) return out;
   out.push(['fund', Math.max(0, a.remainder), sc.refs.fund], ['potStart', Engine.potStart(s.profile), sc.refs.potStart]);
   for (const x of sc.list) {
     out.push([`${x.id}.short`, x.short, x.refs.short]);
+    out.push([`${x.id}.efDone`, x.efTargetMonth, x.refs.efDone]);
     if (x.efCut) {
       out.push([`${x.id}.paused`, x.paused, x.refs.paused]);
       out.push([`${x.id}.fundFirst`, Math.max(0, a.remainder) + Math.min(x.efCut.amount, s.profile.alloc.ef), x.refs.fundFirst]);
+      out.push([`${x.id}.cut`, x.efCut.amount, x.refs.cut]);
     }
     for (const i of x.items) out.push([`${x.id}.${i.id}`, i.price, x.refs.items[i.id]]);
+    for (const i of x.items.filter(v => v.reduced)) out.push([`${x.id}.${i.id}.saving`, i.basePrice - i.price, x.refs.savings[i.id]]);
   }
   const ind = sc.individual;
   out.push(['ind.total', ind.total, ind.refs.total], ['ind.available', ind.available, ind.refs.available], ['ind.short', ind.short, ind.refs.short]);
+  out.push(['ind.monthly', sc.totals.monthly, ind.refs.monthly]);
   return out;
 }
 
