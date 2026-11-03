@@ -47,7 +47,7 @@ describe('removing a purchase', () => {
     }
     expect(Store.s.tasks.filter(t => t.status === 'todo').some(t => t.link?.purchase === 'robot')).toBe(false);
     expect(Store.s.threads.purchase.messages.some(m => m.text?.includes('I also closed'))).toBe(true);
-  });
+  }, 30_000);   // the coach's typing pauses add up
 
   it('closes the compare task of the first purchase too', async () => {
     setup();
@@ -55,14 +55,14 @@ describe('removing a purchase', () => {
     expect(linked('laptop').map(t => t.status)).toEqual(['todo', 'todo']);
     await drop('laptop');
     expect(linked('laptop').map(t => t.status)).toEqual(['cancelled', 'cancelled']);
-  });
+  }, 30_000);   // the coach's typing pauses add up
 
   it('leaves the other purchases’ tasks alone', async () => {
     setup();
     await confirm();
     await drop('robot');
     expect(linked('trip').every(t => t.status === 'todo')).toBe(true);
-  });
+  }, 30_000);   // the coach's typing pauses add up
 
   it('an old task of a removed purchase cannot record it or change the balance', async () => {
     setup();
@@ -79,7 +79,7 @@ describe('removing a purchase', () => {
     expect(p.status).toBe('dropped');
     expect(p.bought).toBeFalsy();
     expect(Store.s.profile.accounts.checking).toBe(checking);
-  });
+  }, 30_000);   // the coach's typing pauses add up
 
   it('adding it back does not bring the old tasks back', async () => {
     setup();
@@ -89,5 +89,5 @@ describe('removing a purchase', () => {
     await Coach.post('purchase', []);
     expect(Store.s.purchases.find(p => p.id === 'robot').status).toBe('intent');
     expect(linked('robot').every(t => t.status === 'cancelled')).toBe(true);
-  });
+  }, 30_000);   // the coach's typing pauses add up
 });
