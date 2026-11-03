@@ -114,6 +114,10 @@ describe('in the app', () => {
     await tap($t('coach.seg.name.starter'));
     expect(Store.s.segments).toMatchObject({ ids: ['starter'], versions: { starter: 1 } });
     expect(JSON.stringify(Store.s.profile)).toBe(profile);
+    // SEG-02 (#33): starting out offers the 19-year-old sample and asks about taxes first; keep the family numbers here
+    await tap($t('coach.ob.sampleKeep'));
+    await tap($t('coach.ob.taxUnsure'));
+    expect(JSON.stringify(Store.s.profile)).toBe(profile);
     expect(last().text).toBe($t('coach.ob.q1', { ex: $t('coach.ob.q1Ex.starter') }));
 
     const nec = Engine.cashflow(Store.s.profile).necessaryCalc;
