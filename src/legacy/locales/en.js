@@ -468,6 +468,20 @@ export const en = (() => {
       used: p => `Following your rule “${p.rule}” (from ${p.topic}, ${p.date}).`,
     },
     card: {
+      // NUM-02: at most three numbers to check first in a review
+      keyChecks: {
+        title: 'Check these first', asOf: 'As of {date}', reached: 'Reached', was: '(was {was})',
+        kind: { pending: 'Waiting for your OK', unrecorded: 'Not recorded', forecast: 'Forecast', confirmed: 'You gave this', estimate: 'Planned price' },
+        label: { pending: '{name} (from {file})', income: 'Monthly income after tax', price: '{name}: price' },
+        why: {
+          pending: 'Read from a file and not confirmed yet, so it isn’t counted. Use it or skip it on the import card.',
+          unrecorded: 'Its month has passed and nothing was recorded. If it happened, record the real amount so the plan is based on it.',
+          moved: 'Changed the most since you decided. {reason}',
+          income: 'Every date in the plan rests on it. If it is off, all of them move.',
+          price: 'The biggest amount still to pay, and a planned price rather than a quote. If the real price differs, the purchases after it move.',
+        },
+        note: 'Picked by how much each number changes the plan and how sure we are of it. At most three.',
+      },
       memory: { title: 'Remember this for every topic?', note: 'Only kept if you confirm', ok: 'Remember', no: 'Not now', done: '✅ Remembered', skipped: '↩︎ Not remembered' },
       stress: {
         title: 'If investments drop {n}%',
@@ -1035,6 +1049,7 @@ export const en = (() => {
         special: { label: 'Thanksgiving was a one-off', reply: 'Got it — Thanksgiving comes once a year, so there’s no need to change the plan for it. I’ll keep an eye on next month.', steps: [] },
       },
       rv: {
+        checks: p => `Before anything else, ${p.n === 1 ? 'one number is' : `${p.n} numbers are`} worth a quick check:`,
         logDetail: p => `${pl(p.n, 'expectation')} from your last confirmed plan, checked against today’s numbers`,
         logOk: 'First, the plan you confirmed: so far everything is going as expected.',
         logOff: p => `First, the plan you confirmed: ${pl(p.n, 'thing has', 'things have')} moved since you decided. Here’s what and why:`,

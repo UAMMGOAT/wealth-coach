@@ -28,6 +28,7 @@ import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, togg
 import { canLoadSample, loadStarterSample } from './samples';
 import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory';
 import { purchasePlanTasks } from './plan-tasks';
+import { keyChecks } from './key-checks';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -1009,11 +1010,16 @@ export const Coach = (() => {
   const RV = {
     start(t) {
       const s = S(), r = Engine.review(s, null, s.profile.alloc);
+      const log = reconcileMessage(s);
+      // NUM-02: the (at most) three numbers to check first, picked now so the card keeps what was true at this review
+      const d = latestDecision(S(), 'purchase-plan') || latestDecision(S());
+      const checks = keyChecks(S(), d?.reconciliations.at(-1)?.results ?? []);
       post(t.id, [
         { trace: [{ k: 'read', label: TR.readTx, detail: $t('coach.rv.readDetail', { n: DATA.REVIEW.txCount }) }, { k: 'calc', label: TR.budget, detail: $t('coach.rv.calcDetail', { daily: r.rows.length, goals: r.goals.length }) }],
           text: $t('coach.rv.intro', { ok: r.goalsOk, n: r.goals.length }), stage: 2,
           card: { type: 'review', budgets: Object.fromEntries(s.profile.daily.map(d => [d.id, d.amount])), alloc: { ...s.profile.alloc } } },
-        reconcileMessage(s),
+        log,
+        checks.length ? { text: $t('coach.rv.checks', { n: checks.length }), card: { type: 'keychecks', items: checks, asOf: DATA.NOW.toISOString() } } : null,
         { text: $t('coach.rv.ask', { name: r.top.name, amt: M(r.top.over), note: r.top.note || $t('coach.rv.higher') }), stage: 1,
           chips: Object.entries(OBST).map(([k, o]) => ({ label: o.label, act: 'obst', arg: k })) },
       ]);

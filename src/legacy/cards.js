@@ -192,6 +192,22 @@ export const Cards = (() => {
     </div>`;
   };
 
+  /* ---------- NUM-02: the numbers to check first in a review, and why ---------- */
+  R.keychecks = (c, t, m) => {
+    const KC = $t('card.keyChecks'), cx = cxOf(c, t, m);
+    const plain = (v, unit) => (unit === 'month' ? (v === 'done' ? KC.reached : ML(v)) : M(Number(v)));
+    const val = x => (x.value == null ? '' : x.unit === 'month' ? plain(x.value, 'month') : CalcUI.money(Number(x.value), x.ref, cx))
+      + (x.was != null ? ` <span class="kc-was">${$t('card.keyChecks.was', { was: plain(x.was, x.unit) })}</span>` : '');
+    const label = x => (x.label === 'raw' ? U.esc(x.params.text) : $t(`card.keyChecks.label.${x.label}`, { name: U.esc(x.params.name ?? ''), file: U.esc(x.params.file ?? '') }));
+    const why = x => $t(`card.keyChecks.why.${x.why}`, { reason: U.esc(x.params.reason ?? '') });
+    return `<div class="card">${head('🔎', KC.title, $t('card.keyChecks.asOf', { date: U.fmtDate(c.asOf) }))}
+      <ol class="kc">${c.items.map(x => `<li class="kc-${x.kind}">
+        <div class="kc-h"><b>${label(x)}</b>${x.value != null ? `<span class="kc-v">${val(x)}</span>` : ''}<span class="kc-kind">${KC.kind[x.kind]}</span></div>
+        <p class="fine">${why(x)}</p></li>`).join('')}</ol>
+      <p class="card-note">${KC.note}</p>
+    </div>`;
+  };
+
   /* ---------- 整体现金流 ---------- */
   R.cashflow = (c, t, m) => {
     const s = Engine.withAssumptions(Store.s, c.assume), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === c.sc);
