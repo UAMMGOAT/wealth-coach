@@ -26,6 +26,7 @@ import { markPlanHealth } from './plan-health';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
 import { canLoadSample, loadStarterSample } from './samples';
+import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory';
 import { purchasePlanTasks } from './plan-tasks';
 
 export const Coach = (() => {
@@ -206,6 +207,7 @@ export const Coach = (() => {
     if (c.type === 'scenarios' || c.type === 'purchases' || (c.type === 'confirm' && c.what === 'purchase')) return PU;
     if (c.type === 'confirm' && c.what === 'ef') return EF;
     if (c.type === 'segments') return SEG;
+    if (c.type === 'memory') return MEM;
     return flowOf(t);
   }
 
@@ -229,6 +231,16 @@ export const Coach = (() => {
       Store.set(s => { Engine.applyChanges(s, [{ op: 'path', path: c.path, to: c.to }]); t.ctx.segOffer = null; });
       post(t.id, { text: $t('coach.seg.applied', { what: $t(`coach.seg.what.${c.path}.${c.to}`) }) });
       recheckSoon({ reason: $t('coach.seg.reason') });
+    },
+    // MEM-01: offer to remember a rule for every topic; it's only kept if the user confirms the card
+    mem_offer: (t, key) => {
+      if (ruleFor(S(), key)) return post(t.id, { text: $t('coach.mem.already', { rule: $t(`memory.rule.${key}`) }) });
+      post(t.id, { text: $t('coach.mem.offer'), card: { type: 'memory', key } });
+    },
+    mem_retire: (t, key) => {
+      let done = false;
+      Store.set(s => { done = retireRule(s, key); });
+      if (done) post(t.id, { text: $t('coach.mem.retired', { rule: $t(`memory.rule.${key}`) }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
     },
     profile: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.profile.detail') }],
       text: $t('coach.profile.text'), card: { type: 'profile' } }),
@@ -541,6 +553,24 @@ export const Coach = (() => {
     },
   };
 
+  /* =================== MEM-01: remembered rules =================== */
+  // A chip offering to remember a rule, unless it's already on
+  const memChip = key => (ruleFor(S(), key) ? null : { label: $t(`coach.mem.chip.${key}`), act: 'mem_offer', arg: key });
+  const MEM = {
+    card(t, m, op) {
+      const c = m.card;
+      if (c.done || !RULES[c.key]) return;
+      if (op === 'mem-no') { Store.set(() => { c.done = 'skipped'; }); return post(t.id, { text: $t('coach.mem.skipped') }); }
+      if (op !== 'mem-ok') return;
+      Store.set(s => { rememberRule(s, c.key, { thread: t.kind, message: m.id }); c.done = 'confirmed'; });
+      Agent.event(t.id, 'remembered', { rule: $t(`memory.rule.${c.key}`) });
+      post(t.id, { text: $t('coach.mem.saved', { rule: $t(`memory.rule.${c.key}`) }) });
+      // a saved plan that now breaks the rule: say so, the user decides (nothing is changed for them)
+      const s = S(), x = s.plan && inspectFinancialData(s).status === 'ready' ? Engine.scenarios(s)?.list.find(v => v.id === s.plan.scenario) : null;
+      if (x?.excludedBy) post(t.id, { text: $t('coach.mem.planBreaks', { id: s.plan.scenario }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] });
+    },
+  };
+
   /* =================== 多项购买 =================== */
   function focusLine(it) {
     const price = it.plannedPrice ?? it.price;
@@ -573,6 +603,8 @@ export const Coach = (() => {
     let s = $t('coach.pu.rec', { id: r.id, name: r.name, why: sc.rec.why });
     if (alt) s += '\n' + $t('coach.pu.alt', { reason: ALT_REASON[alt.id] || $t('coach.pu.altDefault'), id: alt.id, name: alt.name, cost: costText(alt) });
     if (A && !A.feasible && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.short), month: ML(A.shortMonth) });
+    // MEM-01: say which option a remembered rule left out, and where the rule came from
+    sc.list.filter(x => x.excludedBy).forEach(x => { s += '\n' + $t('coach.mem.left', { id: x.id, name: x.name, rule: $t(`memory.rule.${x.excludedBy.key}`), topic: DATA.KINDS[x.excludedBy.thread]?.title ?? x.excludedBy.thread }); });
     return s + '\n' + $t('coach.pu.yourCall');
   }
   function chooseChips(sc) {
@@ -594,6 +626,8 @@ export const Coach = (() => {
           { k: 'calc', label: TR.calc, detail: $t('coach.pu.calcDetail', { n: sc.list.length, h: DATA.HORIZON }) },
           A && !A.feasible ? { k: 'warn', label: TR.conflict, detail: $t('coach.pu.conflictA', { amt: M(A.short), month: ML(A.shortMonth) }) } : { k: 'ok', label: TR.conflict, detail: $t('coach.pu.conflictOk') },
           { k: 'ok', label: TR.promise, detail: $t('coach.pu.promise', { amt: M(s.profile.alloc.edu) }) },
+          // MEM-01: rules confirmed in other topics are read here, with where they came from
+          ...activeRules(s).map(r => ({ k: 'read', label: $t('coach.mem.trace'), detail: $t('coach.mem.traceDetail', { rule: $t(`memory.rule.${r.key}`), topic: DATA.KINDS[r.source.thread]?.title ?? r.source.thread, date: U.fmtDate(r.confirmedAt) }) })),
         ],
         text: o.reason === 'edit' ? $t('coach.pu.recalced') : $t('coach.pu.compared', { n: sc.list.length }), card: { type: 'scenarios' }, stage: 3 },
       { text: recText(sc), chips: chooseChips(sc), stage: 4 },
@@ -603,6 +637,12 @@ export const Coach = (() => {
   function choose(t, id, assume) {
     const s = Engine.withAssumptions(S(), assume), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === id);
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
+    // MEM-01: an option that breaks a rule the user confirmed can't be picked; say which rule and where it came from
+    if (x.excludedBy) {
+      const r = x.excludedBy;
+      return post(t.id, { text: $t('coach.mem.blocked', { id, rule: $t(`memory.rule.${r.key}`), topic: DATA.KINDS[r.thread]?.title ?? r.thread, date: U.fmtDate(r.confirmedAt) }),
+        chips: [...chooseChips(sc).filter(c => c.arg !== id), { label: $t('coach.mem.retireChip'), act: 'mem_retire', arg: r.key }] });
+    }
     // 原预算做不到的方案不能选，也不会悄悄动备用金去补
     if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
     Store.set(() => {
@@ -663,7 +703,7 @@ export const Coach = (() => {
     if (k === 'ef') {
       const D = sc && sc.list.find(x => x.id === 'D');
       return post(t.id, { text: $t('coach.pu.hes.efReply', { cut: D ? Engine.cutText(D.efCut, s.profile) : '' }),
-        chips: [{ label: H.again, act: 'compare' }, { label: H.pickC, act: 'choose', arg: 'C' }] });
+        chips: [{ label: H.again, act: 'compare' }, { label: H.pickC, act: 'choose', arg: 'C' }, memChip('no-ef-cut')].filter(Boolean) });
     }
     if (k === 'need') {
       return post(t.id, { text: H.needReply,
@@ -689,10 +729,22 @@ export const Coach = (() => {
   function drop(t, id) {
     const it = S().purchases.find(p => p.id === id);
     if (!it || it.status === 'dropped') return;
-    Store.set(s => { it.status = 'dropped'; s.priority = s.priority.filter(x => x !== id); if (s.plan) delete s.plan.sched[id]; });
-    post(t.id, { text: $t('coach.pu.dropped', { name: it.name }),
+    let closed = 0;
+    Store.set(s => {
+      it.status = 'dropped'; s.priority = s.priority.filter(x => x !== id); if (s.plan) delete s.plan.sched[id];
+      closed = cancelPurchaseTasks(s, id);
+    });
+    post(t.id, { text: $t('coach.pu.dropped', { name: it.name }) + (closed ? '\n' + $t('coach.pu.droppedTasks', { n: closed }) : ''),
       chips: [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.pu.addBack', { name: it.name }), act: 'restore', arg: id }] });
     recheck({ tid: t.id, reason: $t('coach.pu.droppedReason', { name: it.name }) });
+  }
+  // #93: a removed purchase takes its open buy/compare tasks with it. They are closed, not deleted, so the history
+  // stays; adding the purchase back needs a new comparison and confirmation before it gets tasks again.
+  function cancelPurchaseTasks(s, id) {
+    const at = new Date().toISOString();
+    const open = s.tasks.filter(k => k.status === 'todo' && k.link && (k.link.purchase === id || k.link.compareFor === id));
+    open.forEach(k => { k.status = 'cancelled'; k.history.push({ a: 'cancel', at, why: 'purchase-dropped' }); });
+    return open.length;
   }
   function restore(t, id) {
     Store.set(s => { const it = s.purchases.find(p => p.id === id); it.status = 'intent'; if (!s.priority.includes(id)) s.priority.push(id); });
@@ -818,7 +870,7 @@ export const Coach = (() => {
   };
 
   /* =================== 备用金 =================== */
-  const efChips = () => [{ label: $t('coach.ef.faster'), act: 'faster' }, { label: $t('coach.ef.why6'), act: 'why6' }, { label: $t('coach.ef.set'), act: 'set' }];
+  const efChips = () => [{ label: $t('coach.ef.faster'), act: 'faster' }, { label: $t('coach.ef.why6'), act: 'why6' }, { label: $t('coach.ef.set'), act: 'set' }, memChip('no-ef-cut')].filter(Boolean);
   const EF = {
     start(t) {
       const p = S().profile, e = Engine.ef(p);
@@ -1117,17 +1169,17 @@ export const Coach = (() => {
         const s = S(), cur = s.profile.alloc.edu;
         if (!v) {
           const r = Engine.eduPlan(s);
-          return post(t.id, { text: $t('coach.cat.edu.noTarget', { monthly: M(cur), proj: M(r.proj) }), chips: [back()] });
+          return post(t.id, { text: $t('coach.cat.edu.noTarget', { monthly: M(cur), proj: M(r.proj) }), chips: [memChip('keep-edu'), back()].filter(Boolean) });
         }
         Store.set(st => { st.cats.edu.target = v; });
         App.points(5, $t('coach.cat.edu.points'), 'cat-edu');
         const r = Engine.eduPlan(s, v);
         const tr = [{ k: 'calc', label: TR.calc, detail: $t('coach.cat.edu.calc', { years: r.years, cur: M(s.profile.accounts.edu), grant: M(r.grantLeft) }) }];
-        if (r.need <= cur) return post(t.id, { trace: tr, text: $t('coach.cat.edu.enough', { target: M(v), need: M(r.need), cur: M(cur), keep: DATA.PURPOSE.education.keep }), chips: [back()], stage: 2 });
+        if (r.need <= cur) return post(t.id, { trace: tr, text: $t('coach.cat.edu.enough', { target: M(v), need: M(r.need), cur: M(cur), keep: DATA.PURPOSE.education.keep }), chips: [memChip('keep-edu'), back()].filter(Boolean), stage: 2 });
         const mid = Math.round((cur + (r.need - cur) / 2) / 10) * 10;
         post(t.id, { trace: tr, stage: 2,
           text: $t('coach.cat.edu.more', { target: M(v), need: M(r.need), diff: M(r.need - cur), mid: M(mid) }),
-          chips: [{ label: $t('coach.cat.edu.seeMid', { amt: M(mid) }), act: 'impact', arg: mid }, { label: $t('coach.cat.notNow'), act: 'keep' }] });
+          chips: [{ label: $t('coach.cat.edu.seeMid', { amt: M(mid) }), act: 'impact', arg: mid }, { label: $t('coach.cat.notNow'), act: 'keep' }, memChip('keep-edu')].filter(Boolean) });
       },
       impact(t, to) {
         const changes = [{ op: 'alloc', key: 'edu', to, from: S().profile.alloc.edu, label: $t('coach.cat.edu.label') }];

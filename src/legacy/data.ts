@@ -131,6 +131,7 @@ export const DATA = (() => {
       events: [],
       decisions: [],
       imports: [],
+      memories: [],
       onboarded: false,
       points: 30,
       pointsLog: [{ at: NOW.toISOString(), reason: I.welcome, delta: 30 }],
