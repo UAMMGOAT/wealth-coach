@@ -10,6 +10,7 @@ import { DATA } from './data';
 import type { Assumptions, Profile, ScheduleOptions, SimOptions, State } from './types';
 import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady, PLAN_HORIZON_MONTHS } from './data-contract';
 import { refMaker } from './calc-ref';
+import { ruleExcluding, ruleKeys } from './memory';
 
 /** How amounts and other text go into the engine's sentences (option cons, cut text): plain text for the model and
  * the coach, or HTML for the cards, where an amount opens its explanation (calc-ui.ts, NUM-01) */
@@ -193,7 +194,7 @@ export const Engine = (() => {
   let memo = { key: null, val: null };
   function scenarios(s: State) {
     requireReady(inspectFinancialData(s));
-    const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency, s.dataVersion]);   // same inputs as the calcRef 'sc' fingerprint
+    const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency, s.dataVersion, ruleKeys(s)]);   // same inputs as the calcRef 'sc' fingerprint
     if (memo.key === key) return memo.val;
     memo = { key, val: buildScenarios(s) };
     return memo.val;
@@ -232,7 +233,11 @@ export const Engine = (() => {
     }
     const e = ef(p);
     const mk = refMaker(s);
-    const list = raw.map(([id, name, sub, r]) => withRefs(decorate(id, name, sub, r, base, e, p), mk));
+    // MEM-01: an option that breaks a rule the user confirmed stays on the card, marked, and is never recommended
+    const list = raw.map(([id, name, sub, r]) => {
+      const x = withRefs(decorate(id, name, sub, r, base, e, p), mk), rule = ruleExcluding(s, id);
+      return { ...x, excludedBy: rule ? { key: rule.key, id: rule.id, thread: rule.source.thread, confirmedAt: rule.confirmedAt } : null };
+    });
     return { list, rec: recommend(list, s), individual: individual(s, base), totals: totals(items), base, ef: e, refs: { fund: mk('sc.fund'), potStart: mk('sc.potStart') } };
   }
   // calcRef for every amount on an option card (#19); explainCalc in calc-explain.ts reads them back
@@ -292,10 +297,11 @@ export const Engine = (() => {
   }
 
   function recommend(list, s) {
-    const by = id => { const x = list.find(v => v.id === id); return x && x.feasible ? x : null; };
+    // a doable option the user's rules don't exclude (#39); null otherwise
+    const by = id => { const x = list.find(v => v.id === id); return x && x.feasible && !x.excludedBy ? x : null; };
     const A = by('A'), B = by('B'), C = by('C'), D = by('D');
     // Only doable options can be recommended; when none is, say so instead of falling back to one that can't work (#92)
-    if (!A && !B && !C && !D) return { id: null, why: $t('engine.rec.none'), alt: null };
+    if (!A && !B && !C && !D) return { id: null, why: $t(list.some(x => x.feasible && x.excludedBy) ? 'engine.rec.noneRule' : 'engine.rec.none'), alt: null };
     if (A) return { id: 'A', why: $t('engine.rec.A') };
     if (B && B.onTime) return { id: 'B', why: $t('engine.rec.B') };
     if (B && s.urgency === 'wait') return { id: 'B', why: $t('engine.rec.wait'), alt: C && C.onTime ? 'C' : null };

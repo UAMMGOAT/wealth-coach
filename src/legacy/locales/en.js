@@ -46,6 +46,7 @@ export const en = (() => {
       protoTip: 'An interactive prototype with fictional data: the calculations and points are real, but the coach’s replies are rule-based — no real AI, bank or CRA connection.',
       pointsTip: 'Points only decorate your room and can’t be exchanged for cash',
       langTip: 'Switching language reloads the page; each language keeps its own demo progress',
+      taskDropped: '{name} was removed from your purchases, so this task is closed. Add it back and confirm a plan to get new tasks.',
       reset: 'Reset demo',
       resetConfirm: 'Reset the demo? All conversations, plans, reminders and points will be cleared.',
       tabsAria: 'Switch section',
@@ -69,6 +70,7 @@ export const en = (() => {
         note: 'Planned budget: {amt}. Enter what you actually paid and I’ll update your balance from your record.',
         amount: 'Amount paid (CAD)', date: 'Date paid', monthly: 'Monthly follow-on cost (0 if none)',
         wont: 'This only records it — no money is moved and no other account is touched.',
+        stale: 'Your plan is out of date. You can still record what you actually bought; afterwards, compare the options again so the rest of the plan fits.',
         follow: 'follow-on costs',
         cancel: 'Not bought yet', ok: 'Save record',
       },
@@ -364,6 +366,7 @@ export const en = (() => {
         fallback: 'With your current surplus, buying everything on time would mean dipping into the emergency fund — so saving up first is the safest choice.',
         Clate: 'A cheaper tier is the only option that fits; some purchases still arrive later than you wanted.',
         none: 'None of the options fits your current budget: some purchases can’t be paid for within the plan’s 3 years.',
+        noneRule: 'Every option that fits your budget breaks one of your rules.',
       },
       chk: {
         over: 'Monthly allocations exceed your surplus by {amt}: the same money is assigned twice',
@@ -454,7 +457,20 @@ export const en = (() => {
     },
 
     /* ---------- Chat cards (cards.js) ---------- */
+    // MEM-01: remembered rules (memory.ts)
+    memory: {
+      rule: {
+        'no-ef-cut': 'Don’t save less in the emergency fund to pay for other goals',
+        'keep-edu': 'Don’t reduce the education saving',
+      },
+      why: {
+        'no-ef-cut': 'Options that save less in the emergency fund (option D) will be left out of every comparison. You can stop using this rule anytime.',
+        'keep-edu': 'Every option already keeps the education saving as it is; I’ll show that this rule is kept, in every topic.',
+      },
+      used: p => `Following your rule “${p.rule}” (from ${p.topic}, ${p.date}).`,
+    },
     card: {
+      memory: { title: 'Remember this for every topic?', note: 'Only kept if you confirm', ok: 'Remember', no: 'Not now', done: '✅ Remembered', skipped: '↩︎ Not remembered' },
       stress: {
         title: 'If investments drop {n}%',
         sub: 'A scenario to see what changes, not a forecast',
@@ -501,6 +517,8 @@ export const en = (() => {
       sc: {
         title: 'Compare options', none: 'No purchases to decide right now.',
         rec: 'Recommended', short: 'Over budget', noFit: 'Doesn’t fit in 3 years', cant: 'Not doable on this budget', saved: '✓ Chosen and saved', picked: 'Selected', pick: 'Choose this',
+        excludedTag: 'Breaks your rule',
+        excluded: p => `Left out: it breaks your rule “${p.rule}” (from ${p.topic}, ${p.date})`,
         never: 'Not within 3 years', late: '{n} mo late',
         sparkTip: 'Emergency fund low point {min}; {done}', sparkAria: 'Option {id} emergency fund trend', spark: 'Emergency fund trend',
         horizon: 'Next {n} months · no interest',
@@ -636,6 +654,7 @@ export const en = (() => {
           open: 'Talk about it',
         },
       },
+      rules: { title: 'What I remember', sub: 'Rules you confirmed', from: p => `From ${p.topic} · ${p.date}` },
       profile: {
         title: 'Financial profile', done: 'Done', edit: 'Edit',
         income: 'Income / mo', spend: 'Spending / mo', free: 'Surplus / mo',
@@ -662,9 +681,11 @@ export const en = (() => {
         title: 'Goals & wishes', meter: '{name} progress',
         bought: 'Bought ✓', planned: 'Planned · {month}', intent: 'Wish · by {month}', then: ' · then +{amt}/mo',
         wishes: 'Purchase wishes', shared: p => `shared purchase fund${p.id ? ` · option ${p.id}` : ''}`, none: 'No purchase wishes',
+        review: '⚠️ Needs review · latest numbers say {month}', reviewCant: '⚠️ Needs review · no longer fits in 3 years',
       },
       tasks: {
         title: 'Tasks & reminders', add: '+ Reminder', export: 'Export calendar',
+        review: '⚠️ Plan out of date · needs review',
         snoozed: 'snoozed {n}×', doneN: 'done {n}×', doneAria: 'Complete: {title}', snooze: 'Snooze 1 day', chat: 'Talk to the coach',
         empty: 'No tasks yet. Once you confirm a plan, the coach will break it into small steps here.',
         toggle: p => `${p.show ? 'Hide' : 'Show'} completed (${p.n})`,
@@ -675,6 +696,21 @@ export const en = (() => {
 
     /* ---------- Coach (coach.js) ---------- */
     coach: {
+      // MEM-01: rules remembered across topics
+      mem: {
+        chip: { 'no-ef-cut': 'Remember: don’t cut the emergency fund', 'keep-edu': 'Remember: never reduce education saving' },
+        offer: 'Want me to remember this for every topic? I’ll only keep it if you confirm.',
+        already: 'I already remember that: “{rule}”.',
+        saved: 'Remembered: “{rule}”. Every topic follows it from now on, and I’ll say where it came from when it matters.',
+        skipped: 'OK, I won’t remember it.',
+        blocked: p => `Option ${p.id} breaks your rule “${p.rule}” (you confirmed it in ${p.topic} on ${p.date}), so I can’t pick it. Choose another option, or stop using the rule.`,
+        retireChip: 'Stop using this rule',
+        retired: 'OK, I’ve stopped using “{rule}”. It stays in the history. Compare again?',
+        planBreaks: 'Heads-up: your saved plan (option {id}) breaks this rule. Nothing has changed; compare again when you’re ready.',
+        trace: 'read your rules',
+        traceDetail: '“{rule}” — from {topic}, {date}',
+        left: p => `I left out option ${p.id} (${p.name}): it breaks your rule “${p.rule}” from ${p.topic}.`,
+      },
       stale: {
         plan: 'Your numbers changed after that card was shown, so I didn’t save it. Here it is again with the current numbers:',
         ef: 'Your numbers changed after that card was shown, so I didn’t save it. Here’s the emergency fund with the current numbers:',
@@ -885,6 +921,7 @@ export const en = (() => {
         cantPick: p => `Option ${p.id} (“${p.name}”) isn’t doable on the original budget: ${p.amt} short by ${p.month}. I won’t dip into the emergency fund to cover it — pick another one:`,
         cantFit: p => `Option ${p.id} (“${p.name}”) can’t be saved: ${p.names} can’t be paid for within the plan’s 3 years, so ${p.n > 1 ? 'they' : 'it'} would never get a buying date.`,
         recNone: 'None of these options works on your current budget — at least one purchase can’t be paid for within 3 years. Tap “Change the budget” to remove a purchase, lower a price or give it a later date, and I’ll compare again.',
+        recNoneRule: 'Every option that fits your budget breaks one of the rules you asked me to keep. You can change the budget, or retire the rule if it no longer applies.',
         yourCall: 'It’s your call — I’ll go with whichever you choose.',
         chooseRec: 'Go with {id}', chooseAlt: 'I’d rather have {id}', editBudget: 'Change the budget',
         noneLeft: 'There are no purchases left to decide. To add one, tap “Change the budget.”',
@@ -925,6 +962,7 @@ export const en = (() => {
         coolSet: 'OK, on {when} I’ll remind you to think about “{name}” again. It stays on your wish wall for these 7 days, and the plan stays as is.',
         seeOptions: 'Look at the options first',
         dropped: 'OK, “{name}” is out of the plan for now (you can add it back anytime). Should I recalculate the rest?',
+        droppedTasks: p => `I also closed ${p.n === 1 ? 'its open task' : `its ${p.n} open tasks`}. If you add it back, we’ll compare and confirm again before it gets new ones.`,
         addBack: 'Add “{name}” back',
         droppedReason: 'Removed “{name}”',
         fillFirst: 'Fill in a name and budget first',

@@ -131,6 +131,15 @@ AGENT-01 可导入 `getFinancialSnapshot(state)`（`src/legacy/financial-snapsho
 - **金额显示**：`U.money(n, { cents: true })` 有零头时显示到分（$111.25），其余地方仍按整数显示。
 - **还没做的**：用 CRA 通知和到账记录核对（BEN-01 #36）；Sam 的月度复盘和报税资料清单仍然用家庭样例的流水和资料。
 
+## 跨事项记忆（MEM-01 #39）
+
+- **存什么**：`State.memories`，每条是一条规则：`{ id, type: 'rule', key, scope: 'personal', status, source: { thread, message }, confirmedAt, updatedAt, supersedesId, version }`。现在有两条规则：`no-ef-cut`（不靠少存备用金来凑别的目标，排除方案 D）和 `keep-edu`（不减少教育金；现有方案都不动教育金，所以只显示为“已遵守”）。
+- **怎么写入**：只有用户点确认卡上的 “Remember” 才写入。提供入口的地方有：购买事项里选“不想动备用金”之后、备用金事项、教育金事项。聊天文字、AI 回答都不会写入，模型也没有写记忆的工具。记忆里不存金额，数字始终从画像读，所以聊天内容覆盖不了事实。
+- **怎么读**：每个事项都读当前生效的规则。方案比较时，违反规则的方案仍然显示，但标为 “Breaks your rule”，写明规则来自哪个事项、哪天确认的，不能选，也不会被推荐（样例家庭：D 被排除，改为推荐 C）。活动记录里多一行 “read your rules”，右栏显示 “What I remember”。AI 教练的 `get_financial_snapshot` 返回 `your_rules`，方案上有 `excluded_by_rule`，`choose_option` 选被排除的方案会报错，并说明只有用户能改规则。
+- **改规则**：选被排除的方案时，可以点 “Stop using this rule”。旧的那条标为 `superseded`，保留在历史里；再次打开会生成新版本，`supersedesId` 指向旧的那条。同一时间每条规则只有一个生效版本。
+- **过期判断**：规则也算进方案卡的输入指纹（`sc`），开关规则后，还没点的确认卡会失效。没有规则时不加这一项，所以以前的指纹不变。
+- **还没做的**（MEM-02 #40）：“关于我的记忆”页面上的查看、纠正、删除、暂停；家庭共享范围；从对话里提议新规则。
+
 ## 方案失效与重新确认（REVIEW-01 #30）
 
 收入、支出或购买变了以后，已确认的方案还成不成立（技术契约第 5 节：画像更新后旧方案标记过期）。代码在 `src/legacy/plan-health.ts`。
