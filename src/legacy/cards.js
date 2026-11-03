@@ -12,6 +12,7 @@ import { isStaleCard } from './state-guard';
 import { activeRules } from './memory';
 import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
 import { Charts } from './charts';
+import { fundParams, purchasePlanTasks } from './plan-tasks';
 import { CalcUI } from './calc-ui';
 import { refMaker } from './calc-ref';
 import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
@@ -230,11 +231,6 @@ export const Cards = (() => {
 
   /* ---------- 等待确认 ---------- */
   const DONE = $t('card.done');
-  // 每月进购买基金的钱：方案 D 前几个月备用金少存的部分也进购买基金（每月总分配不变）
-  function fundParams(s, cut) {
-    const rest = Math.max(0, Engine.allocation(s).remainder);
-    return cut ? { amt: M(rest), first: M(rest + Math.min(cut.amount, s.profile.alloc.ef)), months: cut.months } : { amt: M(rest) };
-  }
   // The same amounts as fundParams, as links to their explanation (sc.fund, and sc.<id>.fundFirst while the cut lasts)
   function fundLinks(s, sc, x, cx) {
     const rest = Math.max(0, Engine.allocation(s).remainder), cut = x.efCut;
@@ -252,7 +248,8 @@ export const Cards = (() => {
         <li>${$t('card.confirm.schedule', { id: x.id, name: x.name, items: x.items.map(i => `${i.icon} ${i.month ? ML(i.month) : CO.tbd} ${N(i.price, x.refs.items[i.id], cx)}`).join(CO.itemSep) })}</li>
         <li>${$t('card.confirm.fund', fundLinks(s, sc, x, cx))}</li>
         ${x.efCut ? `<li>${$t('card.confirm.cut', { cut: U.cap(Engine.cutText(x.efCut, s.profile, CalcUI.htmlFormat(cx), x.refs.cut)), month: ML(U.addMonths(DATA.START, x.efCut.months)) })}</li>` : ''}
-        <li>${CO.tasks}</li>
+        <li>${CO.tasks}<ol class="task-preview">${purchasePlanTasks(s, x, c.remindAt, CalcUI.htmlFormat(cx), { fund: sc.refs.fund, fundFirst: x.refs.fundFirst, items: x.refs.items, efAlloc: refMaker(s)('fact.profile.alloc.ef') })
+          .map(k => `<li><b>${k.title}</b> <span class="sub">${k.repeat === 'monthly' ? $t('card.confirm.monthlyFrom', { when: U.fmtDT(k.due) }) : U.fmtDT(k.due)}</span></li>`).join('')}</ol></li>
         <li class="li-input"><span>${CO.reviewAt}</span><input type="datetime-local" value="${U.toInput(c.remindAt)}" ${I(t, m, 'remind-at')}${done ? ' disabled' : ''}></li>
       </ul>`;
     } else if (c.what === 'ef') {

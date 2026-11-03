@@ -203,7 +203,11 @@ export const handlers: ToolHandlers = {
         goals: { education_target: s.cats.edu.target ?? null, retirement_age: s.cats.retire.age ?? null },
         your_rules: yourRules(s),
         confirmed_plan: s.plan
-          ? { option: s.plan.scenario, name: s.plan.name, schedule: Engine.replan(s).items.map(i => ({ name: i.name, month: i.month, price: i.price })) }
+          ? {
+            option: s.plan.scenario, name: s.plan.name, schedule: Engine.replan(s).items.map(i => ({ name: i.name, month: i.month, price: i.price })),
+            // REVIEW-01: the latest numbers no longer support it as confirmed; the user needs to compare and confirm again
+            out_of_date: s.plan.stale ? { since: s.plan.stale.since.slice(0, 10), reasons: s.plan.stale.reasons } : null,
+          }
           : null,
         plan_checks: Engine.checks(s).map(c => c.text),
       },

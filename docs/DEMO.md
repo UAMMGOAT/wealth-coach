@@ -49,6 +49,14 @@
 7. **报税（CRA）**：点房间里的资料盒或输入「Help me get ready for this year’s taxes」。确认 2026 税务年度、选省份；逐项核对教练从评税通知和工资单里识别的数字，模拟上传 RRSP 和托儿费收据，然后生成两人分开的申报草稿和审核清单。提交由用户自己完成：草稿下方「Filing is yours to do」列出两步（用认证软件或报税代理提交；提交后把确认号或评税通知记回来），demo 不代为提交。
 8. **六类规划**：点「Show the six planning areas」，任选一类（例如 Retirement），回答一个问题，看提高月存会牵动哪些目标。
 
+## 录制和回放 AI 的回答（#16）
+
+演示现场网络或模型出问题时，可以放提前录好的一遍：
+
+1. **录：** 在 `.env.local` 里配好模型的 key，再加一行 `LLM_REPLAY=record`，重启 `npm run dev`。点「Reset demo」从头开始，按上面的脚本走一遍，需要 AI 的地方在输入框里打字，比如第 2–4 步的 “Can I buy all three together?” “What if the laptop is $1,500?” “Go with D”。每轮回答都会写进 `recordings/demo.json`，终端里会显示 “recorded turn N”。
+2. **放：** 把 `LLM_REPLAY=record` 改成 `LLM_REPLAY=replay`，重启。点「Reset demo」，按录的时候一样的顺序点、打一样的字，回答就从文件里放出来，不调用模型，也不需要 key。顶栏写着 “AI coach (recorded replay)”，每条回答标 “AI · replay”。
+3. 中途说了录制时没说过的话，会按顺序放下一条录好的回答，终端里会提示对不上；所以回放时尽量照着录的时候说。录好的回答都放完后，页面退回规则教练。
+
 ## 和讨论稿的对应
 
 | 讨论稿 | Demo 里 |
