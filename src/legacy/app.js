@@ -238,6 +238,12 @@ export const App = (() => {
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
+    // #76: jump past the room; on a phone, switch to that tab first
+    skip(el, e) {
+      e?.preventDefault();
+      showTab(el.dataset.tab);
+      $(el.dataset.target)?.focus();
+    },
     'task-done': el => completeTask(el.dataset.id),
     'task-snooze': el => { snoozeTask(el.dataset.id); U.toast($t('app.snoozed')); },
     'task-chat': el => Coach.discussTask(el.dataset.id),

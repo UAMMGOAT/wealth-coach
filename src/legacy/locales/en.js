@@ -42,6 +42,7 @@ export const en = (() => {
       regionPill: '🇨🇦 Canada · CAD',
       regionTip: 'Region: Canada · All amounts in Canadian dollars (CAD)',
       protoPill: 'Fictional data · Rule-based coach · Not investment advice',
+      skipsAria: 'Skip links', skipChat: 'Skip to the conversation', skipPlan: 'Skip to your plan and tasks',
       protoTip: 'An interactive prototype with fictional data: the calculations and points are real, but the coach’s replies are rule-based — no real AI, bank or CRA connection.',
       pointsTip: 'Points only decorate your room and can’t be exchanged for cash',
       langTip: 'Switching language reloads the page; each language keeps its own demo progress',
