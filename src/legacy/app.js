@@ -89,7 +89,7 @@ export const App = (() => {
     if (k.status === 'cancelled') return false;
     const p = k.link && k.link.purchase && S().purchases.find(x => x.id === k.link.purchase);
     // #93: a removed purchase can't be recorded through its old task
-    if (p && p.status === 'dropped') { U.toast($t('app.taskDropped', { name: U.esc(p.name) })); render(); return false; }
+    if (p && p.status === 'dropped') { U.toast($t('app.taskDropped', { name: U.esc(p.name) })); Store.emit(); return false; }   // emit: redraw so the box unticks
     if (p && !p.bought) { purchaseDialog(k, p); return false; }
     finishTask(k);
     return true;
