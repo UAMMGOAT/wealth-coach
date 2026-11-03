@@ -82,3 +82,18 @@ describe('pending until confirmed', () => {
     expect(restoreState(JSON.stringify(old)).state.imports).toEqual([]);
   });
 });
+
+// #97
+describe('the same new line in two files', () => {
+  it('confirming both keeps one line, with the value confirmed last', () => {
+    const s = confirmedFamily();
+    addImport(s, readBudgetCsv(s, 'a.csv', 'type,item,monthly amount\nbill,Streaming,25', 'a'));
+    addImport(s, readBudgetCsv(s, 'b.csv', 'type,item,monthly amount\nbill,Streaming,30', 'b'));
+    expect(confirmFact(s, 'a-r2')).toBe(true);
+    expect(confirmFact(s, 'b-r2')).toBe(true);
+    const lines = s.profile.fixed.filter(x => x.name === 'Streaming');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ amount: 30, source: { file: 'b.csv', row: 2 } });
+    expect(s.imports[1].facts[0].matches).toBe(lines[0].id);
+  });
+});

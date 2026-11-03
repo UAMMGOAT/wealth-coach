@@ -111,7 +111,10 @@ export function confirmFact(s: State, factId: string): boolean {
   const at = new Date().toISOString();
   const source = { type: 'file' as const, ...f.source, confirmedAt: at };
   const list = s.profile[f.group] as (LineItem & { monthly?: number | null; source?: unknown })[];
-  const item = f.matches ? list.find(x => x.id === f.matches) : null;
+  // #97: match again at confirm time. Another file confirmed since this one was read may already have added a line
+  // of the same name; updating it keeps one line instead of adding a duplicate.
+  const item = (f.matches && list.find(x => x.id === f.matches)) || list.find(x => norm(x.name) === norm(f.name)) || null;
+  if (item && item.id !== f.matches) f.matches = item.id;
   if (item) {
     if (f.group === 'debts') item.monthly = f.value; else item.amount = f.value;
     item.source = source;
