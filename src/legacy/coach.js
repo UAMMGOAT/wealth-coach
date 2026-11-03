@@ -570,14 +570,20 @@ export const Coach = (() => {
   function recText(sc) {
     const by = id => sc.list.find(x => x.id === id);
     const r = by(sc.rec.id), alt = sc.rec.alt && by(sc.rec.alt), A = by('A');
+    if (!r) return $t('coach.pu.recNone');
     let s = $t('coach.pu.rec', { id: r.id, name: r.name, why: sc.rec.why });
     if (alt) s += '\n' + $t('coach.pu.alt', { reason: ALT_REASON[alt.id] || $t('coach.pu.altDefault'), id: alt.id, name: alt.name, cost: costText(alt) });
     if (A && !A.feasible && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.short), month: ML(A.shortMonth) });
     return s + '\n' + $t('coach.pu.yourCall');
   }
+  // Why an option can't be picked: money short by a month, or purchases that never get a date (#92)
+  function cantPick(x) {
+    if (x.short > 0) return $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) });
+    return $t('coach.pu.cantFit', { id: x.id, name: x.name, names: U.list(x.never.map(i => i.name)), n: x.never.length });
+  }
   function chooseChips(sc) {
     return [
-      { label: $t('coach.pu.chooseRec', { id: sc.rec.id }), act: 'choose', arg: sc.rec.id },
+      sc.rec.id ? { label: $t('coach.pu.chooseRec', { id: sc.rec.id }), act: 'choose', arg: sc.rec.id } : null,
       sc.rec.alt ? { label: $t('coach.pu.chooseAlt', { id: sc.rec.alt }), act: 'choose', arg: sc.rec.alt } : null,
       { label: $t('coach.pu.unsure'), act: 'hesitate' },
       { label: $t('coach.pu.editBudget'), act: 'edit_budget' },
@@ -604,7 +610,7 @@ export const Coach = (() => {
     const s = Engine.withAssumptions(S(), assume), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === id);
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
     // 原预算做不到的方案不能选，也不会悄悄动备用金去补
-    if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
+    if (!x.feasible) return post(t.id, { text: cantPick(x), chips: chooseChips(sc) });
     Store.set(() => {
       t.ctx.chosen = id;
       t.status = 'waiting';
@@ -622,7 +628,7 @@ export const Coach = (() => {
     if (m.card.done) return;
     // The option may have gone away or become infeasible after the card was posted: say why instead of doing nothing.
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id: m.card.sc }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
-    if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
+    if (!x.feasible) return post(t.id, { text: cantPick(x), chips: chooseChips(sc) });
     // the same tasks the confirmation card listed (UX-01); worked out before the plan is saved, as the card was
     const planned = purchasePlanTasks(s, x, m.card.remindAt);
     let first = false;

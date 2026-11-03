@@ -362,6 +362,8 @@ export const en = (() => {
         C: 'The urgent items arrive on time and the emergency and education funds stay untouched; the trade-off is a cheaper tier.',
         D2: 'Original budget, on time — you’d just {cut}. Nothing is withdrawn and the education fund isn’t touched.',
         fallback: 'With your current surplus, buying everything on time would mean dipping into the emergency fund — so saving up first is the safest choice.',
+        Clate: 'A cheaper tier is the only option that fits; some purchases still arrive later than you wanted.',
+        none: 'None of the options fits your current budget: some purchases can’t be paid for within the plan’s 3 years.',
       },
       chk: {
         over: 'Monthly allocations exceed your surplus by {amt}: the same money is assigned twice',
@@ -498,7 +500,7 @@ export const en = (() => {
       },
       sc: {
         title: 'Compare options', none: 'No purchases to decide right now.',
-        rec: 'Recommended', short: 'Over budget', cant: 'Not doable on this budget', saved: '✓ Chosen and saved', picked: 'Selected', pick: 'Choose this',
+        rec: 'Recommended', short: 'Over budget', noFit: 'Doesn’t fit in 3 years', cant: 'Not doable on this budget', saved: '✓ Chosen and saved', picked: 'Selected', pick: 'Choose this',
         never: 'Not within 3 years', late: '{n} mo late',
         sparkTip: 'Emergency fund low point {min}; {done}', sparkAria: 'Option {id} emergency fund trend', spark: 'Emergency fund trend',
         horizon: 'Next {n} months · no interest',
@@ -881,6 +883,8 @@ export const en = (() => {
         alt: 'If you {reason}, **{id} · {name}** works too — the trade-off: {cost}.',
         notA: 'Option A (all on time) isn’t doable: the original budget is {amt} short by {month}, and I won’t dip into the emergency fund to cover it.',
         cantPick: p => `Option ${p.id} (“${p.name}”) isn’t doable on the original budget: ${p.amt} short by ${p.month}. I won’t dip into the emergency fund to cover it — pick another one:`,
+        cantFit: p => `Option ${p.id} (“${p.name}”) can’t be saved: ${p.names} can’t be paid for within the plan’s 3 years, so ${p.n > 1 ? 'they' : 'it'} would never get a buying date.`,
+        recNone: 'None of these options works on your current budget — at least one purchase can’t be paid for within 3 years. Tap “Change the budget” to remove a purchase, lower a price or give it a later date, and I’ll compare again.',
         yourCall: 'It’s your call — I’ll go with whichever you choose.',
         chooseRec: 'Go with {id}', chooseAlt: 'I’d rather have {id}', editBudget: 'Change the budget',
         noneLeft: 'There are no purchases left to decide. To add one, tap “Change the budget.”',

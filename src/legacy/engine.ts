@@ -276,7 +276,9 @@ export const Engine = (() => {
     const baseIdx = base.efTargetIdx ?? H, idx = r.efTargetIdx ?? H;
     const efDelay = baseIdx < 0 ? 0 : Math.max(0, idx - baseIdx);
     const cons = consOf({ ...r, late, never, reduced, efDelay }, p), pros = [];
-    const feasible = !(r.short > 0);
+    // Doable only if nothing is short AND every purchase gets a month: an unscheduled purchase costs nothing in the
+    // simulation, so a plan that buys nothing would otherwise look "feasible" (#92)
+    const feasible = !(r.short > 0) && !never.length;
     const onTime = feasible && !late.length && !never.length;
     if (onTime) pros.push($t('engine.pros.onTime'));
     if (!r.paused) pros.push($t('engine.pros.efSafe'));
@@ -290,16 +292,19 @@ export const Engine = (() => {
   }
 
   function recommend(list, s) {
-    const by = id => list.find(x => x.id === id);
+    const by = id => { const x = list.find(v => v.id === id); return x && x.feasible ? x : null; };
     const A = by('A'), B = by('B'), C = by('C'), D = by('D');
-    if (A && A.feasible) return { id: 'A', why: $t('engine.rec.A') };
+    // Only doable options can be recommended; when none is, say so instead of falling back to one that can't work (#92)
+    if (!A && !B && !C && !D) return { id: null, why: $t('engine.rec.none'), alt: null };
+    if (A) return { id: 'A', why: $t('engine.rec.A') };
     if (B && B.onTime) return { id: 'B', why: $t('engine.rec.B') };
     if (B && s.urgency === 'wait') return { id: 'B', why: $t('engine.rec.wait'), alt: C && C.onTime ? 'C' : null };
     // 代价最小优先：备用金只晚一两个月补齐，比降配置更容易接受
-    if (D && D.efDelay <= 2) return { id: 'D', why: $t('engine.rec.D', { cut: cutText(D.efCut, s.profile), delay: D.efDelay }), alt: C && C.onTime ? 'C' : 'B' };
-    if (C && C.onTime) return { id: 'C', why: $t('engine.rec.C'), alt: D ? 'D' : 'B' };
-    if (D) return { id: 'D', why: $t('engine.rec.D2', { cut: cutText(D.efCut, s.profile) }), alt: 'B' };
-    return { id: 'B', why: $t('engine.rec.fallback'), alt: C ? 'C' : null };
+    if (D && D.efDelay <= 2) return { id: 'D', why: $t('engine.rec.D', { cut: cutText(D.efCut, s.profile), delay: D.efDelay }), alt: C && C.onTime ? 'C' : B ? 'B' : null };
+    if (C && C.onTime) return { id: 'C', why: $t('engine.rec.C'), alt: D ? 'D' : B ? 'B' : null };
+    if (D) return { id: 'D', why: $t('engine.rec.D2', { cut: cutText(D.efCut, s.profile) }), alt: B ? 'B' : null };
+    if (B) return { id: 'B', why: $t('engine.rec.fallback'), alt: C ? 'C' : null };
+    return { id: 'C', why: $t('engine.rec.Clate'), alt: null };
   }
 
   // “分别问三次买得起吗” vs “放在一起看”

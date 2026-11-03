@@ -342,7 +342,10 @@ export const handlers: ToolHandlers = {
     if (!x) throw new ToolError(`Option ${input.option} isn’t available. Available: ${view.options.map(o => o.option).join(', ')}.`);
     if (!x.feasible) {
       const ok = view.options.filter(o => o.feasible).map(o => o.option).join(', ');
-      throw new ToolError(`Option ${x.option} can’t be chosen: it falls short by ${U.money(x.shortfall)} in ${x.shortfall_month}. Feasible options: ${ok}.`);
+      const why = x.shortfall > 0
+        ? `it falls short by ${U.money(x.shortfall)} in ${x.shortfall_month}`
+        : `${x.schedule.filter(i => i.month == null).map(i => i.name).join(', ')} can’t be paid for within ${PLAN_HORIZON_MONTHS} months`;
+      throw new ToolError(`Option ${x.option} can’t be chosen: ${why}. Feasible options: ${ok || 'none — the user needs to change the budget or the purchases'}.`);
     }
     return {
       result: { option: x, saved: false, shown_to_user: 'The cash-flow chart and a confirmation card. Nothing is saved until the user clicks Confirm & save.' },
