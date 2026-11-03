@@ -8,6 +8,8 @@ import { Engine } from './engine';
 import { Charts } from './charts';
 import { Cards } from './cards';
 import { UI } from './app';
+import { CalcUI } from './calc-ui';
+import { refMaker } from './calc-ref';
 import { inspectProfile, inspectFinancialData } from './data-contract';
 import { activeRules } from './memory';
 import { coachOf } from './coach-profile';
@@ -17,19 +19,24 @@ export const Panel = (() => {
   const LVT = $t('panel.lv');
   const LV = { ok: ['✓', 'st-good', LVT.ok], info: ['i', 'st-info', LVT.info], warn: ['!', 'st-warn', LVT.warn], risk: ['✕', 'st-risk', LVT.risk] };
 
-  function profile(s) {
+  // live: the numbers come from the saved state, so they can open their explanation (NUM-01).
+  // While a profile edit is previewed they come from a copy, and stay plain text.
+  function profile(s, live = false) {
     const p = s.profile, ready = inspectProfile(p).status === 'ready';
     const cf = ready ? Engine.cashflow(p) : { income: null, spend: null, free: null, fixed: null, daily: null, debt: null };
     const a = p.accounts, N = p.accountNames, PR = $t('panel.profile');
+    const mk = live && ready ? refMaker(s) : () => null;
+    const amt = (v, key) => CalcUI.money(v, mk(key));
+    const acct = k => (live ? CalcUI.fact(s, `profile.accounts.${k}`, a[k]) : M(a[k]));
     return `<section class="sec" data-k="sec-profile">
       <div class="sec-h"><h3>${PR.title}</h3><button type="button" class="link" data-action="profile-edit">${UI.profileEdit ? PR.done : PR.edit}</button></div>
       <div class="tiles">
-        <div class="tile"><span>${PR.income}</span><b>${M(cf.income)}</b></div>
-        <div class="tile"><span>${PR.spend}</span><b>${M(cf.spend)}</b></div>
-        <div class="tile tile-hero"><span>${PR.free}</span><b>${M(cf.free)}</b></div>
+        <div class="tile"><span>${PR.income}</span><b>${amt(cf.income, 'cf.income')}</b></div>
+        <div class="tile"><span>${PR.spend}</span><b>${amt(cf.spend, 'cf.spend')}</b></div>
+        <div class="tile tile-hero"><span>${PR.free}</span><b>${amt(cf.free, 'cf.free')}</b></div>
       </div>
-      <div class="breakdown">${$t('panel.profile.breakdown', { fixed: M(cf.fixed), daily: M(cf.daily), debt: M(cf.debt) })}</div>
-      <div class="accts">${Object.keys(a).map(k => `<span><em>${N[k]}</em><b>${M(a[k])}</b></span>`).join('')}
+      <div class="breakdown">${$t('panel.profile.breakdown', { fixed: amt(cf.fixed, 'cf.fixed'), daily: amt(cf.daily, 'cf.daily'), debt: amt(cf.debt, 'cf.debt') })}</div>
+      <div class="accts">${Object.keys(a).map(k => `<span><em>${N[k]}</em><b>${acct(k)}</b></span>`).join('')}
         ${p.debts.filter(d => d.months > 0 || d.months == null).map(d => `<span><em>${$t('card.profile.debt', { name: d.name, n: d.months ?? '—' })}</em><b>${d.monthly == null || d.months == null ? '—' : `−${M(d.monthly * d.months)}`}</b></span>`).join('')}</div>
       ${UI.profileEdit || !ready ? editor(p) : ''}
     </section>`;
@@ -48,16 +55,20 @@ export const Panel = (() => {
     </div>`;
   }
 
-  function alloc(s) {
+  function alloc(s, live = false) {
     const a = Engine.allocation(s), p = s.profile, AL = $t('panel.alloc');
+    // the monthly savings are the user's choices; what's left is worked out (shown as $0 when over-allocated)
+    const value = it => (!live ? M(it.amount)
+      : it.key === 'fund' ? CalcUI.money(it.amount, a.remainder >= 0 ? a.refs.remainder : null)
+      : CalcUI.fact(s, `profile.alloc.${it.key}`, it.amount));
     const rows = a.items.map(it => {
       const max = it.amount + Math.max(0, a.remainder);
       const slider = it.key === 'fund' ? `<span class="lg-note">${AL.rest}</span>`
         : `<input type="range" min="0" max="${max}" step="10" value="${it.amount}" data-input="alloc" data-key="${it.key}" aria-label="${U.esc($t('panel.alloc.aria', { label: it.label }))}">`;
-      return `<div class="lg-row"><i class="sw-key${it.color ? '' : ' sw-rest'}" style="${it.color ? `background:${it.color}` : ''}"></i><span class="lg-l">${it.label}</span><b class="lg-v">${M(it.amount)}</b>${slider}</div>`;
+      return `<div class="lg-row"><i class="sw-key${it.color ? '' : ' sw-rest'}" style="${it.color ? `background:${it.color}` : ''}"></i><span class="lg-l">${it.label}</span><b class="lg-v">${value(it)}</b>${slider}</div>`;
     }).join('');
     return `<section class="sec" data-k="sec-alloc">
-      <div class="sec-h"><h3>${AL.title}</h3><span class="muted small">${$t('panel.alloc.total', { amt: M(a.free) })}</span></div>
+      <div class="sec-h"><h3>${AL.title}</h3><span class="muted small">${$t('panel.alloc.total', { amt: live ? CalcUI.money(a.free, a.refs.free) : M(a.free) })}</span></div>
       ${Charts.stack(a.items, { total: Math.max(a.free, a.committed), aria: AL.stackAria })}
       <div class="legend">${rows}</div>
       ${a.over ? `<div class="alert alert-risk"><span class="st st-risk">✕</span>${$t('panel.alloc.over', { amt: M(-a.remainder) })}</div>` : ''}
@@ -173,7 +184,7 @@ export const Panel = (() => {
       return (changes.length ? draftBar(s, changes) : '') + profile(preview) +
         `<section class="sec" role="status"><h3>${$t('dataQuality.title')}</h3><p>${$t('dataQuality.incomplete')}</p></section>` + tasks(s) + foot();
     }
-    if (!changes.length) return profile(s) + alloc(s) + checks(s) + goals(s) + rules(s) + tasks(s) + six(s) + foot();
+    if (!changes.length) return profile(s, true) + alloc(s, true) + checks(s) + goals(s) + rules(s) + tasks(s) + six(s) + foot();
     // 有未确认的改动时，画像、分配、检查和目标都显示预览（副本），任务仍是真实状态
     const v = Engine.withChanges(s, changes);
     return draftBar(s, changes) + profile(v) + alloc(v) + checks(v) + goals(v) + tasks(s) + six(s) + foot();

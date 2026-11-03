@@ -1,6 +1,7 @@
 /* calcRef (#19, technical contract §3): a reference from a displayed amount back to the calculation that produced it.
  * Format "<key>@<fingerprint>":
- *   key         which calculation, e.g. "ef.target", "sc.A.short", "sc.D.item.laptop.price"
+ *   key         which calculation, e.g. "ef.target", "sc.A.short", "sc.D.item.laptop.price";
+ *               "fact.<path>" is a figure the user gave, e.g. "fact.profile.accounts.checking", "fact.purchases.laptop.price"
  *   fingerprint hash of the engine version plus only the inputs that calculation reads
  * A ref goes stale as soon as those inputs change, so an old number is never explained with new data.
  * explainCalc() in calc-explain.ts turns a ref back into the value, formula and inputs.
@@ -19,7 +20,7 @@ export type CalcRef = string;
 export type CalcFamily = 'cf' | 'sc' | 'ef';
 
 export function familyOf(key: string): CalcFamily {
-  if (key.startsWith('cf.') || key.startsWith('alloc.')) return 'cf';
+  if (key.startsWith('cf.') || key.startsWith('alloc.') || key.startsWith('fact.profile.')) return 'cf';
   if (key.startsWith('ef.')) return 'ef';
   return 'sc';
 }
