@@ -81,7 +81,9 @@ describe('the whole flow', () => {
     const preview = purchasePlanTasks(s, x, confirm.card.remindAt as string);
     expect(preview.length).toBeGreaterThan(3);
     const html = Cards.render(confirm.card, { id: 'purchase' }, confirm);
-    for (const k of preview) expect(html).toContain(U.esc(k.title));
+    // the preview's amounts are links (NUM-01); as text it reads exactly like the titles that will be saved
+    const text = html.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+    for (const k of preview) expect(text).toContain(k.title);
 
     await cardOp('purchase', 'confirm', 'confirm');
     expect(Store.s.plan?.scenario).toBe('D');

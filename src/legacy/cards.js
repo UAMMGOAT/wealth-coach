@@ -225,7 +225,8 @@ export const Cards = (() => {
         <li>${$t('card.confirm.schedule', { id: x.id, name: x.name, items: x.items.map(i => `${i.icon} ${i.month ? ML(i.month) : CO.tbd} ${N(i.price, x.refs.items[i.id], cx)}`).join(CO.itemSep) })}</li>
         <li>${$t('card.confirm.fund', fundLinks(s, sc, x, cx))}</li>
         ${x.efCut ? `<li>${$t('card.confirm.cut', { cut: U.cap(Engine.cutText(x.efCut, s.profile, CalcUI.htmlFormat(cx), x.refs.cut)), month: ML(U.addMonths(DATA.START, x.efCut.months)) })}</li>` : ''}
-        <li>${CO.tasks}<ol class="task-preview">${purchasePlanTasks(s, x, c.remindAt).map(k => `<li><b>${U.esc(k.title)}</b> <span class="sub">${k.repeat === 'monthly' ? $t('card.confirm.monthlyFrom', { when: U.fmtDT(k.due) }) : U.fmtDT(k.due)}</span></li>`).join('')}</ol></li>
+        <li>${CO.tasks}<ol class="task-preview">${purchasePlanTasks(s, x, c.remindAt, CalcUI.htmlFormat(cx), { fund: sc.refs.fund, fundFirst: x.refs.fundFirst, items: x.refs.items, efAlloc: refMaker(s)('fact.profile.alloc.ef') })
+          .map(k => `<li><b>${k.title}</b> <span class="sub">${k.repeat === 'monthly' ? $t('card.confirm.monthlyFrom', { when: U.fmtDT(k.due) }) : U.fmtDT(k.due)}</span></li>`).join('')}</ol></li>
         <li class="li-input"><span>${CO.reviewAt}</span><input type="datetime-local" value="${U.toInput(c.remindAt)}" ${I(t, m, 'remind-at')}${done ? ' disabled' : ''}></li>
       </ul>`;
     } else if (c.what === 'ef') {
