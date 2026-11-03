@@ -7,7 +7,7 @@ import { $t } from '../legacy/i18n';
 import { U } from '../legacy/util';
 import { DATA } from '../legacy/data';
 import { Engine } from '../legacy/engine';
-import { PLAN_HORIZON_MONTHS, lastPlanMonth } from '../legacy/data-contract';
+import { PLAN_HORIZON_MONTHS, inspectFinancialData, lastPlanMonth } from '../legacy/data-contract';
 import { chosenSegments } from '../legacy/segments';
 import type { Assumptions, State, TraceItem } from '../legacy/types';
 import type { ChangeInput, ToolInput, ToolName } from '../../shared/tools';
@@ -43,6 +43,55 @@ export class ToolError extends Error {}
 export type ToolHandlers = { [N in ToolName]: (input: ToolInput<N>, ctx: ToolContext) => ToolOutcome };
 
 const TR = () => $t('agent.tr');
+
+/* ---------- Incomplete data (#51): tell the model what's missing and how the user can fill it in ---------- */
+export interface MissingItem {
+  /** the data path, e.g. "debts.0.monthly" or "purchases.trip.price" */
+  field: string;
+  /** what it is, in words the model can use to ask */
+  what: string;
+  missing: boolean;
+  /** how propose_change can fill it in; null when only the right-hand panel can */
+  fill_with: Record<string, string> | null;
+}
+
+export function missingInfo(s: State): MissingItem[] {
+  const r = inspectFinancialData(s), p = s.profile;
+  const one = (field: string, missing: boolean): MissingItem => {
+    const [g, k, f] = field.split('.'), i = Number(k);
+    if (g === 'debts' && p.debts?.[i]) {
+      const d = p.debts[i];
+      return f === 'monthly'
+        ? { field, missing, what: `${d.name}: monthly payment`, fill_with: { field: 'debt_payment', debt_id: d.id } }
+        : { field, missing, what: `${d.name}: payments left`, fill_with: null };
+    }
+    if (g === 'daily' && p.daily?.[i]) return { field, missing, what: `${p.daily[i].name}: monthly spending`, fill_with: { field: 'spending', spending_id: p.daily[i].id } };
+    if (g === 'purchases') {
+      const it = s.purchases.find(x => x.id === k), name = it?.name ?? k;
+      if (f === 'price') return { field, missing, what: `${name}: price`, fill_with: { field: 'purchase_price', purchase_id: k } };
+      if (f === 'monthly') return { field, missing, what: `${name}: monthly cost after buying (0 if none)`, fill_with: { field: 'purchase_monthly_cost', purchase_id: k } };
+      if (f === 'wantBy') return { field, missing, what: `${name}: the month the user wants it`, fill_with: { field: 'purchase_month', purchase_id: k } };
+      return { field, missing, what: `${name}: ${f}`, fill_with: null };
+    }
+    if (g === 'alloc' && k in ALLOC_KEY_OF) return { field, missing, what: `Monthly saving into ${$t(`engine.names.${k}`)}`, fill_with: { field: 'monthly_saving', goal: ALLOC_KEY_OF[k] } };
+    const item = (g === 'income' || g === 'fixed') ? p[g]?.[i] : null;
+    return { field, missing, what: item ? `${item.name}: monthly amount` : field, fill_with: null };
+  };
+  return [...r.missingFields.map(f => one(f, true)), ...r.invalidFields.map(f => one(f, false))];
+}
+const ALLOC_KEY_OF: Record<string, string> = { ef: 'emergency_fund', edu: 'education', retire: 'retirement' };
+
+/** What a tool returns instead of numbers when the data is incomplete */
+export function needsInfoResult(s: State) {
+  return {
+    status: 'needs_info',
+    missing: missingInfo(s),
+    next: 'The numbers can’t be worked out until this is filled in. Ask the user for one missing value at a time (attach '
+      + 'answers with offer_choices if that helps). Don’t compare options or say what is affordable. When they answer, '
+      + 'call propose_change with fill_with plus the amount; where fill_with is null, ask them to fill it in on the right-hand panel.',
+  };
+}
+const ready = (s: State) => inspectFinancialData(s).status === 'ready';
 const ymd = (d: Date) => `${d.getFullYear()}-${U.pad(d.getMonth() + 1)}-${U.pad(d.getDate())}`;
 
 function activePurchase(s: State, id: string) {
@@ -136,6 +185,16 @@ function toOp(c: ChangeInput, s: State) {
       const d = s.profile.daily.find(x => x.id === c.spending_id);
       if (!d) throw new ToolError(`Unknown spending_id "${c.spending_id}". Everyday spending: ${s.profile.daily.map(x => `"${x.id}" (${x.name})`).join(', ')}.`);
       return { op: 'daily', id: d.id, to: Math.round(c.amount), from: d.amount, label: $t('coach.rv.budgetOf', { name: d.name }) };
+    }
+    case 'purchase_monthly_cost': {
+      const it = activePurchase(s, c.purchase_id);
+      return { op: 'purchase', id: it.id, key: 'monthly', to: Math.round(c.amount), from: it.monthly ?? null, label: $t('agent.change.monthly', { name: it.name }) };
+    }
+    case 'debt_payment': {
+      const i = (s.profile.debts || []).findIndex(d => d.id === c.debt_id);
+      if (i < 0) throw new ToolError(`Unknown debt_id "${c.debt_id}". Debts: ${(s.profile.debts || []).map(d => `"${d.id}" (${d.name})`).join(', ') || 'none'}.`);
+      const d = s.profile.debts[i];
+      return { op: 'path', path: `debts.${i}.monthly`, to: Math.round(c.amount), from: d.monthly ?? null, label: $t('agent.change.debt', { name: d.name }) };
     }
     case 'emergency_fund_months': {
       const e = Engine.ef(s.profile);
@@ -247,6 +306,14 @@ export const handlers: ToolHandlers = {
   preview_change(input, { state: s, assume }) {
     const ops = input.changes.map(c => toOp(c, s));
     const clone = Engine.withChanges(s, ops);
+    // filling in missing data (#51): there is nothing to compare against yet; say whether the data is complete after
+    if (!ready(s)) {
+      return {
+        result: { changes: ops.map(changeView), fills_missing_data: true, complete_after: ready(clone), still_missing: missingInfo(clone), saved: false,
+          next: 'Nothing was saved. To let the user apply this, call propose_change.' },
+        trace: { k: 'recheck', label: TR().preview, detail: $t('coach.onCopy') },
+      };
+    }
     const summary = (st: State) => {
       const a = Engine.allocation(st), e = Engine.currentEf(st);
       return {
@@ -290,6 +357,17 @@ export const handlers: ToolHandlers = {
   propose_change(input, { state: s, assume }) {
     const ops = input.changes.map(c => toOp(c, s));
     const clone = Engine.withChanges(s, ops);
+    // filling in missing data (#51): the card can be applied even though the data is incomplete now
+    if (!ready(s)) {
+      const done = ready(clone);
+      const impact = [$t(done ? 'agent.fill.complete' : 'agent.fill.partial')];
+      return {
+        result: { changes: ops.map(changeView), complete_after: done, still_missing: missingInfo(clone), saved: false,
+          shown_to_user: 'A card with the values to fill in. Nothing changes until the user clicks Confirm changes; then you can answer their question.' },
+        trace: { k: 'plan', label: TR().propose, detail: input.title },
+        cards: [{ type: 'adjust', title: input.title, changes: ops, impact, group: 'ai', fills: true }],
+      };
+    }
     const impact = [...Engine.preview(s, ops), ...purchaseImpact(optionsBrief(s, assume), optionsBrief(clone, assume))];
     return {
       result: { changes: ops.map(changeView), impact, saved: false, shown_to_user: 'A card with the changes and their impact. Nothing changes until the user clicks Confirm changes.' },
