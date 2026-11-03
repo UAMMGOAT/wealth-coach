@@ -1087,6 +1087,12 @@ export const en = (() => {
       change: {
         price: '{name} budget', month: 'When to buy {name}', saving: 'Monthly saving: {name}',
         efMonths: 'Emergency fund size', months: p => pl(p.n, 'month'),
+        monthly: '{name}: monthly cost after buying', debt: '{name}: monthly payment',
+      },
+      // #51: a card that fills in missing data
+      fill: {
+        complete: 'Fills in what was missing, so I can work out the numbers again',
+        partial: 'Fills in part of what’s missing; a few values are still needed before I can work out the numbers',
       },
       impact: {
         allOnTime: 'All on time with the original budget: {a} → {b}', fits: 'fits', short: 'short {amt} in {month}',

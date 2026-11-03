@@ -132,9 +132,9 @@ export const Coach = (() => {
     if (!txt) return;
     const t = T(S().active), f = flowOf(t);
     if (o.echo !== false) say(t.id, txt);
-    if (needsInfo(t.id)) return;
     if (t.ctx.awaiting && f.awaiting && f.awaiting(t, txt)) return;
-    if (o.ai) return askAI(t, txt);
+    // #51: with incomplete data the model asks for what's missing; the rule-based flow shows the data prompt instead
+    if (o.ai && Agent.enabled()) return askAI(t, txt);
     rules(t, txt);
   }
   // 模型没开（没配 key）就直接按规则回答
@@ -144,6 +144,7 @@ export const Coach = (() => {
   }
   // 规则流程：先交给当前事项，再按关键词识别意图
   function rules(t, txt) {
+    if (needsInfo(t.id)) return;
     const f = flowOf(t);
     if (f.text && f.text(t, txt)) return;
     const intent = detect(txt, t.kind);
@@ -164,7 +165,8 @@ export const Coach = (() => {
   }
   function act(tid, a, arg) {
     const t = T(tid);
-    if (needsInfo(tid)) return;
+    // the model's answer buttons go back to the model, which can ask for missing data (#51); everything else waits for it
+    if (!(a === 'ai' && Agent.enabled()) && needsInfo(tid)) return;
     if (GLOBAL[a]) return GLOBAL[a](t, arg);
     const f = flowOf(t);
     if (f.act) f.act(t, a, arg);
@@ -173,7 +175,8 @@ export const Coach = (() => {
     const t = T(el.dataset.t), m = t && t.messages.find(x => x.id === el.dataset.m);
     if (!m) return;
     const op = el.dataset.op, arg = el.dataset.arg;
-    if (['pick', 'confirm', 'adjust-ok'].includes(op) && needsInfo(t.id)) return;
+    // a card that fills in missing data (#51) is exactly what incomplete data needs, so it isn't blocked
+    if ((['pick', 'confirm'].includes(op) || (op === 'adjust-ok' && !m.card.fills)) && needsInfo(t.id)) return;
     if (op === 'stale-refresh' || (['confirm', 'adjust-ok'].includes(op) && isStaleCard(m.card, S()))) return staleCard(t, m);
     if (op === 'adjust-ok') return adjustOk(t, m);
     if (op === 'adjust-no') {
@@ -342,10 +345,18 @@ export const Coach = (() => {
     } else if (c.group === 'cat') {
       post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
     } else if (c.group === 'ai') {
-      Agent.event(t.id, 'applied', { title: c.title || $t('card.adjust.title') });
-      post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
+      const title = c.title || $t('card.adjust.title');
+      // #51: the card filled in missing data; once complete, the model answers the question the user asked before
+      if (c.fills && inspectFinancialData(S()).status === 'ready' && Agent.enabled()) {
+        post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' }).then(() => Agent.resume(t.id, title));
+      } else {
+        Agent.event(t.id, 'applied', { title });
+        post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
+      }
     }
-    recheck({ tid: t.id, force: true, reason: $t('coach.recheck.confirmed'), intro: $t('coach.recheck.intro') });
+    // a fill-in card (#51) had nothing valid to compare against before: start the next recheck from here instead
+    if (c.fills) resnap();
+    else recheck({ tid: t.id, force: true, reason: $t('coach.recheck.confirmed'), intro: $t('coach.recheck.intro') });
   }
 
   /* =================== 总览 + 开场 3 问 =================== */
