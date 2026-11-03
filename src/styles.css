@@ -569,3 +569,9 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* #76: skip links, only visible while focused */
+.skips { position: absolute; top: 0; left: 0; z-index: 100; }
+.skip { position: absolute; left: 8px; top: -60px; padding: 8px 12px; border-radius: 8px; background: var(--coach); color: #fff; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.skip:focus, .skip:focus-visible { top: 8px; }
+#planCol:focus { outline: none; }
