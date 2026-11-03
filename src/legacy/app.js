@@ -66,12 +66,23 @@ export const App = (() => {
     return id;
   }
   const nextDue = (iso, rep) => { const d = new Date(iso); if (rep === 'weekly') d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + 1); return d.toISOString(); };
+  const TASK_POINTS = 10;
   // 返回 true 表示已经完成；购买类任务要先请用户确认实际花了多少，返回 false
   function completeTask(id) {
     const k = S().tasks.find(x => x.id === id);
     if (!k) return false;
     if (k.status === 'done') {
-      Store.set(() => { k.status = 'todo'; k.history.push({ a: 'reopen', at: new Date().toISOString() }); });
+      // #77: reopening takes back the points given for finishing it; finishing it again gives them again
+      const last = [...k.history].reverse().find(h => h.a === 'done'), key = last && `task-${k.id}-${last.due}`;
+      const refund = !!(key && S().awarded[key]);
+      Store.set(s => {
+        k.status = 'todo';
+        k.history.push({ a: 'reopen', at: new Date().toISOString() });
+        if (!refund) return;
+        s.points -= TASK_POINTS;
+        s.pointsLog.unshift({ at: new Date().toISOString(), reason: $t('app.reopenReason', { title: k.title }), delta: -TASK_POINTS });
+        delete s.awarded[key];
+      });
       return true;
     }
     const p = k.link && k.link.purchase && S().purchases.find(x => x.id === k.link.purchase);
@@ -101,7 +112,7 @@ export const App = (() => {
       }
     });
     if (bought) Coach.resnap();
-    points(10, $t('app.doneReason', { title: k.title }), `task-${k.id}-${occurrence}`);
+    points(TASK_POINTS, $t('app.doneReason', { title: k.title }), `task-${k.id}-${occurrence}`);
     if (bought) {
       setTimeout(() => Room.say($t('app.gotIt')), 2700);
       U.toast($t('app.bought', { icon: bought.icon, name: U.esc(bought.name), amt: U.money(rec.amount), date: U.fmtDate(rec.date), monthly: rec.monthly ? U.money(rec.monthly) : '', note: bought.monthlyNote || $t('app.buy.follow') }), { timeout: 6000 });
@@ -238,6 +249,12 @@ export const App = (() => {
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
+    // #76: jump past the room; on a phone, switch to that tab first
+    skip(el, e) {
+      e?.preventDefault();
+      showTab(el.dataset.tab);
+      $(el.dataset.target)?.focus();
+    },
     'task-done': el => completeTask(el.dataset.id),
     'task-snooze': el => { snoozeTask(el.dataset.id); U.toast($t('app.snoozed')); },
     'task-chat': el => Coach.discussTask(el.dataset.id),
