@@ -24,7 +24,9 @@ AGENT-01 可导入 `getFinancialSnapshot(state)`（`src/legacy/financial-snapsho
 | `facts` | 独立副本中的画像、购买清单、长期目标输入、优先级、紧急程度与已确认计划；不替未知目标补值 |
 | `calculations` | 完整有效时返回 Engine 的 cashflow / allocation / emergency / baselineEmergency / initialPurchaseFunds；否则为 null |
 
-此接口只读，不保存、不确认。Agent 看到非 ready 状态时先补问，不调用方案比较，也不声称可负担。`ready` 仍可能有负结余，必须检查 `allocation.over` 和方案的 `feasible`。新增读取层不改变 `shared/tools.ts`、系统提示词或工具循环。
+此接口只读，不保存、不确认。Agent 看到非 ready 状态时先补问，不调用方案比较，也不声称可负担。
+
+**AI 教练补问（#51）：** 模型开着时，数据不完整也把输入框的文字交给模型，不再先弹规则提示（D-19 的更新）。工具遇到不完整的数据不报错，而是返回 `status: "needs_info"` 和 `missing`：每一项写明字段路径、白话说明（例如 “Car loan: monthly payment”）和 `fill_with`，也就是 `propose_change` 用哪个字段来补（`debt_payment`、`purchase_price`、`purchase_monthly_cost`、`purchase_month`、`spending`、`monthly_saving`）；补不了的，例如剩余期数，`fill_with` 为 `null`，请用户在右栏填。模型一次问一个缺的数，用户回答后贴出补全卡（`fills: true`）。这张卡在数据不完整时也能确认，写入仍要用户点；点了之后数据完整，模型接着回答原来的问题。规则流程、按钮和其他卡片的拦截不变；模型没开时仍是原来的规则提示。`ready` 仍可能有负结余，必须检查 `allocation.over` 和方案的 `feasible`。新增读取层不改变 `shared/tools.ts`、系统提示词或工具循环。
 
 `emergency` 使用已确认计划的备用金时间线，`baselineEmergency` 表示未应用该计划调整的基线。选 D 后前者为 2027-10，后者为 2027-09；目标卡、检查和预览读取前者。`Engine.ef(profile)` 保留基线 API，新增 `Engine.currentEf(state)` 提供当前计划时间线。每月常规分配仍为 500，临时调整单列 `adjustment`，不把临时少存改写成永久分配。
 

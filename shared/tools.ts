@@ -23,22 +23,26 @@ const priority = {
 };
 
 // 改动：一个扁平的对象，用 field 区分。模型对扁平结构比 oneOf 更稳
-const CHANGE_FIELDS = ['purchase_price', 'purchase_month', 'monthly_saving', 'spending', 'emergency_fund_months'] as const;
+const CHANGE_FIELDS = ['purchase_price', 'purchase_month', 'purchase_monthly_cost', 'monthly_saving', 'spending', 'debt_payment', 'emergency_fund_months'] as const;
 const NEEDS: Record<(typeof CHANGE_FIELDS)[number], string[]> = {
   purchase_price: ['purchase_id', 'amount'],
   purchase_month: ['purchase_id', 'month'],
+  purchase_monthly_cost: ['purchase_id', 'amount'],
   monthly_saving: ['goal', 'amount'],
   spending: ['spending_id', 'amount'],
+  debt_payment: ['debt_id', 'amount'],
   emergency_fund_months: ['months'],
 };
 const change = z.object({
   field: z.enum(CHANGE_FIELDS).describe(
     'What to change: purchase_price (purchase_id, amount), purchase_month (purchase_id, month), '
-    + 'monthly_saving (goal, amount), spending (spending_id, amount), emergency_fund_months (months)',
+    + 'purchase_monthly_cost (purchase_id, amount), monthly_saving (goal, amount), spending (spending_id, amount), '
+    + 'debt_payment (debt_id, amount), emergency_fund_months (months)',
   ),
   purchase_id: purchaseId.optional(),
   goal: z.enum(['emergency_fund', 'education', 'retirement']).optional().describe('Which monthly saving to change'),
   spending_id: z.string().min(1).max(40).optional().describe('An everyday spending id from get_financial_snapshot, e.g. "d3"'),
+  debt_id: z.string().min(1).max(40).optional().describe('A debt id, e.g. "b1" (listed when a tool reports needs_info)'),
   amount: z.number().min(0).max(1_000_000).optional().describe('New amount in whole Canadian dollars'),
   month: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/).optional().describe('New month as YYYY-MM'),
   months: z.number().int().min(1).max(12).optional().describe('New emergency fund size in months of essential spending'),
