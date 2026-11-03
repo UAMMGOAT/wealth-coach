@@ -145,7 +145,8 @@ export const Panel = (() => {
     </section>`;
   }
 
-  const foot = () => `<p class="boundary">${$t('panel.foot')}</p>`;
+  // #98: both texts are rendered; the page shows the one for the coach that is actually on (body[data-coach])
+  const foot = () => `<p class="boundary foot-rules">${$t('panel.foot')}</p><p class="boundary foot-ai">${$t('panel.footAi')}</p>`;
 
   /* ---------- 还没确认的改动：预览影响，确认后才写进画像 ---------- */
   function draftLabel(p, path) {

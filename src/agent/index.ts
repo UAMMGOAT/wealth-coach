@@ -44,7 +44,10 @@ export const Agent = (() => {
     if (pill && status.enabled) {
       // #16: a recorded run is labelled as one, so nobody mistakes it for a live model
       const replay = status.replay === 'replay';
-      pill.textContent = $t(replay ? 'agent.pillReplay' : 'agent.pill');
+      const long = pill.querySelector('.pl-long'), short = pill.querySelector('.pl-short');
+      if (long) long.textContent = $t(replay ? 'agent.pillReplay' : 'agent.pill'); else pill.textContent = $t(replay ? 'agent.pillReplay' : 'agent.pill');
+      if (short) short.textContent = $t(replay ? 'agent.pillReplayShort' : 'agent.pillShort');
+      document.body.dataset.coach = 'ai';   // #98: the panel footer follows the coach that is on
       pill.dataset.tip = $t(replay ? 'agent.pillReplayTip' : 'agent.pillTip', { model: status.model ?? '—' });
     }
   }

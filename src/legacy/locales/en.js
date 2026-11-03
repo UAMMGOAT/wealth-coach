@@ -42,6 +42,7 @@ export const en = (() => {
       regionPill: '🇨🇦 Canada · CAD',
       regionTip: 'Region: Canada · All amounts in Canadian dollars (CAD)',
       protoPill: 'Fictional data · Rule-based coach · Not investment advice',
+      protoPillShort: 'Demo · Rules',
       skipsAria: 'Skip links', skipChat: 'Skip to the conversation', skipPlan: 'Skip to your plan and tasks',
       protoTip: 'An interactive prototype with fictional data: the calculations and points are real, but the coach’s replies are rule-based — no real AI, bank or CRA connection.',
       pointsTip: 'Points only decorate your room and can’t be exchanged for cash',
@@ -669,6 +670,7 @@ export const en = (() => {
         fine: 'Reminders live in this browser: they pop up while the page is open, but not after it’s closed. You can export them to your calendar.',
       },
       foot: 'An interactive prototype with fictional data: the calculations and points are real, but the coach’s replies are rule-based — no real AI, bank or CRA connection. Timelines ignore interest, investment returns and inflation. Amounts are in Canadian dollars.',
+      footAi: 'An interactive prototype with fictional data. What you type goes to an AI model; the calculations, every amount it states and the points come from the app’s calculator, and buttons and cards follow fixed rules. No bank or CRA connection. Timelines ignore interest, investment returns and inflation. Amounts are in Canadian dollars.',
     },
 
     /* ---------- Coach (coach.js) ---------- */
@@ -1135,11 +1137,13 @@ export const en = (() => {
     /* ---------- AI coach (src/agent) ---------- */
     agent: {
       pill: 'Fictional data · AI coach · Not investment advice',
+      pillShort: 'Demo · AI',
       pillTip: p => `What you type goes to a language model (${p.model}). It reads and runs the app’s calculator through tools, and every amount in its replies is checked against the calculator before you see it. Buttons and cards follow fixed rules. No bank or CRA connection.`,
       tag: 'AI',
       tagTip: 'Written by a language model. Every amount in it was checked against the calculator.',
       // #16: replies played back from a recorded run
       pillReplay: 'Fictional data · AI coach (recorded replay) · Not investment advice',
+      pillReplayShort: 'Demo · Replay',
       pillReplayTip: p => `Replay mode: the AI replies are played back from an earlier recorded run (${p.model}), not written live. The app still runs the calculator and checks every amount. No bank or CRA connection.`,
       tagReplay: 'AI · replay',
       tagReplayTip: 'Played back from a recorded run of the language model, not written live. Every amount in it was checked against the calculator.',
