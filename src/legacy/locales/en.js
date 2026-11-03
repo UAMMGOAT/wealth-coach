@@ -317,6 +317,8 @@ export const en = (() => {
         wait: 'You said everything can wait, so keep the budget, leave the emergency fund alone and buy once you’ve saved up.',
         D: p => `Original budget, on time — you’d just ${p.cut}. Nothing is withdrawn, the education fund isn’t touched, and the emergency fund ${p.delay ? `fills up only ${pl(p.delay, 'month')} later` : 'still fills up on schedule'}.`,
         C: 'The urgent items arrive on time and the emergency and education funds stay untouched; the trade-off is a cheaper tier.',
+        prefPostpone: 'You told me you’d usually rather wait than compromise, so keep the budget and specs, leave the emergency fund alone and buy once you’ve saved up.',
+        prefCheaper: 'You told me you’d usually rather buy a cheaper version than wait, so everything arrives on time with a cheaper tier, and the emergency and education funds stay untouched.',
         D2: 'Original budget, on time — you’d just {cut}. Nothing is withdrawn and the education fund isn’t touched.',
         fallback: 'With your current surplus, buying everything on time would mean dipping into the emergency fund — so saving up first is the safest choice.',
       },
@@ -422,6 +424,16 @@ export const en = (() => {
       used: p => `Following your rule “${p.rule}” (from ${p.topic}, ${p.date}).`,
     },
     card: {
+      prefs: {
+        title: 'My coach', sub: 'Applies in every topic',
+        tradeoffQ: 'When there isn’t enough money for everything on time, I usually prefer to…',
+        tradeoff: { none: 'Let the coach suggest the smallest trade-off', postpone: 'Wait and buy once I’ve saved up', cheaper: 'Buy a cheaper version, on time' },
+        depthQ: 'How much should the coach explain?',
+        depth: { short: 'Short: just the suggestion', detailed: 'Detailed: the alternatives and why' },
+        rulesQ: 'Rules the coach never breaks',
+        on: 'On', off: 'Off',
+        fine: 'These only change what I suggest first and how much I explain. The numbers stay the same for everyone with the same finances.',
+      },
       memory: { title: 'Remember this for every topic?', note: 'Only kept if you confirm', ok: 'Remember', no: 'Not now', done: '✅ Remembered', skipped: '↩︎ Not remembered' },
       stress: {
         title: 'If investments drop {n}%',
@@ -572,7 +584,10 @@ export const en = (() => {
     /* ---------- Right column (panel.js) ---------- */
     panel: {
       lv: { ok: 'OK', info: 'Info', warn: 'Heads-up', risk: 'Conflict' },
-      rules: { title: 'What I remember', sub: 'Rules you confirmed', from: p => `From ${p.topic} · ${p.date}` },
+      rules: {
+        title: 'My coach', edit: 'Change', from: p => `From ${p.topic} · ${p.date}`,
+        tradeoff: 'When money is short:', depth: 'Explanations:', none: 'No rules yet. You can add them on the card, or when a topic offers one.',
+      },
       profile: {
         title: 'Financial profile', done: 'Done', edit: 'Edit',
         income: 'Income / mo', spend: 'Spending / mo', free: 'Surplus / mo',
@@ -626,6 +641,16 @@ export const en = (() => {
         trace: 'read your rules',
         traceDetail: '“{rule}” — from {topic}, {date}',
         left: p => `I left out option ${p.id} (${p.name}): it breaks your rule “${p.rule}” from ${p.topic}.`,
+        leftShort: '(Option {id} is left out by your rule.)',
+      },
+      // COACH-01: "My coach"
+      prefs: {
+        text: 'Here’s how I coach you. Change anything; it applies in every topic from now on.',
+        saved: 'Saved. Every topic uses this from now on.',
+        summary: 'when money is short: {tradeoff}; explanations: {depth}',
+        tradeoff: { none: 'let the coach pick the smallest trade-off', postpone: 'wait for things', cheaper: 'buy a cheaper version' },
+        depth: { short: 'short', detailed: 'detailed' },
+        instead: p => `Without that preference I’d have suggested ${p.id} (${p.name}); your preference is why this is different.`,
       },
       stale: {
         plan: 'Your numbers changed after that card was shown, so I didn’t save it. Here it is again with the current numbers:',

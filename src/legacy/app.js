@@ -249,6 +249,8 @@ export const App = (() => {
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
+    // COACH-01: open the "My coach" card
+    prefs: () => { Coach.open('overview'); Coach.act('overview', 'prefs'); },
     // #76: jump past the room; on a phone, switch to that tab first
     skip(el, e) {
       e?.preventDefault();

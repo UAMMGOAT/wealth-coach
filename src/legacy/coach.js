@@ -19,6 +19,7 @@ import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory';
+import { coachOf, setCoach } from './coach-profile';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -189,6 +190,7 @@ export const Coach = (() => {
     if (c.type === 'scenarios' || c.type === 'purchases' || (c.type === 'confirm' && c.what === 'purchase')) return PU;
     if (c.type === 'confirm' && c.what === 'ef') return EF;
     if (c.type === 'memory') return MEM;
+    if (c.type === 'prefs') return PREFS;
     return flowOf(t);
   }
 
@@ -208,6 +210,8 @@ export const Coach = (() => {
       if (ruleFor(S(), key)) return post(t.id, { text: $t('coach.mem.already', { rule: $t(`memory.rule.${key}`) }) });
       post(t.id, { text: $t('coach.mem.offer'), card: { type: 'memory', key } });
     },
+    // COACH-01: the "My coach" card
+    prefs: t => post(t.id, { text: $t('coach.prefs.text'), card: { type: 'prefs' } }),
     mem_retire: (t, key) => {
       let done = false;
       Store.set(s => { done = retireRule(s, key); });
@@ -440,6 +444,34 @@ export const Coach = (() => {
     },
   };
 
+  /* =================== COACH-01: the "My coach" card =================== */
+  // Every change on the card is the user's own choice, so it's saved as they make it; the purchase comparison
+  // is redone if it's open, so they see the effect straight away
+  const PREFS = {
+    card(t, m, op, arg) {
+      if (op === 'rule-on' || op === 'rule-off') {
+        if (!RULES[arg]) return;
+        Store.set(s => { if (op === 'rule-on') rememberRule(s, arg, { thread: t.kind, message: m.id }); else retireRule(s, arg); });
+        return PREFS.changed(t);
+      }
+    },
+    input(t, m, op, arg, value) {
+      let changed = false;
+      if (op === 'pref-tradeoff') Store.set(s => { changed = setCoach(s, { tradeoff: value === 'postpone' || value === 'cheaper' ? value : null }); });
+      if (op === 'pref-depth') Store.set(s => { changed = setCoach(s, { depth: value === 'short' ? 'short' : 'detailed' }); });
+      if (changed) PREFS.changed(t);
+    },
+    changed(t) {
+      Agent.event(t.id, 'prefs', { summary: prefsSummary() });
+      const pu = T('purchase');
+      post(t.id, { text: $t('coach.prefs.saved'), chips: pu && pu.ctx.compared && !pu.ctx.confirmed ? [{ label: $t('coach.compareAgain'), act: 'compare' }] : undefined });
+    },
+  };
+  const prefsSummary = () => {
+    const c = coachOf(S());
+    return $t('coach.prefs.summary', { tradeoff: $t(`coach.prefs.tradeoff.${c.tradeoff ?? 'none'}`), depth: $t(`coach.prefs.depth.${c.depth}`) });
+  };
+
   /* =================== 多项购买 =================== */
   function focusLine(it) {
     const price = it.plannedPrice ?? it.price;
@@ -470,6 +502,13 @@ export const Coach = (() => {
     const by = id => sc.list.find(x => x.id === id);
     const r = by(sc.rec.id), alt = sc.rec.alt && by(sc.rec.alt), A = by('A');
     let s = $t('coach.pu.rec', { id: r.id, name: r.name, why: sc.rec.why });
+    // COACH-01: short explanations stop at the suggestion; detailed ones add the alternatives and why
+    if (coachOf(S()).depth === 'short') {
+      sc.list.filter(x => x.excludedBy).forEach(x => { s += '\n' + $t('coach.mem.leftShort', { id: x.id }); });
+      return s + '\n' + $t('coach.pu.yourCall');
+    }
+    // the preference changed the suggestion: say what it would have been without it
+    if (sc.rec.instead) { const o = by(sc.rec.instead); s += '\n' + $t('coach.prefs.instead', { id: o.id, name: o.name }); }
     if (alt) s += '\n' + $t('coach.pu.alt', { reason: ALT_REASON[alt.id] || $t('coach.pu.altDefault'), id: alt.id, name: alt.name, cost: costText(alt) });
     if (A && !A.feasible && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.short), month: ML(A.shortMonth) });
     // MEM-01: say which option a remembered rule left out, and where the rule came from

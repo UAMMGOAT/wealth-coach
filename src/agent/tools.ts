@@ -10,6 +10,7 @@ import { Engine } from '../legacy/engine';
 import { PLAN_HORIZON_MONTHS, lastPlanMonth } from '../legacy/data-contract';
 import type { Assumptions, State, TraceItem } from '../legacy/types';
 import { activeRules } from '../legacy/memory';
+import { coachOf } from '../legacy/coach-profile';
 import type { ChangeInput, ToolInput, ToolName } from '../../shared/tools';
 
 export interface Card { type: string; [k: string]: unknown }
@@ -104,7 +105,11 @@ function compareView(s: State, assume: Assumptions | null) {
     months_compared: DATA.HORIZON,
     emergency_fund_target: sc.ef.target,
     options: sc.list.map(x => optionView(x, v)),
-    recommended: { option: sc.rec.id, why: sc.rec.why, alternative: sc.rec.alt ?? null },
+    recommended: {
+      option: sc.rec.id, why: sc.rec.why, alternative: sc.rec.alt ?? null,
+      // COACH-01: set when the user's trade-off preference changed the suggestion, and what it would have been
+      by_preference: sc.rec.byPreference ?? null, without_preference: sc.rec.instead ?? null,
+    },
   };
 }
 
@@ -202,6 +207,7 @@ export const handlers: ToolHandlers = {
         debts: p.debts.filter(d => d.months > 0).map(d => ({ name: d.name, monthly: d.monthly, months_left: d.months, ends: U.addMonths(DATA.START, d.months) })),
         goals: { education_target: s.cats.edu.target ?? null, retirement_age: s.cats.retire.age ?? null },
         your_rules: yourRules(s),
+        coach_profile: { when_money_is_short: coachOf(s).tradeoff ?? 'no preference', explanation_depth: coachOf(s).depth },
         confirmed_plan: s.plan
           ? { option: s.plan.scenario, name: s.plan.name, schedule: Engine.replan(s).items.map(i => ({ name: i.name, month: i.month, price: i.price })) }
           : null,

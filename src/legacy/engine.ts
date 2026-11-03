@@ -11,6 +11,7 @@ import type { Assumptions, Profile, ScheduleOptions, SimOptions, State } from '.
 import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady, PLAN_HORIZON_MONTHS } from './data-contract';
 import { refMaker } from './calc-ref';
 import { ruleExcluding, ruleKeys } from './memory';
+import { coachOf } from './coach-profile';
 
 export const Engine = (() => {
   const H = PLAN_HORIZON_MONTHS;   // 模拟 36 个月，图表只画前 18 个月；想要的月份超出范围时 data-contract 判为无效
@@ -184,7 +185,7 @@ export const Engine = (() => {
   let memo = { key: null, val: null };
   function scenarios(s: State) {
     requireReady(inspectFinancialData(s));
-    const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency, s.dataVersion, ruleKeys(s)]);   // same inputs as the calcRef 'sc' fingerprint
+    const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency, s.dataVersion, ruleKeys(s), coachOf(s).tradeoff]);   // same inputs as the calcRef 'sc' fingerprint
     if (memo.key === key) return memo.val;
     memo = { key, val: buildScenarios(s) };
     return memo.val;
@@ -273,12 +274,26 @@ export const Engine = (() => {
     };
   }
 
+  // COACH-01: what the user usually prefers when money is short decides between waiting and a cheaper version.
+  // The numbers are the same for everyone; only the order changes. `instead` is what the coach would have suggested
+  // without the preference, so the explanation can say why this user's recommendation differs.
   function recommend(list, s) {
+    const base = leastCost(list, s), pref = coachOf(s).tradeoff;
+    const by = id => list.find(x => x.id === id && !x.excludedBy);
+    const B = by('B'), C = by('C'), D = by('D');
+    // everything fits, or the user said this time everything can wait: no trade-off to choose
+    if (base.id === 'A' || base.settled) return base;
+    if (pref === 'postpone' && B) return { id: 'B', why: $t('engine.rec.prefPostpone'), alt: C && C.onTime ? 'C' : D ? 'D' : null, byPreference: pref, instead: base.id !== 'B' ? base.id : null };
+    if (pref === 'cheaper' && C && C.onTime) return { id: 'C', why: $t('engine.rec.prefCheaper'), alt: D ? 'D' : 'B', byPreference: pref, instead: base.id !== 'C' ? base.id : null };
+    return base;
+  }
+  // The recommendation by least cost alone (the coach's default)
+  function leastCost(list, s) {
     const by = id => list.find(x => x.id === id && !x.excludedBy);
     const A = by('A'), B = by('B'), C = by('C'), D = by('D');
     if (A && A.feasible) return { id: 'A', why: $t('engine.rec.A') };
-    if (B && B.onTime) return { id: 'B', why: $t('engine.rec.B') };
-    if (B && s.urgency === 'wait') return { id: 'B', why: $t('engine.rec.wait'), alt: C && C.onTime ? 'C' : null };
+    if (B && B.onTime) return { id: 'B', why: $t('engine.rec.B'), settled: true };
+    if (B && s.urgency === 'wait') return { id: 'B', why: $t('engine.rec.wait'), alt: C && C.onTime ? 'C' : null, settled: true };
     // 代价最小优先：备用金只晚一两个月补齐，比降配置更容易接受
     if (D && D.efDelay <= 2) return { id: 'D', why: $t('engine.rec.D', { cut: cutText(D.efCut, s.profile), delay: D.efDelay }), alt: C && C.onTime ? 'C' : 'B' };
     if (C && C.onTime) return { id: 'C', why: $t('engine.rec.C'), alt: D ? 'D' : 'B' };
