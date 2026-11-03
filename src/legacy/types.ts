@@ -128,8 +128,8 @@ export interface Task {
   status: string;
   thread: string | null;
   group: string | null;
-  link: { purchase?: string } | null;
-  history: { a: string; at?: string }[];
+  link: { purchase?: string; compareFor?: string } | null;
+  history: { a: string; at?: string; why?: string }[];
   notified: boolean;
   created: string;
 }
