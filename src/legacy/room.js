@@ -56,7 +56,7 @@ export const Room = (() => {
   ${wishboard(s)}
   ${shelf(s, e)}
   ${owned('painting') ? painting() : ''}
-  ${kidDrawing()}
+  ${s.profile.kidAge != null ? kidDrawing() : ''}
   ${owned('rug') ? rug() : ''}
   ${desk(s, owned('lamp'))}
   ${suitcase(s)}
@@ -314,7 +314,7 @@ export const Room = (() => {
     const rows = s.purchases.filter(p => p.status !== 'dropped').map(p => [p.id, p.icon, p.name,
       p.bought ? TH.bought : p.status === 'planned' ? $t('room.list.planned', { month: U.monthLabel(p.plannedMonth) }) : TH.intent]);
     rows.push(['ef', '🛟', TH.ef, `${Math.round(e.pct * 100)}%`]);
-    rows.push(['edu', '🎒', TH.edu, 'RESP']);
+    if (s.profile.kidAge != null) rows.push(['edu', '🎒', TH.edu, 'RESP']);   // no children, no education fund (SEG-02)
     rows.push(['retire', '🌅', TH.retire, TH.retireSt]);
     rows.push(['tax', '🧾', TH.tax, `${ready}/${s.tax.docs.length}`]);
     rows.push(['calendar', '📅', TH.calendar, pend ? $t('room.list.todo', { n: pend }) : TH.none]);

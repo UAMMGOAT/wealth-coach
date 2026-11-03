@@ -10,6 +10,7 @@ import { DATA } from './data';
 import type { Assumptions, Profile, ScheduleOptions, SimOptions, State } from './types';
 import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady, PLAN_HORIZON_MONTHS } from './data-contract';
 import { refMaker } from './calc-ref';
+import { ruleExcluding, ruleKeys } from './memory';
 
 /** How amounts and other text go into the engine's sentences (option cons, cut text): plain text for the model and
  * the coach, or HTML for the cards, where an amount opens its explanation (calc-ui.ts, NUM-01) */
@@ -193,7 +194,7 @@ export const Engine = (() => {
   let memo = { key: null, val: null };
   function scenarios(s: State) {
     requireReady(inspectFinancialData(s));
-    const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency, s.dataVersion]);   // same inputs as the calcRef 'sc' fingerprint
+    const key = JSON.stringify([s.profile, s.purchases, s.priority, s.urgency, s.dataVersion, ruleKeys(s)]);   // same inputs as the calcRef 'sc' fingerprint
     if (memo.key === key) return memo.val;
     memo = { key, val: buildScenarios(s) };
     return memo.val;
@@ -232,7 +233,11 @@ export const Engine = (() => {
     }
     const e = ef(p);
     const mk = refMaker(s);
-    const list = raw.map(([id, name, sub, r]) => withRefs(decorate(id, name, sub, r, base, e, p), mk));
+    // MEM-01: an option that breaks a rule the user confirmed stays on the card, marked, and is never recommended
+    const list = raw.map(([id, name, sub, r]) => {
+      const x = withRefs(decorate(id, name, sub, r, base, e, p), mk), rule = ruleExcluding(s, id);
+      return { ...x, excludedBy: rule ? { key: rule.key, id: rule.id, thread: rule.source.thread, confirmedAt: rule.confirmedAt } : null };
+    });
     return { list, rec: recommend(list, s), individual: individual(s, base), totals: totals(items), base, ef: e, refs: { fund: mk('sc.fund'), potStart: mk('sc.potStart') } };
   }
   // calcRef for every amount on an option card (#19); explainCalc in calc-explain.ts reads them back
@@ -290,7 +295,7 @@ export const Engine = (() => {
   }
 
   function recommend(list, s) {
-    const by = id => list.find(x => x.id === id);
+    const by = id => list.find(x => x.id === id && !x.excludedBy);
     const A = by('A'), B = by('B'), C = by('C'), D = by('D');
     if (A && A.feasible) return { id: 'A', why: $t('engine.rec.A') };
     if (B && B.onTime) return { id: 'B', why: $t('engine.rec.B') };
@@ -377,7 +382,8 @@ export const Engine = (() => {
         if (added.length) out.push({ lv: 'warn', text: $t('engine.chk.added', { names: U.list(added.map(x => x.name)) }), kind: 'purchase' });
       }
     }
-    out.push(p.alloc.edu > 0
+    // no children (the starting-out sample, SEG-02): there is no education fund to check
+    if (p.kidAge != null) out.push(p.alloc.edu > 0
       ? { lv: 'ok', text: $t('engine.chk.edu', { amt: M(p.alloc.edu) }), kind: 'cat-edu' }
       : { lv: 'warn', text: $t('engine.chk.eduPaused'), kind: 'cat-edu' });
     p.debts.filter(d => d.months > 0).forEach(d => out.push({ lv: 'info', text: $t('engine.chk.debt', { name: d.name, n: d.months, month: U.monthLabel(U.addMonths(DATA.START, d.months)), amt: M(d.monthly) }) }));
@@ -464,7 +470,7 @@ export const Engine = (() => {
     const p = s.profile, e = currentEf(s);
     const eduTarget = s.cats.edu.target ?? null;
     const retireAge = s.cats.retire.age ?? null;
-    return [
+    const list = [
       { id: 'ef', icon: '🛟', name: $t('engine.goal.ef'), saved: e.current, target: e.target, monthly: p.alloc.ef, color: 'var(--s1)', purpose: 'emergency', open: 'emergency',
         sub: $t('engine.goal.efSub', { amt: M(p.alloc.ef), done: doneText(e.doneMonth) }) },
       { id: 'edu', icon: '🎒', name: $t('engine.goal.edu'), saved: p.accounts.edu, target: eduTarget, monthly: p.alloc.edu, color: 'var(--s2)', purpose: 'education', open: 'cat-edu',
@@ -472,6 +478,7 @@ export const Engine = (() => {
       { id: 'retire', icon: '🌅', name: $t('engine.goal.retire'), saved: p.accounts.retire, target: null, monthly: p.alloc.retire, color: 'var(--s3)', purpose: 'retirement', open: 'cat-retire',
         sub: $t('engine.goal.retireSub', { amt: M(p.alloc.retire), age: retireAge }) },
     ];
+    return p.kidAge == null ? list.filter(g => g.id !== 'edu') : list;
   }
 
   // 教育金：RESP + CESG（按供款 20% 补助，每年最多 $500，终身最多 $7,200；假设过去每年都拿满）
@@ -505,7 +512,7 @@ export const Engine = (() => {
       const last = s.plan ? Math.max(...replan(s).items.map(x => x.m ?? 0)) : Math.max(...act.map(earliest));
       rows.push({ name: $t('engine.names.fund'), amount: null, purpose: DATA.PURPOSE.short, when: $t('engine.strat.within', { n: last + 1 }) });
     }
-    rows.push({ name: $t('engine.names.edu'), amount: p.accounts.edu, purpose: DATA.PURPOSE.education, when: $t('engine.strat.inYears', { n: 18 - p.kidAge }) });
+    if (p.kidAge != null) rows.push({ name: $t('engine.names.edu'), amount: p.accounts.edu, purpose: DATA.PURPOSE.education, when: $t('engine.strat.inYears', { n: 18 - p.kidAge }) });
     const age = s.cats.retire.age;
     rows.push({ name: $t('engine.names.retire'), amount: p.accounts.retire, purpose: DATA.PURPOSE.retirement, when: age == null ? $t('dataQuality.retireDateUnknown') : $t('engine.strat.inYears', { n: age - s.user.age }) });
     return rows;

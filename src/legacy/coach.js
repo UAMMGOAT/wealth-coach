@@ -24,6 +24,9 @@ import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { markPlanHealth } from './plan-health';
 import { STRESS_DEFAULT, clampRate } from './stress';
+import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
+import { canLoadSample, loadStarterSample } from './samples';
+import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory';
 import { purchasePlanTasks } from './plan-tasks';
 
 export const Coach = (() => {
@@ -123,7 +126,13 @@ export const Coach = (() => {
     return best;
   }
   const HUB = $t('coach.hub');
-  const hubChips = () => HUB.map(x => ({ label: x, act: 'ask', arg: x })).concat([{ label: $t('coach.sixChip'), act: 'six' }]);
+  // Each guide (SEG-01) puts its usual first questions first: starting out → emergency fund and taxes; family → several purchases
+  const HUB_LEAD = { starter: [3, 2], family: [1] };
+  function hubList() {
+    const lead = [...new Set(chosenSegments(S()).flatMap(id => HUB_LEAD[id]))];
+    return [...lead.map(i => HUB[i]), ...HUB.filter((_, i) => !lead.includes(i))];
+  }
+  const hubChips = () => hubList().map(x => ({ label: x, act: 'ask', arg: x })).concat([{ label: $t('coach.sixChip'), act: 'six' }]);
   const back = () => ({ label: $t('coach.backOverview'), act: 'goto', arg: 'overview' });
 
   // o.ai：来自输入框的自由文字，模型开着时交给模型；失败了再按规则回答
@@ -132,9 +141,9 @@ export const Coach = (() => {
     if (!txt) return;
     const t = T(S().active), f = flowOf(t);
     if (o.echo !== false) say(t.id, txt);
-    if (needsInfo(t.id)) return;
     if (t.ctx.awaiting && f.awaiting && f.awaiting(t, txt)) return;
-    if (o.ai) return askAI(t, txt);
+    // #51: with incomplete data the model asks for what's missing; the rule-based flow shows the data prompt instead
+    if (o.ai && Agent.enabled()) return askAI(t, txt);
     rules(t, txt);
   }
   // 模型没开（没配 key）就直接按规则回答
@@ -144,6 +153,7 @@ export const Coach = (() => {
   }
   // 规则流程：先交给当前事项，再按关键词识别意图
   function rules(t, txt) {
+    if (needsInfo(t.id)) return;
     const f = flowOf(t);
     if (f.text && f.text(t, txt)) return;
     const intent = detect(txt, t.kind);
@@ -164,7 +174,8 @@ export const Coach = (() => {
   }
   function act(tid, a, arg) {
     const t = T(tid);
-    if (needsInfo(tid)) return;
+    // the model's answer buttons go back to the model, which can ask for missing data (#51); everything else waits for it
+    if (!(a === 'ai' && Agent.enabled()) && needsInfo(tid)) return;
     if (GLOBAL[a]) return GLOBAL[a](t, arg);
     const f = flowOf(t);
     if (f.act) f.act(t, a, arg);
@@ -173,7 +184,8 @@ export const Coach = (() => {
     const t = T(el.dataset.t), m = t && t.messages.find(x => x.id === el.dataset.m);
     if (!m) return;
     const op = el.dataset.op, arg = el.dataset.arg;
-    if (['pick', 'confirm', 'adjust-ok'].includes(op) && needsInfo(t.id)) return;
+    // a card that fills in missing data (#51) is exactly what incomplete data needs, so it isn't blocked
+    if ((['pick', 'confirm'].includes(op) || (op === 'adjust-ok' && !m.card.fills)) && needsInfo(t.id)) return;
     if (op === 'stale-refresh' || (['confirm', 'adjust-ok'].includes(op) && isStaleCard(m.card, S()))) return staleCard(t, m);
     if (op === 'adjust-ok') return adjustOk(t, m);
     if (op === 'adjust-no') {
@@ -194,6 +206,8 @@ export const Coach = (() => {
   function cardFlow(t, c) {
     if (c.type === 'scenarios' || c.type === 'purchases' || (c.type === 'confirm' && c.what === 'purchase')) return PU;
     if (c.type === 'confirm' && c.what === 'ef') return EF;
+    if (c.type === 'segments') return SEG;
+    if (c.type === 'memory') return MEM;
     return flowOf(t);
   }
 
@@ -208,6 +222,26 @@ export const Coach = (() => {
     six: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.six.detail') }],
       text: $t('coach.six.text'), card: { type: 'six' } }),
     reminders: t => showReminders(t.id),
+    guide: t => post(t.id, { text: $t('coach.seg.text'), card: { type: 'segments' } }),
+    seg_keep: t => { Store.set(() => { t.ctx.segOffer = null; }); GLOBAL.keep(t); },
+    // The user confirmed what their guide suggested (SEG-01): only now does it reach the profile
+    seg_assume: (t, c) => {
+      // an offer the guides no longer make (switched again before answering) is not applied
+      if (t.ctx.segOffer !== `${c.path}=${c.to}`) return post(t.id, { text: $t('coach.seg.gone') });
+      Store.set(s => { Engine.applyChanges(s, [{ op: 'path', path: c.path, to: c.to }]); t.ctx.segOffer = null; });
+      post(t.id, { text: $t('coach.seg.applied', { what: $t(`coach.seg.what.${c.path}.${c.to}`) }) });
+      recheckSoon({ reason: $t('coach.seg.reason') });
+    },
+    // MEM-01: offer to remember a rule for every topic; it's only kept if the user confirms the card
+    mem_offer: (t, key) => {
+      if (ruleFor(S(), key)) return post(t.id, { text: $t('coach.mem.already', { rule: $t(`memory.rule.${key}`) }) });
+      post(t.id, { text: $t('coach.mem.offer'), card: { type: 'memory', key } });
+    },
+    mem_retire: (t, key) => {
+      let done = false;
+      Store.set(s => { done = retireRule(s, key); });
+      if (done) post(t.id, { text: $t('coach.mem.retired', { rule: $t(`memory.rule.${key}`) }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
+    },
     profile: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.profile.detail') }],
       text: $t('coach.profile.text'), card: { type: 'profile' } }),
     strategy: t => post(t.id, { trace: [{ k: 'read', label: TR.readGoals, detail: $t('coach.strategy.detail') }],
@@ -342,20 +376,77 @@ export const Coach = (() => {
     } else if (c.group === 'cat') {
       post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
     } else if (c.group === 'ai') {
-      Agent.event(t.id, 'applied', { title: c.title || $t('card.adjust.title') });
-      post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
+      const title = c.title || $t('card.adjust.title');
+      // #51: the card filled in missing data; once complete, the model answers the question the user asked before
+      if (c.fills && inspectFinancialData(S()).status === 'ready' && Agent.enabled()) {
+        post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' }).then(() => Agent.resume(t.id, title));
+      } else {
+        Agent.event(t.id, 'applied', { title });
+        post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
+      }
     }
-    recheck({ tid: t.id, force: true, reason: $t('coach.recheck.confirmed'), intro: $t('coach.recheck.intro') });
+    // a fill-in card (#51) had nothing valid to compare against before: start the next recheck from here instead
+    if (c.fills) resnap();
+    else recheck({ tid: t.id, force: true, reason: $t('coach.recheck.confirmed'), intro: $t('coach.recheck.intro') });
   }
 
   /* =================== 总览 + 开场 3 问 =================== */
   const OB = {
+    // ⓪ Which guide fits (SEG-01). It picks the wording and which areas show first; it changes no numbers.
+    q0(t) {
+      post(t.id, [
+        { text: $t('coach.ob.hello', { coach: DATA.COACH }), stage: 0 },
+        { text: $t('coach.ob.q0'), stage: 0, chips: [
+          { label: $t('coach.seg.name.starter'), act: 'ob_seg', arg: ['starter'] },
+          { label: $t('coach.seg.name.family'), act: 'ob_seg', arg: ['family'] },
+          { label: $t('coach.ob.segBoth'), act: 'ob_seg', arg: ['starter', 'family'] },
+          { label: $t('coach.ob.segSkip'), act: 'ob_seg', arg: [] },
+        ] },
+      ]);
+    },
+    setSeg(t, ids) {
+      Store.set(s => { if (ids.length) setSegments(s, ids); else s.segments = null; });
+      post(t.id, { text: $t('coach.ob.segSet', { n: ids.length }) });
+      // SEG-02: starting out on your own → offer the 19-year-old sample (only while nothing is confirmed)
+      if (ids.length === 1 && ids[0] === 'starter' && canLoadSample(S()) && S().sample !== 'starter') {
+        return post(t.id, { text: $t('coach.ob.sampleQ'), chips: [
+          { label: $t('coach.ob.sampleUse'), act: 'ob_sample', arg: 'starter' },
+          { label: $t('coach.ob.sampleKeep'), act: 'ob_sample', arg: 'keep' },
+        ] });
+      }
+      OB.afterSeg(t);
+    },
+    setSample(t, which) {
+      let loaded = false;
+      if (which === 'starter') Store.set(s => { loaded = loadStarterSample(s); });
+      if (loaded) {
+        const cf = Engine.cashflow(S().profile);
+        post(t.id, { text: $t('coach.ob.sampleSet', { income: M(cf.income), spend: M(cf.spend), free: M(cf.free) }) });
+      } else post(t.id, { text: $t('coach.ob.sampleKept') });
+      OB.afterSeg(t);
+    },
+    // the starting-out guide asks about taxes first (SEG-02); then the four questions
+    afterSeg(t) {
+      if (!chosenSegments(S()).includes('starter')) return OB.q1(t);
+      post(t.id, { text: $t('coach.ob.taxQ'), stage: 1, chips: [
+        { label: $t('coach.ob.taxNo'), act: 'ob_tax', arg: 'no' },
+        { label: $t('coach.ob.taxYes'), act: 'ob_tax', arg: 'yes' },
+        { label: $t('coach.ob.taxUnsure'), act: 'ob_tax', arg: 'unsure' },
+      ] });
+    },
+    setTax(t, a) {
+      Store.set(s => {
+        s.tax.lastYear = { year: 2025, netIncome: null, ...s.tax.lastYear, filed: a === 'yes' ? true : a === 'no' ? false : null };
+      });
+      post(t.id, { text: $t(`coach.ob.taxSet.${a}`) });
+      OB.q1(t);
+    },
     q1(t) {
       const nec = Engine.cashflow(S().profile).necessaryCalc;
       const lo = Math.round((nec * 0.8) / 100) * 100, hi = Math.round((nec * 1.25) / 100) * 100;
+      const ids = chosenSegments(S()), ex = ids.length === 1 ? ids[0] : 'any';
       post(t.id, [
-        { text: $t('coach.ob.hello', { coach: DATA.COACH }), stage: 0 },
-        { text: $t('coach.ob.q1'), stage: 1, chips: [
+        { text: $t('coach.ob.q1', { ex: $t(`coach.ob.q1Ex.${ex}`) }), stage: 1, chips: [
           { label: $t('coach.ob.about', { amt: M(lo) }), act: 'ob_nec', arg: lo },
           { label: $t('coach.ob.aboutCalc', { amt: M(nec) }), act: 'ob_nec', arg: nec },
           { label: $t('coach.ob.about', { amt: M(hi) }), act: 'ob_nec', arg: hi },
@@ -375,8 +466,14 @@ export const Coach = (() => {
       Store.set(s => { s.profile.ef.stability = k; });
       post(t.id, [
         { text: $t(`coach.ob.stab.${k}`) },
-        { text: $t('coach.ob.q3'), chips: Object.entries(DATA.FAMILY).map(([kk, v]) => ({ label: v.label, act: 'ob_fam', arg: kk })) },
+        { text: $t('coach.ob.q3'), chips: OB.famChips() },
       ]);
+    },
+    // The guide's assumption goes first and says it's a suggestion; nothing is set until the user taps one
+    famChips() {
+      const sug = guideAssumptions(S())['ef.family'];
+      const all = Object.entries(DATA.FAMILY).map(([kk, v]) => ({ label: kk === sug ? $t('coach.ob.suggested', { label: v.label }) : v.label, act: 'ob_fam', arg: kk }));
+      return sug ? [...all.filter(c => c.arg === sug), ...all.filter(c => c.arg !== sug)] : all;
     },
     setFam(t, k) {
       Store.set(s => { s.profile.ef.family = k; });
@@ -390,6 +487,8 @@ export const Coach = (() => {
         { label: $t('coach.ob.monthsRec', { n: rec }), act: 'ob_months', arg: rec },
         rec > 1 ? { label: $t('coach.ob.monthsLess', { n: rec - 1 }), act: 'ob_months', arg: rec - 1 } : null,
         { label: $t('coach.ob.monthsMore', { n: rec + 2 }), act: 'ob_months', arg: rec + 2 },
+        // starting out: a first emergency fund can be one month (the SEG-02 sample confirms 1 month)
+        chosenSegments(S()).includes('starter') && rec > 2 ? { label: $t('coach.ob.monthsOne'), act: 'ob_months', arg: 1 } : null,
       ].filter(Boolean) });
     },
     setMonths(t, n) {
@@ -410,8 +509,11 @@ export const Coach = (() => {
     },
   };
   const OV = {
-    start(t) { S().onboarded ? post(t.id, { text: $t('coach.ov.welcome'), chips: hubChips() }) : OB.q1(t); },
+    start(t) { S().onboarded ? post(t.id, { text: $t('coach.ov.welcome'), chips: hubChips() }) : OB.q0(t); },
     act(t, a, arg) {
+      if (a === 'ob_seg') return OB.setSeg(t, arg);
+      if (a === 'ob_sample') return OB.setSample(t, arg);
+      if (a === 'ob_tax') return OB.setTax(t, arg);
       if (a === 'ob_nec') return OB.setNec(t, arg);
       if (a === 'ob_custom') { Store.set(() => { t.ctx.awaiting = 'nec'; }); return post(t.id, { text: $t('coach.ov.typeAmount') }); }
       if (a === 'ob_stab') return OB.setStab(t, arg);
@@ -427,6 +529,46 @@ export const Coach = (() => {
       return true;
     },
     resume(t) { post(t.id, { text: $t('coach.ov.resume'), chips: hubChips() }); },
+  };
+
+  /* =================== Guides (SEG-01) =================== */
+  const SEG = {
+    card(t, m, op, arg) {
+      if (op !== 'seg-toggle') return;
+      Store.set(s => toggleSegment(s, arg));
+      // Switching guides never rewrites what the user confirmed; a different assumption is offered, not applied
+      if (!S().onboarded) return;
+      // One open offer at a time. The key is kept in ctx because a just-posted offer may still be waiting to show.
+      const p = pendingAssumptions(S())[0], key = p ? `${p.path}=${p.to}` : null;
+      if (t.ctx.segOffer === key) return;
+      Store.set(() => {
+        t.messages.forEach(x => { if (x.chips?.[0]?.act === 'seg_assume' && x.chipsDone == null) x.chipsDone = -1; });
+        t.ctx.segOffer = key;
+      });
+      if (!p) return;
+      post(t.id, { text: $t('coach.seg.suggest', { now: $t(`coach.seg.what.${p.path}.${p.from}`), to: $t(`coach.seg.what.${p.path}.${p.to}`) }), chips: [
+        { label: $t('coach.seg.yes'), act: 'seg_assume', arg: { path: p.path, to: p.to } },
+        { label: $t('coach.seg.keep'), act: 'seg_keep' },
+      ] });
+    },
+  };
+
+  /* =================== MEM-01: remembered rules =================== */
+  // A chip offering to remember a rule, unless it's already on
+  const memChip = key => (ruleFor(S(), key) ? null : { label: $t(`coach.mem.chip.${key}`), act: 'mem_offer', arg: key });
+  const MEM = {
+    card(t, m, op) {
+      const c = m.card;
+      if (c.done || !RULES[c.key]) return;
+      if (op === 'mem-no') { Store.set(() => { c.done = 'skipped'; }); return post(t.id, { text: $t('coach.mem.skipped') }); }
+      if (op !== 'mem-ok') return;
+      Store.set(s => { rememberRule(s, c.key, { thread: t.kind, message: m.id }); c.done = 'confirmed'; });
+      Agent.event(t.id, 'remembered', { rule: $t(`memory.rule.${c.key}`) });
+      post(t.id, { text: $t('coach.mem.saved', { rule: $t(`memory.rule.${c.key}`) }) });
+      // a saved plan that now breaks the rule: say so, the user decides (nothing is changed for them)
+      const s = S(), x = s.plan && inspectFinancialData(s).status === 'ready' ? Engine.scenarios(s)?.list.find(v => v.id === s.plan.scenario) : null;
+      if (x?.excludedBy) post(t.id, { text: $t('coach.mem.planBreaks', { id: s.plan.scenario }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] });
+    },
   };
 
   /* =================== 多项购买 =================== */
@@ -461,6 +603,8 @@ export const Coach = (() => {
     let s = $t('coach.pu.rec', { id: r.id, name: r.name, why: sc.rec.why });
     if (alt) s += '\n' + $t('coach.pu.alt', { reason: ALT_REASON[alt.id] || $t('coach.pu.altDefault'), id: alt.id, name: alt.name, cost: costText(alt) });
     if (A && !A.feasible && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.short), month: ML(A.shortMonth) });
+    // MEM-01: say which option a remembered rule left out, and where the rule came from
+    sc.list.filter(x => x.excludedBy).forEach(x => { s += '\n' + $t('coach.mem.left', { id: x.id, name: x.name, rule: $t(`memory.rule.${x.excludedBy.key}`), topic: DATA.KINDS[x.excludedBy.thread]?.title ?? x.excludedBy.thread }); });
     return s + '\n' + $t('coach.pu.yourCall');
   }
   function chooseChips(sc) {
@@ -482,6 +626,8 @@ export const Coach = (() => {
           { k: 'calc', label: TR.calc, detail: $t('coach.pu.calcDetail', { n: sc.list.length, h: DATA.HORIZON }) },
           A && !A.feasible ? { k: 'warn', label: TR.conflict, detail: $t('coach.pu.conflictA', { amt: M(A.short), month: ML(A.shortMonth) }) } : { k: 'ok', label: TR.conflict, detail: $t('coach.pu.conflictOk') },
           { k: 'ok', label: TR.promise, detail: $t('coach.pu.promise', { amt: M(s.profile.alloc.edu) }) },
+          // MEM-01: rules confirmed in other topics are read here, with where they came from
+          ...activeRules(s).map(r => ({ k: 'read', label: $t('coach.mem.trace'), detail: $t('coach.mem.traceDetail', { rule: $t(`memory.rule.${r.key}`), topic: DATA.KINDS[r.source.thread]?.title ?? r.source.thread, date: U.fmtDate(r.confirmedAt) }) })),
         ],
         text: o.reason === 'edit' ? $t('coach.pu.recalced') : $t('coach.pu.compared', { n: sc.list.length }), card: { type: 'scenarios' }, stage: 3 },
       { text: recText(sc), chips: chooseChips(sc), stage: 4 },
@@ -491,6 +637,12 @@ export const Coach = (() => {
   function choose(t, id, assume) {
     const s = Engine.withAssumptions(S(), assume), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === id);
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
+    // MEM-01: an option that breaks a rule the user confirmed can't be picked; say which rule and where it came from
+    if (x.excludedBy) {
+      const r = x.excludedBy;
+      return post(t.id, { text: $t('coach.mem.blocked', { id, rule: $t(`memory.rule.${r.key}`), topic: DATA.KINDS[r.thread]?.title ?? r.thread, date: U.fmtDate(r.confirmedAt) }),
+        chips: [...chooseChips(sc).filter(c => c.arg !== id), { label: $t('coach.mem.retireChip'), act: 'mem_retire', arg: r.key }] });
+    }
     // 原预算做不到的方案不能选，也不会悄悄动备用金去补
     if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
     Store.set(() => {
@@ -551,7 +703,7 @@ export const Coach = (() => {
     if (k === 'ef') {
       const D = sc && sc.list.find(x => x.id === 'D');
       return post(t.id, { text: $t('coach.pu.hes.efReply', { cut: D ? Engine.cutText(D.efCut, s.profile) : '' }),
-        chips: [{ label: H.again, act: 'compare' }, { label: H.pickC, act: 'choose', arg: 'C' }] });
+        chips: [{ label: H.again, act: 'compare' }, { label: H.pickC, act: 'choose', arg: 'C' }, memChip('no-ef-cut')].filter(Boolean) });
     }
     if (k === 'need') {
       return post(t.id, { text: H.needReply,
@@ -577,10 +729,22 @@ export const Coach = (() => {
   function drop(t, id) {
     const it = S().purchases.find(p => p.id === id);
     if (!it || it.status === 'dropped') return;
-    Store.set(s => { it.status = 'dropped'; s.priority = s.priority.filter(x => x !== id); if (s.plan) delete s.plan.sched[id]; });
-    post(t.id, { text: $t('coach.pu.dropped', { name: it.name }),
+    let closed = 0;
+    Store.set(s => {
+      it.status = 'dropped'; s.priority = s.priority.filter(x => x !== id); if (s.plan) delete s.plan.sched[id];
+      closed = cancelPurchaseTasks(s, id);
+    });
+    post(t.id, { text: $t('coach.pu.dropped', { name: it.name }) + (closed ? '\n' + $t('coach.pu.droppedTasks', { n: closed }) : ''),
       chips: [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.pu.addBack', { name: it.name }), act: 'restore', arg: id }] });
     recheck({ tid: t.id, reason: $t('coach.pu.droppedReason', { name: it.name }) });
+  }
+  // #93: a removed purchase takes its open buy/compare tasks with it. They are closed, not deleted, so the history
+  // stays; adding the purchase back needs a new comparison and confirmation before it gets tasks again.
+  function cancelPurchaseTasks(s, id) {
+    const at = new Date().toISOString();
+    const open = s.tasks.filter(k => k.status === 'todo' && k.link && (k.link.purchase === id || k.link.compareFor === id));
+    open.forEach(k => { k.status = 'cancelled'; k.history.push({ a: 'cancel', at, why: 'purchase-dropped' }); });
+    return open.length;
   }
   function restore(t, id) {
     Store.set(s => { const it = s.purchases.find(p => p.id === id); it.status = 'intent'; if (!s.priority.includes(id)) s.priority.push(id); });
@@ -706,7 +870,7 @@ export const Coach = (() => {
   };
 
   /* =================== 备用金 =================== */
-  const efChips = () => [{ label: $t('coach.ef.faster'), act: 'faster' }, { label: $t('coach.ef.why6'), act: 'why6' }, { label: $t('coach.ef.set'), act: 'set' }];
+  const efChips = () => [{ label: $t('coach.ef.faster'), act: 'faster' }, { label: $t('coach.ef.why6'), act: 'why6' }, { label: $t('coach.ef.set'), act: 'set' }, memChip('no-ef-cut')].filter(Boolean);
   const EF = {
     start(t) {
       const p = S().profile, e = Engine.ef(p);
@@ -1005,17 +1169,17 @@ export const Coach = (() => {
         const s = S(), cur = s.profile.alloc.edu;
         if (!v) {
           const r = Engine.eduPlan(s);
-          return post(t.id, { text: $t('coach.cat.edu.noTarget', { monthly: M(cur), proj: M(r.proj) }), chips: [back()] });
+          return post(t.id, { text: $t('coach.cat.edu.noTarget', { monthly: M(cur), proj: M(r.proj) }), chips: [memChip('keep-edu'), back()].filter(Boolean) });
         }
         Store.set(st => { st.cats.edu.target = v; });
         App.points(5, $t('coach.cat.edu.points'), 'cat-edu');
         const r = Engine.eduPlan(s, v);
         const tr = [{ k: 'calc', label: TR.calc, detail: $t('coach.cat.edu.calc', { years: r.years, cur: M(s.profile.accounts.edu), grant: M(r.grantLeft) }) }];
-        if (r.need <= cur) return post(t.id, { trace: tr, text: $t('coach.cat.edu.enough', { target: M(v), need: M(r.need), cur: M(cur), keep: DATA.PURPOSE.education.keep }), chips: [back()], stage: 2 });
+        if (r.need <= cur) return post(t.id, { trace: tr, text: $t('coach.cat.edu.enough', { target: M(v), need: M(r.need), cur: M(cur), keep: DATA.PURPOSE.education.keep }), chips: [memChip('keep-edu'), back()].filter(Boolean), stage: 2 });
         const mid = Math.round((cur + (r.need - cur) / 2) / 10) * 10;
         post(t.id, { trace: tr, stage: 2,
           text: $t('coach.cat.edu.more', { target: M(v), need: M(r.need), diff: M(r.need - cur), mid: M(mid) }),
-          chips: [{ label: $t('coach.cat.edu.seeMid', { amt: M(mid) }), act: 'impact', arg: mid }, { label: $t('coach.cat.notNow'), act: 'keep' }] });
+          chips: [{ label: $t('coach.cat.edu.seeMid', { amt: M(mid) }), act: 'impact', arg: mid }, { label: $t('coach.cat.notNow'), act: 'keep' }, memChip('keep-edu')].filter(Boolean) });
       },
       impact(t, to) {
         const changes = [{ op: 'alloc', key: 'edu', to, from: S().profile.alloc.edu, label: $t('coach.cat.edu.label') }];
