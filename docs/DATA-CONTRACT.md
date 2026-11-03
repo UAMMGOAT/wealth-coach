@@ -56,11 +56,13 @@ AGENT-01 可导入 `getFinancialSnapshot(state)`（`src/legacy/financial-snapsho
 
 - **格式**：`<key>@<fingerprint>`，例如 `ef.target@pfn1wk`、`sc.A.short@13rodm8`、`sc.D.item.laptop.price@13rodm8`。key 指明是哪个计算；fingerprint 是 engine 版本（`ENGINE_VERSION`）、`dataVersion` 和这个计算实际读取的输入的哈希。
 - **输入范围**按计算分三组：`cf.*`、`alloc.*` 只看画像；`sc.*`、`ind.*` 再加进行中的购买项（价格、月费、想要的月份、是否可提前、便宜一档）、优先级和紧急程度；`ef.*` 再加已确认方案（模式、价格、少存备用金）。`plannedMonth` 这类记账字段不算输入，改了不会让引用过期。
-- **哪些结果带引用**：`Engine.currentEf(s).refs`（目标、已存、缺口、每月存、必付支出、补齐月份），`Engine.allocation(s).refs`（自由结余、分配后剩余），`Engine.scenarios(s)` 的每个方案 `refs`（缺口、少存备用金合计、前几个月进购买基金的钱、每一项的价格）、整体 `refs`（每月进购买基金、可动用的支票），以及 `individual.refs`（合计、可用、一起买的缺口）。
+- **哪些结果带引用**：`Engine.currentEf(s).refs`（目标、已存、缺口、每月存、必付支出、补齐月份），`Engine.allocation(s).refs`（自由结余、分配后剩余），`Engine.scenarios(s)` 的每个方案 `refs`（缺口、少存备用金合计、前几个月进购买基金的钱、每月少存多少 `cut`、备用金补齐月份 `efDone`、每一项的价格、便宜一档省下的钱 `savings`）、整体 `refs`（每月进购买基金、可动用的支票），以及 `individual.refs`（合计、可用、一起买的缺口、买完后每月多出的费用 `monthly`）。画像卡和右栏用的 `cf.income`、`cf.fixed`、`cf.daily`、`cf.debt`、`cf.spend`（每月支出合计）、`cf.accounts`（各账户合计）没有挂在结果上，界面用 `refMaker(s)` 直接生成。
+- **用户给的数**：`fact.<路径>`，路径和输入项的 `source` 一样，例如 `fact.profile.accounts.checking`、`fact.profile.alloc.edu`、`fact.profile.income.0.amount`、`fact.purchases.laptop.price`。解释出来是这个数本身：用户填的事实 `fact` 或用户的选择 `setting`；从表格导入、确认过的（DOC-01），写明文件、行、列和确认日期。能解释的路径见 `factKey()`；值为空时返回 `needs_info`。
 - **解释**：`explainCalc(state, ref)` 只读，用当前状态重算，返回值、单位、算式、每个输入（用户填的事实 `fact`、用户的选择 `setting`、规则默认值 `rule`、或带自己引用的计算值 `calc`，事实和选择写明在状态里的位置）、补充说明、截至日期和口径。缺口按“缺口最大的那个月”拆开：购买 + 月费 − 不买时可用的钱。
 - **状态**：输入变了返回 `stale`，不会用新数据冒充旧数字；不认识的引用返回 `unknown`；数据不全返回 `needs_info` 并列出缺的字段。AI 卡片是在假设（优先级）下算的，解释时传 `Engine.withAssumptions(state, card.assume)`。
+- **界面**（NUM-01 #20，D-21、D-22）：`src/legacy/calc-ui.ts`。卡片和右栏上的金额是按钮（`data-action="calc"`、`data-ref`），点开是一个贴在数字旁边的浮层：值、算式、输入（带来源标签，算出来的和用户给的都能再点开，有返回）、补充说明、卡片上的假设、截至日期和口径。AI 贴的卡片上的金额另带 `data-t`、`data-m`，浮层按那张卡的假设解释。engine 里带金额的句子（方案的 cons、少存备用金的说法）由 `Engine.consOf`、`Engine.cutText` 生成，传入格式：给模型是纯文字，给卡片是带链接的 HTML，同一句话只写一处。
 - **改公式时**提高 `ENGINE_VERSION`，旧引用全部变成 `stale`。
-- **还没做的**：界面上点数字展开算式（NUM-01 #20）；把引用交给模型、让模型引用数字（D-08 的目标）；图表与数据表共用引用（技术契约第 9 节第 5 条）。
+- **还没做的**：对话文字里的金额（把引用交给模型、让模型引用数字，D-08 的目标，NUM-01 第二部分）；复盘、对账、投资波动、报税、改动建议卡和整体检查文字里的金额，以及几处还没有 key 的数（见 ARCHITECTURE 3.5）；图表与数据表共用引用（技术契约第 9 节第 5 条）。
 
 ## 过期与只写一次（STATE-01 #25）
 

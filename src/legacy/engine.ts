@@ -11,9 +11,19 @@ import type { Assumptions, Profile, ScheduleOptions, SimOptions, State } from '.
 import { inspectCashflow, inspectProfile, inspectFinancialData, requireReady, PLAN_HORIZON_MONTHS } from './data-contract';
 import { refMaker } from './calc-ref';
 
+/** How amounts and other text go into the engine's sentences (option cons, cut text): plain text for the model and
+ * the coach, or HTML for the cards, where an amount opens its explanation (calc-ui.ts, NUM-01) */
+export interface TextFormat {
+  /** an amount; ref is the calcRef behind it, if there is one */
+  amt(value: number, ref?: string | null): string;
+  /** anything else that goes into the sentence: names, notes, month labels */
+  text(s: string): string;
+}
+
 export const Engine = (() => {
   const H = PLAN_HORIZON_MONTHS;   // 模拟 36 个月，图表只画前 18 个月；想要的月份超出范围时 data-contract 判为无效
   const M = (n: number, o?: { sign?: boolean }) => U.money(n, o);
+  const PLAIN: TextFormat = { amt: v => M(v), text: s => s };
 
   /* ---------- 现金流 ---------- */
   const debtPay = (p, m) => U.sum(p.debts.filter(d => m < d.months), d => d.monthly);
@@ -234,13 +244,30 @@ export const Engine = (() => {
         short: mk(`${k}.short`),
         paused: x.efCut ? mk(`${k}.paused`) : null,
         fundFirst: x.efCut ? mk(`${k}.fundFirst`) : null,
+        cut: x.efCut ? mk(`${k}.cut`) : null,
+        efDone: mk(`${k}.efDone`),
         items: Object.fromEntries(x.items.map(i => [i.id, mk(`${k}.item.${i.id}.price`)])),
+        savings: Object.fromEntries(x.items.filter(i => i.reduced).map(i => [i.id, mk(`${k}.item.${i.id}.saving`)])),
       },
     };
   }
 
   // 英文是小写开头（常放在句中），单独成句时用 U.cap
-  const cutText = (cut, p) => $t(cut.amount >= p.alloc.ef ? 'engine.cut.pause' : 'engine.cut.less', { amt: M(cut.amount), months: cut.months });
+  const cutText = (cut, p, f: TextFormat = PLAIN, ref: string | null = null) =>
+    $t(cut.amount >= p.alloc.ef ? 'engine.cut.pause' : 'engine.cut.less', { amt: f.amt(cut.amount, ref), months: cut.months });
+
+  // An option's downsides as sentences. With the default format they are the plain text the model reads (x.cons);
+  // the cards pass a format that turns each amount into a link to its explanation, using x.refs.
+  function consOf(x, p, f: TextFormat = PLAIN) {
+    const refs = x.refs || {}, cons = [];
+    if (x.short > 0) cons.push($t('engine.cons.short', { amt: f.amt(x.short, refs.short), month: f.text(U.monthLabel(x.shortMonth)) }));
+    if (x.paused > 0) cons.push($t('engine.cons.paused', { cut: U.cap(cutText(x.efCut, p, f, refs.cut)), total: f.amt(x.paused, refs.paused) }));
+    if (x.efDelay > 0) cons.push($t('engine.cons.efDelay', { n: x.efDelay }));
+    x.late.forEach(i => cons.push($t('engine.cons.late', { name: f.text(i.name), month: f.text(U.monthLabel(i.month)) })));
+    x.never.forEach(i => cons.push($t('engine.cons.never', { name: f.text(i.name) })));
+    x.reduced.forEach(i => cons.push($t('engine.cons.reduced', { name: f.text(i.name), note: f.text(i.cheaperNote || ''), save: f.amt(i.basePrice - i.price, refs.savings?.[i.id]) })));
+    return cons;
+  }
 
   function decorate(id, name, sub, r, base, e, p) {
     const late = r.items.filter(x => !x.flexible && x.late > 0 && x.m != null);
@@ -248,13 +275,7 @@ export const Engine = (() => {
     const reduced = r.items.filter(x => x.reduced);
     const baseIdx = base.efTargetIdx ?? H, idx = r.efTargetIdx ?? H;
     const efDelay = baseIdx < 0 ? 0 : Math.max(0, idx - baseIdx);
-    const cons = [], pros = [];
-    if (r.short > 0) cons.push($t('engine.cons.short', { amt: M(r.short), month: U.monthLabel(r.shortMonth) }));
-    if (r.paused > 0) cons.push($t('engine.cons.paused', { cut: U.cap(cutText(r.efCut, p)), total: M(r.paused) }));
-    if (efDelay > 0) cons.push($t('engine.cons.efDelay', { n: efDelay }));
-    late.forEach(x => cons.push($t('engine.cons.late', { name: x.name, month: U.monthLabel(x.month) })));
-    never.forEach(x => cons.push($t('engine.cons.never', { name: x.name })));
-    reduced.forEach(x => cons.push($t('engine.cons.reduced', { name: x.name, note: x.cheaperNote || '', save: M(x.basePrice - x.price) })));
+    const cons = consOf({ ...r, late, never, reduced, efDelay }, p), pros = [];
     const feasible = !(r.short > 0);
     const onTime = feasible && !late.length && !never.length;
     if (onTime) pros.push($t('engine.pros.onTime'));
@@ -298,7 +319,7 @@ export const Engine = (() => {
     const mk = refMaker(s);
     return {
       each, allOk: each.every(x => x.ok), deadline: U.addMonths(DATA.START, dl), available, total, short: together.short, shortMonth: together.shortMonth, sched,
-      refs: { available: mk('ind.available'), total: mk('ind.total'), short: mk('ind.short') },
+      refs: { available: mk('ind.available'), total: mk('ind.total'), short: mk('ind.short'), monthly: mk('ind.monthly') },
     };
   }
   const totals = items => ({ oneOff: U.sum(items, x => x.price), monthly: U.sum(items, x => x.monthly || 0) });
@@ -494,6 +515,6 @@ export const Engine = (() => {
 
   return {
     H, cashflow, ef, currentEf, efContribution, bufferGap, doneText, allocation, active, ordered, earliest, potStart, simulate, schedule, withAssumptions, scenarios, replan,
-    checks, snapshot, diff, getPath, applyChanges, withChanges, preview, review, goals, strategyRows, eduPlan, retirePlan, cutText,
+    checks, snapshot, diff, getPath, applyChanges, withChanges, preview, review, goals, strategyRows, eduPlan, retirePlan, cutText, consOf,
   };
 })();

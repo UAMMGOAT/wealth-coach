@@ -217,7 +217,7 @@ export const en = (() => {
         cf: {
           income: 'Monthly income (after tax)', fixed: 'Monthly bills', daily: 'Everyday spending per month',
           essential: 'Essential everyday spending', debt: 'Debt payments per month', free: 'Free cash flow per month',
-          necessary: 'Essentials per month, from your bills',
+          necessary: 'Essentials per month, from your bills', spend: 'Monthly spending', accounts: 'Total in your accounts',
         },
         alloc: { remainder: 'Left after the monthly savings' },
         ef: {
@@ -229,11 +229,14 @@ export const en = (() => {
           potStart: 'Usable chequing at the start', fund: 'Into the purchase fund each month',
           fundFirst: p => `Into the purchase fund for the first ${pl(p.n, 'month')}`,
           short: 'Option {id}: shortfall', paused: 'Option {id}: emergency saving postponed', item: '{name}: price used',
+          cut: 'Option {id}: saved less into the emergency fund each month', efDone: 'Option {id}: emergency fund full by',
+          saving: '{name}: saved with the cheaper option',
         },
-        ind: { total: 'All purchases together', available: 'Money for the purchases', short: 'Short if bought together' },
+        ind: { total: 'All purchases together', available: 'Money for the purchases', short: 'Short if bought together', monthly: 'Monthly costs after buying, all purchases' },
       },
       formula: {
         sum: 'Sum of the items below',
+        spend: 'Bills + everyday spending + debt payments',
         free: 'Income − bills − everyday spending − debt payments',
         necessary: 'Bills + debt payments + essential everyday spending',
         remainder: 'Free cash flow − monthly savings (emergency fund, education, retirement)',
@@ -257,6 +260,9 @@ export const en = (() => {
         cheaper: 'The cheaper option instead of the original price',
         availableShort: 'Total − shortfall: what’s left for the one-off prices once monthly fees are paid',
         availableOk: 'Money in the purchase fund by {month} if nothing is bought',
+        cut: 'The smallest cut that gets every purchase on time',
+        saving: 'Original price − the cheaper option',
+        notInOptions: 'Not reached within the {n} months the options cover',
       },
       term: {
         debt: p => `${p.name} (${pl(p.n, 'month')} left)`,
@@ -273,6 +279,7 @@ export const en = (() => {
         cutMonths: 'For how many months',
         cheaper: 'Cheaper option {note}',
         original: 'Original price',
+        optionCut: p => `Option ${p.id}: saving less for the first ${pl(p.n, 'month')}`,
       },
       note: {
         billsSuggest: 'Your bills suggest {amt}.',
@@ -287,6 +294,26 @@ export const en = (() => {
         stale: 'The numbers behind this have changed since it was shown. Look at the current card for the up-to-date figure.',
         unknown: 'This number has no explanation.',
         needsInfo: 'Some details are missing, so this can’t be worked out yet: {fields}.',
+        cutSearch: 'The app tried saving $50, $100, $150 … less a month for 1 to 6 months, and kept the smallest total that still gets every purchase on time.',
+        efWithout: 'Without the cut it would be full by {month}.',
+        fromFile: 'From {file}, row {row}, column {column}; you confirmed it on {date}.',
+      },
+      // figures the user gave (fact.<path> refs)
+      fact: { price: '{name}: price', monthly: '{name}: monthly cost after buying', cheaper: '{name}: cheaper option', debtMonthly: '{name}: monthly payment' },
+      // the popover that opens when an amount is clicked (calc-ui.ts)
+      ui: {
+        aria: 'How {value} is worked out',
+        title: 'How this number is worked out',
+        inputs: 'Worked out from',
+        kind: { fact: 'Your figure', setting: 'Your choice', rule: 'App rule', calc: 'Worked out' },
+        openTerm: 'Show how {label} is worked out',
+        months: p => pl(p.n, 'month'),
+        back: '← Back', close: 'Close',
+        assumes: 'Assumes',
+        asOf: 'As of {date}',
+        basis: 'Canadian dollars; income is monthly, after tax',
+        engine: 'Calculator {v}',
+        status: { stale: 'Changed since it was shown', unknown: 'No explanation', needs_info: 'Details missing' },
       },
     },
 
