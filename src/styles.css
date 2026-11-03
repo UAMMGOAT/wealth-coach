@@ -248,6 +248,10 @@ b, strong { font-weight: 600; }
 input[type=range] { accent-color: var(--coach); width: 100%; }
 .strategy { margin-top: 10px; background: var(--coach-soft); border-radius: var(--r-sm); padding: 8px 11px; font-size: 12.5px; color: var(--coach-ink); }
 .card-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.seg-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.seg-opts .btn { text-align: left; }
+.seg-opts .sub { font-weight: 400; font-size: 12px; color: inherit; opacity: .85; margin-top: 2px; }
+.guide-line { margin: -4px 0 10px; }
 .tbl-wrap { overflow-x: auto; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .tbl th { text-align: left; font-size: 11.5px; font-weight: 500; color: var(--ink-3); padding: 4px 6px; border-bottom: 1px solid var(--line); }
@@ -476,6 +480,10 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .task-m { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .task-m b { font-size: 12.5px; font-weight: 500; }
 .task-m em { font-style: normal; font-size: 11px; color: var(--ink-3); }
+/* #96: a planned purchase or task whose plan is out of date */
+.goal-review { display: block; font-size: 11.5px; font-weight: 600; color: var(--warn-ink, #8a5a00); margin-top: 2px; white-space: normal; }
+.goal-stale, .task-stale { box-shadow: inset 3px 0 0 var(--warn, #e0a100); }
+.dlg-warn { color: var(--warn-ink, #8a5a00); font-weight: 600; }
 .task.done b { text-decoration: line-through; color: var(--ink-3); }
 .task.overdue em { color: var(--risk-ink); }
 .empty { font-size: 12.5px; color: var(--ink-3); margin: 4px 0; }
@@ -595,6 +603,10 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
+.sec-foryou .fy-card { border: 1px solid var(--line, #eadfce); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+.sec-foryou .fy-card h4 { margin: 0 0 6px; font-size: 14px; }
+.sec-foryou .fy-card p { margin: 4px 0; font-size: 13px; }
+.sec-foryou .fy-card .btn { margin-top: 6px; }
 .task-preview { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
 .task-preview li { margin: 2px 0; }
 

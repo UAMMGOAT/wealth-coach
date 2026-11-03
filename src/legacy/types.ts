@@ -6,6 +6,7 @@
 import type { CoachMessage } from '../../shared/coach-api';
 import type { DecisionEntry } from './decision-log';
 import type { ImportBatch } from './doc-import';
+import type { SegmentChoice } from './segments';
 import type { Memory } from './memory';
 import type { CoachProfile } from './coach-profile';
 
@@ -50,7 +51,8 @@ export interface Profile {
   amountUnit: 'dollars';
   incomeBasis: 'net_monthly';
   household: string;
-  kidAge: number;
+  /** null: no children (the starting-out sample, SEG-02) */
+  kidAge: number | null;
   income: LineItem[];
   fixed: LineItem[];
   daily: LineItem[];
@@ -127,8 +129,8 @@ export interface Task {
   status: string;
   thread: string | null;
   group: string | null;
-  link: { purchase?: string } | null;
-  history: { a: string; at?: string }[];
+  link: { purchase?: string; compareFor?: string } | null;
+  history: { a: string; at?: string; why?: string }[];
   notified: boolean;
   created: string;
 }
@@ -198,12 +200,20 @@ export interface State {
   active: string;
   /** 六类规划里补问到的信息，如 retire.age、edu.target */
   cats: Record<string, { age?: number; target?: number } & Record<string, unknown>>;
-  tax: { yearOk: boolean; province: string | null; drafted: boolean; docs: unknown[] };
+  tax: {
+    yearOk: boolean; province: string | null; drafted: boolean; docs: unknown[];
+    /** SEG-02: last year's return; filed is the user's answer to "have you filed this year?" (null: not asked) */
+    lastYear?: { year: number; filed: boolean | null; netIncome: number | null };
+  };
+  /** which sample household the demo runs on (SEG-02); missing means the family sample */
+  sample?: 'family' | 'starter';
   review: { done: boolean } & Record<string, unknown>;
   /** One-time writes (STATE-01). Missing in states saved before it; treated as empty. */
   events?: StateEvent[];
   /** Decision log (LOG-01): expectations recorded at each confirmation, append-only. Missing in older saves. */
   decisions?: DecisionEntry[];
+  /** Guides the user picked (SEG-01). Missing in older saves and until the user picks; null when they skipped. */
+  segments?: SegmentChoice | null;
   /** Confirmed memories (MEM-01): rules the user confirmed in one topic, read by every topic. Missing in older saves. */
   memories?: Memory[];
   /** The user's coach profile (COACH-01): trade-off preference and explanation depth. Missing means the defaults. */
