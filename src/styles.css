@@ -77,6 +77,12 @@ b, strong { font-weight: 600; }
 .topbar-r { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
 .pill-muted { background: transparent; }
+/* #98: the mode pill keeps a short label on narrow screens; the footer matches the coach that is on */
+.pill-mode { font-family: inherit; cursor: help; }
+.pill-mode .pl-short { display: none; }
+.foot-ai { display: none; }
+body[data-coach="ai"] .foot-ai { display: block; }
+body[data-coach="ai"] .foot-rules { display: none; }
 .points { font-size: 13px; padding: 4px 12px; border-radius: 999px; background: var(--gold-soft); border: 1px solid #f0d79a; color: #6e4b00; }
 .points.pop { animation: pop .6s ease; }
 @keyframes pop { 30% { transform: scale(1.18); } 100% { transform: scale(1); } }
@@ -560,7 +566,8 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 /* ---------- 响应式 ---------- */
 @media (max-width: 1320px) {
   .layout { grid-template-columns: 310px minmax(400px, 1fr) 340px; }
-  .pill-muted { display: none; }
+  .pill-mode .pl-long { display: none; }
+  .pill-mode .pl-short { display: inline; }
 }
 @media (max-width: 1060px) {
   body { overflow: auto; }
@@ -573,7 +580,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
   .topbar { padding: 8px 14px; }
   .brand-mark { width: 28px; height: 28px; }
   .brand-sub { display: none; }
-  .topbar-r .pill { display: none; }
+  .topbar-r .pill:not(.pill-mode) { display: none; }
   .mtabs button { padding: 5px; }
   .ttabs { padding: 8px 10px 6px; }
   .thead { padding: 8px 14px 4px; }
