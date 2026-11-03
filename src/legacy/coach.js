@@ -949,9 +949,16 @@ export const Coach = (() => {
     if (!d) return null;
     const r = reconcileDecision(s, d);
     Store.set(st => appendReconciliation(st, d.id, r));
-    const off = r.results.filter(x => x.status !== 'as_expected' && x.status !== 'done').length;
+    // #94: only a change in the forecast or a recorded difference counts as "moved"; purchases that are due but not
+    // recorded are asked about separately, and nothing is called "as expected" without a record
+    const STILL = ['as_expected', 'on_track', 'pending', 'done', 'not_recorded'];
+    const off = r.results.filter(x => !STILL.includes(x.status)).length;
+    const due = r.results.filter(x => x.status === 'not_recorded').length;
+    const text = (off ? $t('coach.rv.logOff', { n: off }) : $t('coach.rv.logOk')) 
+      + (r.results.some(x => x.source === 'recorded') ? '' : ' ' + $t('coach.rv.logForecast'))
+      + (due ? '\n' + $t('coach.rv.logDue', { n: due }) : '');
     return { trace: [{ k: 'recheck', label: TR.recheck, detail: $t('coach.rv.logDetail', { n: r.results.length }) }],
-      text: off ? $t('coach.rv.logOff', { n: off }) : $t('coach.rv.logOk'), card: { type: 'reconcile', decision: d.id, at: d.reconciliations.length - 1 } };
+      text, card: { type: 'reconcile', decision: d.id, at: d.reconciliations.length - 1 } };
   }
 
   const RV = {

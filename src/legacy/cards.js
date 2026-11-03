@@ -296,7 +296,7 @@ export const Cards = (() => {
     if (!r) return '';
     const RC = $t('card.reconcile');
     const show = (v, unit) => (v == null ? '—' : unit === 'month' ? (v === 'done' ? RC.reached : ML(v)) : M(v));
-    const rows = r.results.map(x => `<tr class="rc-${x.status}"><td>${U.esc(x.label)}</td><td class="num">${show(x.expected, x.unit)}</td><td class="num"><b>${show(x.actual, x.unit)}</b></td><td>${RC.status[x.status]}</td></tr>`).join('');
+    const rows = r.results.map(x => `<tr class="rc-${x.status}"><td>${U.esc(x.label)}</td><td class="num">${show(x.expected, x.unit)}</td><td class="num"><b>${show(x.actual, x.unit)}</b>${x.source && x.actual != null ? `<br><small class="muted">${RC.source[x.source]}</small>` : ''}</td><td>${RC.status[x.status]}</td></tr>`).join('');
     const reasons = [...new Set(r.results.flatMap(x => x.reasons))];
     return `<div class="card">${head('🧾', RC.title, $t('card.reconcile.sub', { date: U.fmtDate(d.recordedAt), id: d.scenario || '' }))}
       <table class="tbl tbl-compact"><thead><tr><th></th><th class="num">${RC.expected}</th><th class="num">${RC.now}</th><th></th></tr></thead><tbody>${rows}</tbody></table>
