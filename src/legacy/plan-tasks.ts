@@ -16,6 +16,8 @@ export interface PlannedTask {
   kind?: 'task' | 'reminder';
   repeat?: 'none' | 'weekly' | 'monthly';
   link?: { purchase: string };
+  /** GOV-01: the app can't do this step (it moves money); the user does it */
+  level?: 'user_only';
 }
 
 type Option = { efCut?: { amount: number; months: number } | null; items: { id: string; name: string; icon: string; price: number; month: string | null; flexible?: boolean; reduced?: boolean; cheaperNote?: string }[] };
@@ -36,7 +38,7 @@ export function fundParams(s: State, cut?: Option['efCut'], f: TextFormat = PLAI
  * Saved titles are plain text; the card's preview passes an HTML format so its amounts open their explanation. */
 export function purchasePlanTasks(s: State, x: Option, remindAt: string, f: TextFormat = PLAIN, refs: TaskRefs = {}): PlannedTask[] {
   const out: PlannedTask[] = [], G = 'purchase-plan';
-  out.push({ title: $t('coach.pu.taskFund', fundParams(s, x.efCut, f, refs)), due: U.dateAt(DATA.START, 5), thread: 'purchase', group: G });
+  out.push({ title: $t('coach.pu.taskFund', fundParams(s, x.efCut, f, refs)), due: U.dateAt(DATA.START, 5), thread: 'purchase', group: G, level: 'user_only' });
   x.items.forEach((i, k) => {
     if (!i.month) return;
     const amt = f.amt(i.price, refs.items?.[i.id]);

@@ -115,7 +115,7 @@ export const Panel = (() => {
       const meta = [`${k.kind === 'reminder' ? '⏰' : '🗓'} ${U.fmtDT(k.due)}`, Cards.REPEAT[k.repeat], sn ? $t('panel.tasks.snoozed', { n: sn }) : '', dn && k.repeat !== 'none' ? $t('panel.tasks.doneN', { n: dn }) : ''].filter(Boolean).join(' · ');
       return `<li class="task${k.status === 'done' ? ' done' : ''}${overdue ? ' overdue' : ''}" data-k="${k.id}">
         <input type="checkbox"${k.status === 'done' ? ' checked' : ''} data-action="task-done" data-id="${k.id}" aria-label="${U.esc($t('panel.tasks.doneAria', { title: k.title }))}">
-        <div class="task-m"><b>${U.esc(k.title)}</b><em>${meta}</em></div>
+        <div class="task-m"><b>${U.esc(k.title)}</b>${k.level === 'user_only' ? ` <span class="tag tag-you">${$t('gov.task')}</span>` : ''}<em>${meta}</em></div>
         ${k.status === 'todo' ? `<button type="button" class="icon-btn" data-action="task-snooze" data-id="${k.id}" data-tip="${TK.snooze}" aria-label="${TK.snooze}">⏭</button><button type="button" class="icon-btn" data-action="task-chat" data-id="${k.id}" data-tip="${TK.chat}" aria-label="${TK.chat}">💬</button>` : ''}
       </li>`;
     };

@@ -436,6 +436,33 @@ export const en = (() => {
     },
 
     /* ---------- Chat cards (cards.js) ---------- */
+    // GOV-01: action levels and what a confirmation changes (governance.ts)
+    gov: {
+      level: { auto: 'The coach does this on its own', confirm: '🔐 Needs your OK', user_only: '🙋 Only you can do this' },
+      will: 'Will change', wont: 'Won’t change',
+      plan: {
+        plan: 'Your purchase plan becomes option <b>{id} · {name}</b>',
+        tasks: p => `${p.n} dated steps go into your task list`,
+        ef: p => `Your emergency fund saving, for ${pl(p.n, 'month')}, as above`,
+        log: 'What you expect is recorded, so the monthly review can compare',
+      },
+      ef: {
+        target: 'Your emergency fund target and monthly saving, as above',
+        reminder: 'A monthly check-in reminder',
+        others: 'Your other goals and saved plan',
+      },
+      adjust: {
+        values: p => (p.n === 1 ? 'The value above' : `The ${p.n} values above`),
+        plan: 'Your chosen plan isn’t switched; I recheck it afterwards',
+      },
+      wont_: {
+        money: 'No money moves: transfers are steps you do yourself',
+        balances: 'Your account balances',
+        edu: 'Education saving: {amt}/mo',
+        profile: 'Your income and spending',
+      },
+      task: 'You do this',
+    },
     card: {
       stress: {
         title: 'If investments drop {n}%',

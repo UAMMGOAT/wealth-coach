@@ -124,6 +124,8 @@ export interface Task {
   thread: string | null;
   group: string | null;
   link: { purchase?: string } | null;
+  /** GOV-01: user_only for steps the app can't do for the user (moving money); missing for ordinary tasks */
+  level?: 'user_only' | null;
   history: { a: string; at?: string }[];
   notified: boolean;
   created: string;
