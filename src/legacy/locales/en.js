@@ -468,6 +468,20 @@ export const en = (() => {
       used: p => `Following your rule “${p.rule}” (from ${p.topic}, ${p.date}).`,
     },
     card: {
+      import: {
+        title: 'From {file}', note: 'Nothing is used until you confirm it',
+        now: 'Now', file: 'In the file', new: 'new item', ok: 'Use', no: 'Skip',
+        where: 'row {row}, column {col}',
+        group: { income: 'Income', fixed: 'Bill', daily: 'Everyday spending', debts: 'Debt payment' },
+        status: { pending: 'Waiting', confirmed: '✓ Used', rejected: '— Skipped' },
+        flag: '⚠️ This text reads like an instruction. It is kept as plain text and never followed; only the amount can be used.',
+        all: p => `Use ${p.n === 1 ? 'it' : `all ${p.n}`}`, rest: 'Skip the rest',
+        skipped: p => `${p.n === 1 ? '1 row' : `${p.n} rows`} couldn’t be read`,
+        issue: 'Row {row}, column {col}: {why}',
+        why: { unknown_type: 'the type isn’t income, bill, everyday or debt', invalid_amount: 'the amount isn’t a number of 0 or more', missing_amount: 'no amount', missing_name: 'no item name' },
+        done: '✅ All lines handled',
+        fine: 'Each value you use goes into your profile with this file and row as its source; tap an amount in the profile to see it. No money moves.',
+      },
       memory: { title: 'Remember this for every topic?', note: 'Only kept if you confirm', ok: 'Remember', no: 'Not now', done: '✅ Remembered', skipped: '↩︎ Not remembered' },
       stress: {
         title: 'If investments drop {n}%',
@@ -655,7 +669,8 @@ export const en = (() => {
       },
       rules: { title: 'What I remember', sub: 'Rules you confirmed', from: p => `From ${p.topic} · ${p.date}` },
       profile: {
-        title: 'Financial profile', done: 'Done', edit: 'Edit',
+        title: 'Financial profile', done: 'Done', edit: 'Edit', import: 'Import CSV',
+        waiting: p => `${p.n === 1 ? '1 value' : `${p.n} values`} from a file ${p.n === 1 ? 'is' : 'are'} waiting for your OK — not counted yet`,
         income: 'Income / mo', spend: 'Spending / mo', free: 'Surplus / mo',
         breakdown: p => `Bills ${p.fixed} · everyday ${p.daily} · debt ${p.debt} · after tax${p.ccb ? ', incl. CCB' : ''}`,
       },
@@ -697,6 +712,18 @@ export const en = (() => {
     /* ---------- Coach (coach.js) ---------- */
     coach: {
       // MEM-01: rules remembered across topics
+      imp: {
+        intro: 'You can bring in a spreadsheet saved as **CSV**, with three columns: **type** (income, bill, everyday or debt), **item** and **monthly amount**. I’ll show every value next to what you have now, and nothing changes until you say which ones to use.',
+        pick: 'Choose a CSV file', sample: 'Try the sample file',
+        traceLabel: 'read the file', traceDetail: p => `${p.file}: ${p.n} values read${p.bad ? `, ${p.bad} rows skipped` : ''}`,
+        read: p => `I read **${p.n} values** from ${p.file}. They’re waiting below — nothing is in your profile or the plan yet.`,
+        flagged: p => `${p.n === 1 ? 'One line reads' : `${p.n} lines read`} like an instruction. I treat ${p.n === 1 ? 'it' : 'them'} as plain text and won’t act on ${p.n === 1 ? 'it' : 'them'}.`,
+        notCsv: '{file} isn’t a .csv file. Save the spreadsheet as CSV and try again.',
+        tooBig: '{file} is too big for a monthly budget, so I didn’t read it.',
+        nothing: p => `I couldn’t read any values from ${p.file}${p.n ? ` (${p.n} rows didn’t match the format)` : ''}. The columns should be type, item and monthly amount.`,
+        reason: 'Values from {file} confirmed',
+        done: p => `Done: ${p.ok} used, ${p.no} skipped. I’ve rechecked the plan with the values you used.`,
+      },
       mem: {
         chip: { 'no-ef-cut': 'Remember: don’t cut the emergency fund', 'keep-edu': 'Remember: never reduce education saving' },
         offer: 'Want me to remember this for every topic? I’ll only keep it if you confirm.',
