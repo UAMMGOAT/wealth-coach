@@ -42,6 +42,7 @@ export const en = (() => {
       regionPill: '🇨🇦 Canada · CAD',
       regionTip: 'Region: Canada · All amounts in Canadian dollars (CAD)',
       protoPill: 'Fictional data · Rule-based coach · Not investment advice',
+      protoPillShort: 'Demo · Rules',
       skipsAria: 'Skip links', skipChat: 'Skip to the conversation', skipPlan: 'Skip to your plan and tasks',
       protoTip: 'An interactive prototype with fictional data: the calculations and points are real, but the coach’s replies are rule-based — no real AI, bank or CRA connection.',
       pointsTip: 'Points only decorate your room and can’t be exchanged for cash',
@@ -479,6 +480,34 @@ export const en = (() => {
         on: 'On', off: 'Off',
         fine: 'These only change what I suggest first and how much I explain. The numbers stay the same for everyone with the same finances.',
       },
+      // NUM-02: at most three numbers to check first in a review
+      keyChecks: {
+        title: 'Check these first', asOf: 'As of {date}', reached: 'Reached', was: '(was {was})',
+        kind: { pending: 'Waiting for your OK', unrecorded: 'Not recorded', forecast: 'Forecast', confirmed: 'You gave this', estimate: 'Planned price' },
+        label: { pending: '{name} (from {file})', income: 'Monthly income after tax', price: '{name}: price' },
+        why: {
+          pending: 'Read from a file and not confirmed yet, so it isn’t counted. Use it or skip it on the import card.',
+          unrecorded: 'Its month has passed and nothing was recorded. If it happened, record the real amount so the plan is based on it.',
+          moved: 'Changed the most since you decided. {reason}',
+          income: 'Every date in the plan rests on it. If it is off, all of them move.',
+          price: 'The biggest amount still to pay, and a planned price rather than a quote. If the real price differs, the purchases after it move.',
+        },
+        note: 'Picked by how much each number changes the plan and how sure we are of it. At most three.',
+      },
+      import: {
+        title: 'From {file}', note: 'Nothing is used until you confirm it',
+        now: 'Now', file: 'In the file', new: 'new item', ok: 'Use', no: 'Skip',
+        where: 'row {row}, column {col}',
+        group: { income: 'Income', fixed: 'Bill', daily: 'Everyday spending', debts: 'Debt payment' },
+        status: { pending: 'Waiting', confirmed: '✓ Used', rejected: '— Skipped' },
+        flag: '⚠️ This text reads like an instruction. It is kept as plain text and never followed; only the amount can be used.',
+        all: p => `Use ${p.n === 1 ? 'it' : `all ${p.n}`}`, rest: 'Skip the rest',
+        skipped: p => `${p.n === 1 ? '1 row' : `${p.n} rows`} couldn’t be read`,
+        issue: 'Row {row}, column {col}: {why}',
+        why: { unknown_type: 'the type isn’t income, bill, everyday or debt', invalid_amount: 'the amount isn’t a number of 0 or more', missing_amount: 'no amount', missing_name: 'no item name' },
+        done: '✅ All lines handled',
+        fine: 'Each value you use goes into your profile with this file and row as its source; tap an amount in the profile to see it. No money moves.',
+      },
       memory: { title: 'Remember this for every topic?', note: 'Only kept if you confirm', ok: 'Remember', no: 'Not now', done: '✅ Remembered', skipped: '↩︎ Not remembered' },
       stress: {
         title: 'If investments drop {n}%',
@@ -551,6 +580,7 @@ export const en = (() => {
       stale: { note: 'The numbers behind this card changed after it was shown, so it can’t be confirmed as it is.', btn: 'See the updated numbers' },
       confirm: {
         title: 'Waiting for your OK', note: 'Nothing is saved until you confirm',
+        savedPurchase: 'Option {id} — its tasks are in your list on the right', savedEf: 'Emergency fund plan saved, with its check-in reminder',
         schedule: 'Schedule by option <b>{id} · {name}</b>: {items}', tbd: 'TBD', itemSep: ' · ',
         fund: p => (p.first ? `${p.first}/mo for the first ${pl(p.months, 'month')}, then ${p.amt}/mo, goes into the “purchase fund” (kept in a HISA)` : `The unallocated ${p.amt} of each month’s surplus goes into the “purchase fund” (kept in a HISA)`),
         cut: '{cut}; back to normal from {month}',
@@ -668,7 +698,8 @@ export const en = (() => {
         tradeoff: 'When money is short:', depth: 'Explanations:', none: 'No rules yet. You can add them on the card, or when a topic offers one.',
       },
       profile: {
-        title: 'Financial profile', done: 'Done', edit: 'Edit',
+        title: 'Financial profile', done: 'Done', edit: 'Edit', import: 'Import CSV',
+        waiting: p => `${p.n === 1 ? '1 value' : `${p.n} values`} from a file ${p.n === 1 ? 'is' : 'are'} waiting for your OK — not counted yet`,
         income: 'Income / mo', spend: 'Spending / mo', free: 'Surplus / mo',
         breakdown: p => `Bills ${p.fixed} · everyday ${p.daily} · debt ${p.debt} · after tax${p.ccb ? ', incl. CCB' : ''}`,
       },
@@ -704,11 +735,24 @@ export const en = (() => {
         fine: 'Reminders live in this browser: they pop up while the page is open, but not after it’s closed. You can export them to your calendar.',
       },
       foot: 'An interactive prototype with fictional data: the calculations and points are real, but the coach’s replies are rule-based — no real AI, bank or CRA connection. Timelines ignore interest, investment returns and inflation. Amounts are in Canadian dollars.',
+      footAi: 'An interactive prototype with fictional data. What you type goes to an AI model; the calculations, every amount it states and the points come from the app’s calculator, and buttons and cards follow fixed rules. No bank or CRA connection. Timelines ignore interest, investment returns and inflation. Amounts are in Canadian dollars.',
     },
 
     /* ---------- Coach (coach.js) ---------- */
     coach: {
       // MEM-01: rules remembered across topics
+      imp: {
+        intro: 'You can bring in a spreadsheet saved as **CSV**, with three columns: **type** (income, bill, everyday or debt), **item** and **monthly amount**. I’ll show every value next to what you have now, and nothing changes until you say which ones to use.',
+        pick: 'Choose a CSV file', sample: 'Try the sample file',
+        traceLabel: 'read the file', traceDetail: p => `${p.file}: ${p.n} values read${p.bad ? `, ${p.bad} rows skipped` : ''}`,
+        read: p => `I read **${p.n} values** from ${p.file}. They’re waiting below — nothing is in your profile or the plan yet.`,
+        flagged: p => `${p.n === 1 ? 'One line reads' : `${p.n} lines read`} like an instruction. I treat ${p.n === 1 ? 'it' : 'them'} as plain text and won’t act on ${p.n === 1 ? 'it' : 'them'}.`,
+        notCsv: '{file} isn’t a .csv file. Save the spreadsheet as CSV and try again.',
+        tooBig: '{file} is too big for a monthly budget, so I didn’t read it.',
+        nothing: p => `I couldn’t read any values from ${p.file}${p.n ? ` (${p.n} rows didn’t match the format)` : ''}. The columns should be type, item and monthly amount.`,
+        reason: 'Values from {file} confirmed',
+        done: p => `Done: ${p.ok} used, ${p.no} skipped. I’ve rechecked the plan with the values you used.`,
+      },
       mem: {
         chip: { 'no-ef-cut': 'Remember: don’t cut the emergency fund', 'keep-edu': 'Remember: never reduce education saving' },
         offer: 'Want me to remember this for every topic? I’ll only keep it if you confirm.',
@@ -1057,6 +1101,7 @@ export const en = (() => {
         special: { label: 'Thanksgiving was a one-off', reply: 'Got it — Thanksgiving comes once a year, so there’s no need to change the plan for it. I’ll keep an eye on next month.', steps: [] },
       },
       rv: {
+        checks: p => `Before anything else, ${p.n === 1 ? 'one number is' : `${p.n} numbers are`} worth a quick check:`,
         logDetail: p => `${pl(p.n, 'expectation')} from your last confirmed plan, checked against today’s numbers`,
         logOk: 'First, the plan you confirmed: so far everything is going as expected.',
         logOff: p => `First, the plan you confirmed: ${pl(p.n, 'thing has', 'things have')} moved since you decided. Here’s what and why:`,
@@ -1196,11 +1241,13 @@ export const en = (() => {
     /* ---------- AI coach (src/agent) ---------- */
     agent: {
       pill: 'Fictional data · AI coach · Not investment advice',
+      pillShort: 'Demo · AI',
       pillTip: p => `What you type goes to a language model (${p.model}). It reads and runs the app’s calculator through tools, and every amount in its replies is checked against the calculator before you see it. Buttons and cards follow fixed rules. No bank or CRA connection.`,
       tag: 'AI',
       tagTip: 'Written by a language model. Every amount in it was checked against the calculator.',
       // #16: replies played back from a recorded run
       pillReplay: 'Fictional data · AI coach (recorded replay) · Not investment advice',
+      pillReplayShort: 'Demo · Replay',
       pillReplayTip: p => `Replay mode: the AI replies are played back from an earlier recorded run (${p.model}), not written live. The app still runs the calculator and checks every amount. No bank or CRA connection.`,
       tagReplay: 'AI · replay',
       tagReplayTip: 'Played back from a recorded run of the language model, not written live. Every amount in it was checked against the calculator.',

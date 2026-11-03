@@ -11,6 +11,7 @@ import { UI } from './app';
 import { CalcUI } from './calc-ui';
 import { refMaker } from './calc-ref';
 import { inspectProfile, inspectFinancialData } from './data-contract';
+import { pendingFacts } from './doc-import';
 import { chosenSegments, splitModules } from './segments';
 import { CGEB, cgebEstimate } from './benefits';
 import { activeRules } from './memory';
@@ -27,11 +28,13 @@ export const Panel = (() => {
     const p = s.profile, ready = inspectProfile(p).status === 'ready';
     const cf = ready ? Engine.cashflow(p) : { income: null, spend: null, free: null, fixed: null, daily: null, debt: null };
     const a = p.accounts, N = p.accountNames, PR = $t('panel.profile');
+    const waiting = pendingFacts(s).length;   // DOC-01: read from a file, not confirmed, so not in any number below
     const mk = live && ready ? refMaker(s) : () => null;
     const amt = (v, key) => CalcUI.money(v, mk(key));
     const acct = k => (live ? CalcUI.fact(s, `profile.accounts.${k}`, a[k]) : M(a[k]));
     return `<section class="sec" data-k="sec-profile">
-      <div class="sec-h"><h3>${PR.title}</h3><button type="button" class="link" data-action="profile-edit">${UI.profileEdit ? PR.done : PR.edit}</button></div>
+      <div class="sec-h"><h3>${PR.title}</h3><div class="sec-acts"><button type="button" class="link" data-action="import">${PR.import}</button><button type="button" class="link" data-action="profile-edit">${UI.profileEdit ? PR.done : PR.edit}</button></div></div>
+      ${waiting ? `<button type="button" class="link small imp-waiting" data-action="open" data-kind="overview">${PR.waiting({ n: waiting })}</button>` : ''}
       <div class="tiles">
         <div class="tile"><span>${PR.income}</span><b>${amt(cf.income, 'cf.income')}</b></div>
         <div class="tile"><span>${PR.spend}</span><b>${amt(cf.spend, 'cf.spend')}</b></div>
@@ -175,7 +178,8 @@ export const Panel = (() => {
     </section>`;
   }
 
-  const foot = () => `<p class="boundary">${$t('panel.foot')}</p>`;
+  // #98: both texts are rendered; the page shows the one for the coach that is actually on (body[data-coach])
+  const foot = () => `<p class="boundary foot-rules">${$t('panel.foot')}</p><p class="boundary foot-ai">${$t('panel.footAi')}</p>`;
 
   /* ---------- 还没确认的改动：预览影响，确认后才写进画像 ---------- */
   function draftLabel(p, path) {

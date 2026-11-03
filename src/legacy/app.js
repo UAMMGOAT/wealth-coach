@@ -269,6 +269,8 @@ export const App = (() => {
       U.toast($t('panel.forYou.benefit.reminded'));
     },
     guide: () => { Coach.open('overview'); Coach.act('overview', 'guide'); },
+    // DOC-01: bring in a spreadsheet; the coach explains the format and offers a file or the sample
+    import: () => { Coach.open('overview'); Coach.act('overview', 'import'); },
     // #76: jump past the room; on a phone, switch to that tab first
     skip(el, e) {
       e?.preventDefault();
