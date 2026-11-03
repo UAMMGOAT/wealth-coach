@@ -101,6 +101,8 @@ export interface Plan {
   efCut: EfCut | null;
   sched: Record<string, number>;
   confirmedAt: string;
+  /** REVIEW-01: set when the latest numbers no longer support the plan as confirmed; cleared by a new confirmation */
+  stale?: { since: string; reasons: string[] };
 }
 
 /** One-time write, keyed for idempotency (STATE-01). Append-only. */
