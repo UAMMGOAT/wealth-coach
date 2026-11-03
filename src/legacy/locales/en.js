@@ -61,6 +61,7 @@ export const en = (() => {
       send: 'Send',
       subName: '{name} ({note})',
       doneReason: 'Done: {title}',
+      reopenReason: 'Reopened: {title}',
       gotIt: 'Got it!',
       bought: p => `Recorded: ${p.icon} ${p.name}, ${p.amt} (${p.date}, as you confirmed). Your chequing balance goes down by that amount${p.monthly ? `; ${p.note} (${p.monthly}/mo) added to fixed bills` : ''}.`,
       buy: {
