@@ -71,7 +71,7 @@ describe('removing a purchase', () => {
     await drop('robot');
     // even if the task were still open (e.g. saved before this fix), completing it is refused
     Store.set(() => { Store.s.tasks.find(t => t.id === task.id).status = 'todo'; });
-    const toast = vi.spyOn(U, 'toast').mockImplementation(() => {});
+    const toast = vi.spyOn(U, 'toast').mockImplementation(() => () => {});
     const checking = Store.s.profile.accounts.checking;
     expect(App.completeTask(task.id)).toBe(false);
     expect(toast).toHaveBeenCalled();

@@ -15,7 +15,7 @@ export interface PlannedTask {
   group: string;
   kind?: 'task' | 'reminder';
   repeat?: 'none' | 'weekly' | 'monthly';
-  link?: { purchase: string };
+  link?: { purchase?: string; compareFor?: string };
 }
 
 type Option = { efCut?: { amount: number; months: number } | null; items: { id: string; name: string; icon: string; price: number; month: string | null; flexible?: boolean; reduced?: boolean; cheaperNote?: string }[] };
