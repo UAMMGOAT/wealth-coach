@@ -134,7 +134,7 @@ export const App = (() => {
       <label><span>${D.amount}</span><input name="amount" type="number" min="0" step="1" required value="${p.plannedPrice ?? p.price}"></label>
       <label><span>${D.date}</span><input name="date" type="date" required value="${ymd}"></label>
       <label><span>${D.monthly}</span><input name="monthly" type="number" min="0" step="1" required value="${p.monthly ?? ''}"></label>
-      <p class="dlg-note">${D.wont}</p>
+      <p class="dlg-note">${D.wont}</p>${S().plan?.stale ? `<p class="dlg-note dlg-warn" role="status">${D.stale}</p>` : ''}
       <div class="dlg-a"><button value="cancel" class="btn btn-ghost" formnovalidate>${D.cancel}</button><button value="ok" class="btn btn-primary">${D.ok}</button></div>
     </form>`;
     dlg.returnValue = '';
