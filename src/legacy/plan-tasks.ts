@@ -40,7 +40,7 @@ export function purchasePlanTasks(s: State, x: Option, remindAt: string, f: Text
   x.items.forEach((i, k) => {
     if (!i.month) return;
     const amt = f.amt(i.price, refs.items?.[i.id]);
-    if (k === 0 && !i.flexible) out.push({ title: $t('coach.pu.taskCompare', { name: f.text(i.name), amt }), due: U.dateAt(U.addMonths(i.month, -1), 20), thread: 'purchase', group: G });
+    if (k === 0 && !i.flexible) out.push({ title: $t('coach.pu.taskCompare', { name: f.text(i.name), amt }), due: U.dateAt(U.addMonths(i.month, -1), 20), thread: 'purchase', group: G, link: { compareFor: i.id } });
     out.push({ title: $t('coach.pu.taskBuy', { icon: i.icon, name: f.text(i.name), amt, note: i.reduced ? f.text(i.cheaperNote || '') : '' }), due: U.dateAt(i.month, 10), thread: 'purchase', group: G, link: { purchase: i.id } });
   });
   if (x.efCut) out.push({ title: $t('coach.pu.taskEf', { amt: f.amt(s.profile.alloc.ef, refs.efAlloc) }), due: U.dateAt(U.addMonths(DATA.START, x.efCut.months), 1), thread: 'emergency', group: G });

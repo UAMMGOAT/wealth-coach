@@ -86,7 +86,10 @@ export const App = (() => {
       });
       return true;
     }
+    if (k.status === 'cancelled') return false;
     const p = k.link && k.link.purchase && S().purchases.find(x => x.id === k.link.purchase);
+    // #93: a removed purchase can't be recorded through its old task
+    if (p && p.status === 'dropped') { U.toast($t('app.taskDropped', { name: U.esc(p.name) })); render(); return false; }
     if (p && !p.bought) { purchaseDialog(k, p); return false; }
     finishTask(k);
     return true;
@@ -102,7 +105,7 @@ export const App = (() => {
       // 用户确认买到了：按记录从支票账户余额里减去实际金额，后续费用记入固定账单，这一项退出购买计划
       const p = rec && k.link && k.link.purchase && s.purchases.find(x => x.id === k.link.purchase);
       // One record per purchase: the chequing balance is only reduced once (STATE-01)
-      if (p && !p.bought && claimOnce(s, `bought:${p.id}`, 'record-purchase', { ref: p.id })) {
+      if (p && !p.bought && p.status !== 'dropped' && claimOnce(s, `bought:${p.id}`, 'record-purchase', { ref: p.id })) {
         bought = p;
         p.bought = true;
         p.status = 'bought';
@@ -141,6 +144,8 @@ export const App = (() => {
       const amount = parseFinancialInput(String(f.get('amount') ?? ''));
       const monthly = parseFinancialInput(String(f.get('monthly') ?? ''));
       if (amount == null || monthly == null || !Number.isFinite(amount) || !Number.isFinite(monthly)) { U.toast($t('dataQuality.required')); render(); return; }
+      // the purchase may have been removed while the dialog was open
+      if (S().purchases.find(x => x.id === p.id)?.status === 'dropped') { U.toast($t('app.taskDropped', { name: U.esc(p.name) })); render(); return; }
       finishTask(k, { amount, date: String(f.get('date') || ymd), monthly });
     };
     dlg.showModal();

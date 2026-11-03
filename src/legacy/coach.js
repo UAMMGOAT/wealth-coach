@@ -689,10 +689,22 @@ export const Coach = (() => {
   function drop(t, id) {
     const it = S().purchases.find(p => p.id === id);
     if (!it || it.status === 'dropped') return;
-    Store.set(s => { it.status = 'dropped'; s.priority = s.priority.filter(x => x !== id); if (s.plan) delete s.plan.sched[id]; });
-    post(t.id, { text: $t('coach.pu.dropped', { name: it.name }),
+    let closed = 0;
+    Store.set(s => {
+      it.status = 'dropped'; s.priority = s.priority.filter(x => x !== id); if (s.plan) delete s.plan.sched[id];
+      closed = cancelPurchaseTasks(s, id);
+    });
+    post(t.id, { text: $t('coach.pu.dropped', { name: it.name }) + (closed ? '\n' + $t('coach.pu.droppedTasks', { n: closed }) : ''),
       chips: [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.pu.addBack', { name: it.name }), act: 'restore', arg: id }] });
     recheck({ tid: t.id, reason: $t('coach.pu.droppedReason', { name: it.name }) });
+  }
+  // #93: a removed purchase takes its open buy/compare tasks with it. They are closed, not deleted, so the history
+  // stays; adding the purchase back needs a new comparison and confirmation before it gets tasks again.
+  function cancelPurchaseTasks(s, id) {
+    const at = new Date().toISOString();
+    const open = s.tasks.filter(k => k.status === 'todo' && k.link && (k.link.purchase === id || k.link.compareFor === id));
+    open.forEach(k => { k.status = 'cancelled'; k.history.push({ a: 'cancel', at, why: 'purchase-dropped' }); });
+    return open.length;
   }
   function restore(t, id) {
     Store.set(s => { const it = s.purchases.find(p => p.id === id); it.status = 'intent'; if (!s.priority.includes(id)) s.priority.push(id); });
