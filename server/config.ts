@@ -10,7 +10,13 @@ export interface CoachConfig {
   thinking: 'on' | 'off' | undefined;
   /** 前端工具循环最多几轮 */
   maxToolRounds: number;
+  /** LLM_REPLAY (#16): record the model's replies to a file, or play them back without calling the provider */
+  replay: 'record' | 'replay' | undefined;
+  /** LLM_REPLAY_FILE: where the recording lives (default recordings/demo.json) */
+  replayFile: string;
 }
+
+import { DEFAULT_RECORDING } from './replay.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -18,13 +24,17 @@ export function readConfig(env: Env): CoachConfig {
   const v = (k: string) => env[k]?.trim() || undefined;
   const thinking = v('LLM_THINKING')?.toLowerCase();
   const rounds = Number(v('LLM_MAX_TOOL_ROUNDS'));
+  const replay = v('LLM_REPLAY')?.toLowerCase();
   return {
     baseURL: v('LLM_BASE_URL'),
     apiKey: v('LLM_API_KEY'),
     model: v('LLM_MODEL'),
     thinking: thinking === 'on' || thinking === 'off' ? thinking : undefined,
     maxToolRounds: Number.isInteger(rounds) && rounds >= 1 && rounds <= 12 ? rounds : 6,
+    replay: replay === 'record' || replay === 'replay' ? replay : undefined,
+    replayFile: v('LLM_REPLAY_FILE') ?? DEFAULT_RECORDING,
   };
 }
 
-export const isConfigured = (c: CoachConfig) => !!(c.apiKey && c.model);
+// Playing a recording needs no key: nothing is sent to a provider
+export const isConfigured = (c: CoachConfig) => c.replay === 'replay' || !!(c.apiKey && c.model);

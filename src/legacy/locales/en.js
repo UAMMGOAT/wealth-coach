@@ -181,6 +181,15 @@ export const en = (() => {
     },
 
     /* ---------- Decision log (decision-log.ts, LOG-01): expectations and why they changed ---------- */
+    plan: {
+      why: {
+        later: '{name} moves from {a} to {b}.',
+        cant: '{name} no longer fits within the plan’s 3 years.',
+        added: '{name} is on your list but not in the plan.',
+        short: 'The plan would dip {amt} below your chequing buffer in {month}.',
+      },
+    },
+
     log: {
       exp: {
         month: '{name}: month', price: '{name}: price', fund: 'Into the purchase fund each month', edu: 'Education saving each month',
@@ -765,6 +774,10 @@ export const en = (() => {
         now: 'Do it now', snooze: 'Snooze 1 day', markDone: 'Mark as done', block: 'What’s in the way',
         go: 'Go for it! Tick it off on the right when you’re done and I’ll note it.',
       },
+      replan: {
+        text: p => `**Plan ${p.id} no longer works as you confirmed it.** On the latest numbers:\n${p.reasons}\nYour earlier expectations are kept in the decision log. Let’s compare the options again and confirm a new plan.`,
+        go: 'Compare options again', later: 'Later',
+      },
       recheck: { edu: 'RESP education savings continue ✓', reason: 'Profile changed', confirmed: 'Confirmed changes', intro: 'I rechecked the whole plan:' },
 
       // The 3 starter questions
@@ -1078,6 +1091,11 @@ export const en = (() => {
       pillTip: p => `What you type goes to a language model (${p.model}). It reads and runs the app’s calculator through tools, and every amount in its replies is checked against the calculator before you see it. Buttons and cards follow fixed rules. No bank or CRA connection.`,
       tag: 'AI',
       tagTip: 'Written by a language model. Every amount in it was checked against the calculator.',
+      // #16: replies played back from a recorded run
+      pillReplay: 'Fictional data · AI coach (recorded replay) · Not investment advice',
+      pillReplayTip: p => `Replay mode: the AI replies are played back from an earlier recorded run (${p.model}), not written live. The app still runs the calculator and checks every amount. No bank or CRA connection.`,
+      tagReplay: 'AI · replay',
+      tagReplayTip: 'Played back from a recorded run of the language model, not written live. Every amount in it was checked against the calculator.',
       fallback: 'The AI coach isn’t available right now ({why}), so the rule-based coach will answer.',
       why: {
         not_configured: 'it isn’t set up', auth: 'the API key was rejected', rate_limited: 'too many requests',

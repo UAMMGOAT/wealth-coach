@@ -4,6 +4,11 @@
  * 这里的文案按规则生成。接了模型以后（src/agent），输入框的自由文字交给模型，按钮、卡片和建议问题仍走这里；
  * 模型出错时也退回这里。各语言的文案和识别用的关键词在 locales/<语言>.js 的 coach 部分。
  */
+/* Splitting this file (D-23; steps in docs/WORKFLOW.md section 5): when a PR adds a new step, card
+ * or a few dozen lines to one topic flow in FLOWS, move that topic into src/legacy/coach-<kind>.js
+ * in the same PR. Commit the move unchanged first, then the feature. Helpers shared by topics
+ * (S, T, post, ensure…) go to coach-core.js; the first split creates it.
+ */
 'use strict';
 
 import { $t } from './i18n';
@@ -17,6 +22,7 @@ import { Agent } from '../agent';
 import { inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
+import { markPlanHealth } from './plan-health';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { purchasePlanTasks } from './plan-tasks';
 
@@ -277,11 +283,23 @@ export const Coach = (() => {
     if (!lines.length && !o.force) return;
     if (now.edu === prev.edu && s.profile.alloc.edu > 0) lines.push($t('coach.recheck.edu'));
     const moved = Object.keys(now.items).some(id => prev.items[id] !== now.items[id]);
-    post(o.tid || s.active, {
+    const tid = o.tid || s.active;
+    // REVIEW-01: does the confirmed plan still hold? If it just stopped holding, mark it and log why
+    let became = false, health = null;
+    Store.set(st => {
+      ({ became, health } = markPlanHealth(st));
+      const d = became && latestDecision(st, 'purchase-plan');
+      if (d) appendReconciliation(st, d.id, reconcileDecision(st, d));
+    });
+    post(tid, {
       trace: [{ k: 'recheck', label: TR.recheckAll, detail: o.reason || $t('coach.recheck.reason') }],
       text: (o.intro ? o.intro + '\n' : '') + lines.map(l => '· ' + l).join('\n'),
-      chips: moved ? [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] : undefined,
+      chips: moved && !became ? [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] : undefined,
     });
+    if (became) {
+      post(tid, { text: $t('coach.replan.text', { id: s.plan.scenario, reasons: health.reasons.map(r => '· ' + r).join('\n') }),
+        chips: [{ label: $t('coach.replan.go'), act: 'compare' }, { label: $t('coach.replan.later'), act: 'noop' }], status: 'waiting' });
+    }
   }
   const recheckSoon = U.debounce(o => recheck(o), 900);
 
@@ -1120,7 +1138,7 @@ export const Coach = (() => {
     if (m.role === 'user') return `<div class="msg msg-user${cls}" data-k="${m.id}"><div class="bubble">${U.esc(m.text)}</div></div>`;
     if (m.role === 'note') return `<div class="msg msg-note${cls}" data-k="${m.id}">${U.md(m.text)}</div>`;
     // 模型写的文字标 “AI”
-    const ai = m.ai ? `<span class="ai-tag" data-tip="${U.esc($t('agent.tagTip'))}" tabindex="0">${$t('agent.tag')}</span>` : '';
+    const ai = m.ai ? `<span class="ai-tag" data-tip="${U.esc($t(m.replay ? 'agent.tagReplayTip' : 'agent.tagTip'))}" tabindex="0">${$t(m.replay ? 'agent.tagReplay' : 'agent.tag')}</span>` : '';
     return `<div class="msg msg-coach${cls}" data-k="${m.id}"><div class="coach-face" aria-hidden="true">${FACE}</div><div class="msg-body">
       ${m.trace && m.trace.length ? traceHTML(m.trace) : ''}
       ${m.text ? `<div class="bubble">${ai}${U.md(m.text)}</div>` : ''}
