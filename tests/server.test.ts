@@ -32,7 +32,7 @@ describe('状态', () => {
 
   it('配了：GET 显示模型名，不带 key', async () => {
     const r = await handleCoach('GET', undefined, on);
-    expect(r.body).toEqual({ enabled: true, model: 'deepseek-flash', maxToolRounds: 6 });
+    expect(r.body).toEqual({ enabled: true, model: 'deepseek-flash', maxToolRounds: 6, replay: null });
   });
 
   it('轮数可以用 LLM_MAX_TOOL_ROUNDS 改', () => {

@@ -603,6 +603,8 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .sec-foryou .fy-card h4 { margin: 0 0 6px; font-size: 14px; }
 .sec-foryou .fy-card p { margin: 4px 0; font-size: 13px; }
 .sec-foryou .fy-card .btn { margin-top: 6px; }
+.task-preview { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
+.task-preview li { margin: 2px 0; }
 
 /* #76: skip links, only visible while focused */
 .skips { position: absolute; top: 0; left: 0; z-index: 100; }
