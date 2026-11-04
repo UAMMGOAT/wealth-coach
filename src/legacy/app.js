@@ -231,6 +231,7 @@ export const App = (() => {
     explain_number: a => CalcUI.open(a.payload.element),
     snooze_proposal: a => snoozeTask(a.payload.id, a.payload.days),
     record_task_event: a => {
+      if (a.payload.event === 'cgeb') return Coach.cgeb();
       if (a.payload.event === 'transactions') return Coach.transactions();
       if (a.payload.event === 'payday') return Coach.payday();
       if (a.payload.event === 'discuss') return Coach.discussTask(a.payload.id);
@@ -290,6 +291,7 @@ export const App = (() => {
       U.toast($t('app.decor.placed', { icon: d.icon, name: d.name }));
     },
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
+    cgeb: () => runAction('record_task_event', { event: 'cgeb' }),
     transactions: () => runAction('record_task_event', { event: 'transactions' }),
     payday: () => runAction('record_task_event', { event: 'payday' }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },

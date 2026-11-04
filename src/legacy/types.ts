@@ -3,6 +3,7 @@
  * 金额目前是整数元。技术契约要求改用最小货币单位（分），见 docs/ARCHITECTURE.md 3.2。
  */
 
+import type { CgebCheck } from './cgeb-check';
 import type { TransactionBatch } from './transaction-reconciliation';
 import type { CoachMessage } from '../../shared/coach-api';
 import type { DecisionEntry } from './decision-log';
@@ -113,7 +114,7 @@ export interface Plan {
 /** One-time write, keyed for idempotency (STATE-01). Append-only. */
 export interface StateEvent {
   key: string;
-  type: 'confirm-purchase' | 'confirm-ef' | 'apply-changes' | 'record-purchase' | 'income-review' | 'domain-action' | 'transaction-reconciliation' | 'payday';
+  type: 'confirm-purchase' | 'confirm-ef' | 'apply-changes' | 'record-purchase' | 'income-review' | 'domain-action' | 'transaction-reconciliation' | 'payday' | 'cgeb';
   at: string;
   /** fingerprint of the inputs the decision was made on */
   basis?: string;
@@ -227,6 +228,7 @@ export interface State {
   coach?: CoachProfile;
   /** Values read from files, pending until the user confirms each one (DOC-01). Never used in calculations. */
   imports?: ImportBatch[];
+  cgebChecks?: CgebCheck[];
   transactionBatches?: TransactionBatch[];
   /** User-reported paydays and confirmed monthly allocation intents; never bank transactions. */
   paydays?: { date: string; recordedAt: string; confirmedAt?: string; allocation?: { key: string; amount: number }[] }[];
