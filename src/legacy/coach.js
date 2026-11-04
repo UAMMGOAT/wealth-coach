@@ -32,6 +32,7 @@ import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory'
 import { coachOf, setCoach } from './coach-profile';
 import { purchasePlanTasks } from './plan-tasks';
 import { keyChecks } from './key-checks';
+import { makeReconciliationFlow } from './reconciliation-flow';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
 import { applyAll, dropWish } from './wishes';
@@ -224,6 +225,7 @@ export const Coach = (() => {
     const t = T(el.dataset.t), m = t && t.messages.find(x => x.id === el.dataset.m);
     if (!m) return;
     const op = el.dataset.op, arg = el.dataset.arg;
+    if (m.card?.type === 'transactions') return TRANSACTIONS.op(t, m, op);
     if (m.card?.type === 'payday') return PAYDAY.op(t, m, op);
     if (m.card?.type === 'income-review') {
       if (m.card.done || !['income-compare', 'income-review', 'income-later'].includes(op)) return;
@@ -628,6 +630,8 @@ export const Coach = (() => {
   /* =================== MEM-01: remembered rules =================== */
   // A chip offering to remember a rule, unless it's already on
   const memChip = key => (ruleFor(S(), key) ? null : { label: $t(`coach.mem.chip.${key}`), act: 'mem_offer', arg: key });
+  const TRANSACTIONS = makeReconciliationFlow({ post });
+  function transactions() { ensure('review'); Store.set(s => { s.active = 'review'; }); App.showTab('coach'); return TRANSACTIONS.intro(T('review')); }
   const PAYDAY = makePaydayFlow({ post });
   function payday() { ensure('overview'); Store.set(s => { s.active = 'overview'; }); App.showTab('coach'); return PAYDAY.offer(T('overview')); }
   const IMP = makeImportFlow({ post, recheckSoon });
@@ -1478,5 +1482,5 @@ export const Coach = (() => {
     if (!ov.messages.length) OV.start(ov);
   }
 
-  return { payday, init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
+  return { payday, transactions, init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
 })();
