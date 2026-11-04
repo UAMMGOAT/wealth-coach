@@ -78,6 +78,9 @@ export function missingInfo(s: State): MissingItem[] {
       return { field, missing, what: `${name}: ${f}`, fill_with: null };
     }
     if (g === 'alloc' && k in ALLOC_KEY_OF) return { field, missing, what: `Monthly saving into ${$t(`engine.names.${k}`)}`, fill_with: { field: 'monthly_saving', goal: ALLOC_KEY_OF[k] } };
+    // #86: a blank start leaves balances unknown; only the right-hand panel can fill them in
+    if (g === 'accounts') return { field, missing, what: `${p.accountNames?.[k] ?? k}: balance now`, fill_with: null };
+    if (g === 'bufferMin') return { field, missing, what: 'Amount kept in chequing as a buffer (not for purchases)', fill_with: null };
     const item = (g === 'income' || g === 'fixed') ? p[g]?.[i] : null;
     return { field, missing, what: item ? `${item.name}: monthly amount` : field, fill_with: null };
   };

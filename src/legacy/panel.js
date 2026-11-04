@@ -10,12 +10,13 @@ import { Cards } from './cards';
 import { UI } from './app';
 import { CalcUI } from './calc-ui';
 import { refMaker } from './calc-ref';
-import { inspectProfile, inspectFinancialData } from './data-contract';
+import { inspectCashflow, inspectProfile, inspectFinancialData } from './data-contract';
 import { pendingFacts } from './doc-import';
 import { chosenSegments, splitModules } from './segments';
 import { CGEB, cgebEstimate } from './benefits';
 import { activeRules } from './memory';
 import { coachOf } from './coach-profile';
+import { startOf } from './samples';
 import { draftChanges, draftLabel as wishLabel, draftValue, impactOf, withAll } from './wishes';
 
 export const Panel = (() => {
@@ -27,7 +28,8 @@ export const Panel = (() => {
   // While a profile edit is previewed they come from a copy, and stay plain text.
   function profile(s, live = false) {
     const p = s.profile, ready = inspectProfile(p).status === 'ready';
-    const cf = ready ? Engine.cashflow(p) : { income: null, spend: null, free: null, fixed: null, daily: null, debt: null };
+    // #86: income, spending and surplus show once they're known, even while a balance is still blank
+    const cf = inspectCashflow(p).status === 'ready' ? Engine.cashflow(p) : { income: null, spend: null, free: null, fixed: null, daily: null, debt: null };
     const a = p.accounts, N = p.accountNames, PR = $t('panel.profile');
     const waiting = pendingFacts(s).length;   // DOC-01: read from a file, not confirmed, so not in any number below
     const mk = live && ready ? refMaker(s) : () => null;
@@ -44,6 +46,7 @@ export const Panel = (() => {
       <div class="breakdown">${$t('panel.profile.breakdown', { fixed: amt(cf.fixed, 'cf.fixed'), daily: amt(cf.daily, 'cf.daily'), debt: amt(cf.debt, 'cf.debt'), ccb: p.kidAge != null })}</div>
       <div class="accts">${Object.keys(a).map(k => `<span><em>${N[k]}</em><b>${acct(k)}</b></span>`).join('')}
         ${p.debts.filter(d => d.months > 0 || d.months == null).map(d => `<span><em>${$t('card.profile.debt', { name: d.name, n: d.months ?? '—' })}</em><b>${d.monthly == null || d.months == null ? '—' : `−${M(d.monthly * d.months)}`}</b></span>`).join('')}</div>
+      <p class="muted small start-line">${$t('panel.start.label', { name: $t(`panel.start.name.${startOf(s)}`) })} · <button type="button" class="link small" data-action="start">${$t('panel.start.change')}</button></p>
       ${UI.profileEdit || !ready ? editor(p) : ''}
     </section>`;
   }
@@ -57,7 +60,7 @@ export const Panel = (() => {
       ${group(ED.fixed, p.fixed, 'fixed')}
       ${group(ED.daily, p.daily, 'daily')}
       <div class="ed-g"><h5>${ED.debts}</h5>${p.debts.map((d, i) => row(`debts.${i}.monthly`, $t('panel.editor.monthly', { name: d.name }), d.monthly) + row(`debts.${i}.months`, $t('panel.editor.left', { name: d.name }), d.months, 1)).join('')}</div>
-      <div class="ed-g"><h5>${ED.accounts}</h5>${Object.keys(p.accounts).map(k => row(`accounts.${k}`, p.accountNames[k], p.accounts[k], 100)).join('')}</div>
+      <div class="ed-g"><h5>${ED.accounts}</h5>${Object.keys(p.accounts).map(k => row(`accounts.${k}`, p.accountNames[k], p.accounts[k], 100)).join('')}${row('bufferMin', ED.buffer, p.bufferMin, 100)}</div>
     </div>`;
   }
 
@@ -232,6 +235,7 @@ export const Panel = (() => {
     const [g, i, f] = path.split('.');
     if (g === 'accounts') return [p.accountNames[i], true];
     if (g === 'alloc') return [$t('panel.alloc.aria', { label: $t(`engine.names.${i}`) }), true];
+    if (g === 'bufferMin') return [$t('panel.editor.buffer'), true];
     const item = p[g][Number(i)];
     if (g === 'debts') return f === 'months' ? [$t('panel.editor.left', { name: item.name }), false] : [$t('panel.editor.monthly', { name: item.name }), true];
     return [item.name, true];

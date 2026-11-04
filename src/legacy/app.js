@@ -288,6 +288,8 @@ export const App = (() => {
     },
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
+    // #86: change where the numbers start; the coach says no once that would replace anything the user confirmed
+    start: () => { Coach.switchTo('overview'); showTab('coach'); Coach.act('overview', 'ob_start_ask'); },
     'wish-edit': () => { UI.wishEdit = !UI.wishEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
     // COACH-01: open the "My coach" card
@@ -333,12 +335,21 @@ export const App = (() => {
   function setDraft(path, v) {
     if (v === draftValue(S(), path)) delete UI.draft[path];
     else UI.draft[path] = v;
+    // #86: chequing given while the buffer is unknown: draft the same amount as the buffer, as in both samples
+    // (shown in the draft and editable before confirming)
+    if (path === 'accounts.checking' && S().profile.bufferMin == null) {
+      if (v == null) delete UI.draft.bufferMin;
+      else UI.draft.bufferMin = v;
+    }
     render();
   }
   function confirmDraft() {
     const changes = draftChanges(UI.draft);
     if (!changes.length) return;
-    if (inspectProfile(withAll(S(), changes).profile).status !== 'ready') { U.toast($t('dataQuality.required')); return; }
+    // #86: amounts filled in can be saved while others are still blank; a blank never replaces a known amount,
+    // and nothing invalid is saved
+    const clears = changes.some(c => c.op === 'path' && c.to == null && draftValue(S(), String(c.path)) != null);
+    if (clears || inspectProfile(withAll(S(), changes).profile).status === 'invalid') { U.toast($t('dataQuality.required')); return; }
     const wishes = changes.some(c => c.op !== 'path');
     UI.draft = {};
     Store.set(s => applyAll(s, changes));

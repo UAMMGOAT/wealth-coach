@@ -832,6 +832,12 @@ export const en = (() => {
         note: 'Changes are tried on a copy first and only take effect when you confirm.',
         income: 'Income (monthly, after tax)', fixed: 'Fixed bills', daily: 'Everyday spending', debts: 'Debt payments',
         monthly: '{name} (monthly)', left: '{name} (payments left)', accounts: 'Account balances',
+        buffer: 'Kept in chequing as a buffer',
+      },
+      // #86: where the numbers came from; Change asks again while nothing the user confirmed would be replaced
+      start: {
+        label: 'Started from {name}', change: 'Change',
+        name: { family: 'the sample family', starter: 'Sam’s sample', blank: 'blank — your own numbers' },
       },
       alloc: {
         title: 'Monthly split', total: '{amt} / mo in total', rest: '= what’s left', aria: '{label} per month', stackAria: 'How the monthly surplus is split',
