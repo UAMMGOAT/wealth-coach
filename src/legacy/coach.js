@@ -23,6 +23,7 @@ import { inspectFinancialData, inspectProfile, parseFinancialInput } from './dat
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { markPlanHealth } from './plan-health';
+import { makePaydayFlow } from './payday-flow';
 import { incomeReview } from './income-review';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
@@ -223,6 +224,7 @@ export const Coach = (() => {
     const t = T(el.dataset.t), m = t && t.messages.find(x => x.id === el.dataset.m);
     if (!m) return;
     const op = el.dataset.op, arg = el.dataset.arg;
+    if (m.card?.type === 'payday') return PAYDAY.op(t, m, op);
     if (m.card?.type === 'income-review') {
       if (m.card.done || !['income-compare', 'income-review', 'income-later'].includes(op)) return;
       if (op !== 'income-later' && needsInfo(t.id)) return;
@@ -258,6 +260,7 @@ export const Coach = (() => {
     if (c.type === 'memory') return MEM;
     if (c.type === 'prefs') return PREFS;
     if (c.type === 'import') return IMP;
+    if (c.type === 'payday') return PAYDAY;
     return flowOf(t);
   }
 
@@ -625,6 +628,8 @@ export const Coach = (() => {
   /* =================== MEM-01: remembered rules =================== */
   // A chip offering to remember a rule, unless it's already on
   const memChip = key => (ruleFor(S(), key) ? null : { label: $t(`coach.mem.chip.${key}`), act: 'mem_offer', arg: key });
+  const PAYDAY = makePaydayFlow({ post });
+  function payday() { ensure('overview'); Store.set(s => { s.active = 'overview'; }); App.showTab('coach'); return PAYDAY.offer(T('overview')); }
   const IMP = makeImportFlow({ post, recheckSoon });
   const WISH = makeWishFlow({ post, existing: txt => matchItem(S(), txt) });
 
@@ -1473,5 +1478,5 @@ export const Coach = (() => {
     if (!ov.messages.length) OV.start(ov);
   }
 
-  return { init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
+  return { payday, init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
 })();

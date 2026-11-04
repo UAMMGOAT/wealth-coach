@@ -112,7 +112,7 @@ export interface Plan {
 /** One-time write, keyed for idempotency (STATE-01). Append-only. */
 export interface StateEvent {
   key: string;
-  type: 'confirm-purchase' | 'confirm-ef' | 'apply-changes' | 'record-purchase' | 'income-review' | 'domain-action';
+  type: 'confirm-purchase' | 'confirm-ef' | 'apply-changes' | 'record-purchase' | 'income-review' | 'domain-action' | 'payday';
   at: string;
   /** fingerprint of the inputs the decision was made on */
   basis?: string;
@@ -224,6 +224,8 @@ export interface State {
   coach?: CoachProfile;
   /** Values read from files, pending until the user confirms each one (DOC-01). Never used in calculations. */
   imports?: ImportBatch[];
+  /** User-reported paydays and confirmed monthly allocation intents; never bank transactions. */
+  paydays?: { date: string; recordedAt: string; confirmedAt?: string; allocation?: { key: string; amount: number }[] }[];
 }
 
 /** Engine.simulate 的选项 */

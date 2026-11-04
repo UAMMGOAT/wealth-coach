@@ -542,6 +542,20 @@ export const en = (() => {
       },
       used: p => `Following your rule “${p.rule}” (from ${p.topic}, ${p.date}).`,
     },
+    payday: {
+      open: 'Payday', title: 'Payday check-in', date: 'Date received',
+      recordHelp: 'Record a date when your salary reached your account. This does not add income to your balance or change your monthly income setting.',
+      received: 'I received my salary on this date', invalid: 'Choose a valid date today or earlier.',
+      duplicate: 'That payday is already recorded. Use its existing check-in to continue.',
+      trigger: p => `Why this appeared: you recorded salary received on ${p.date}.`,
+      noTransfer: 'This records your allocation intention only. No money moves, balances change, or tasks are marked paid.',
+      monthly: 'Your current monthly allocation draft (not a split of this individual paycheque). To change it, edit Monthly split first, then refresh this card.',
+      confirm: 'Confirm this allocation intention', confirmed: 'Allocation intention recorded. Make any transfers yourself and record actual execution separately.',
+      later: 'Later', deferred: 'Deferred. Your current plan and balances are unchanged.', resume: 'Continue this check-in',
+      refresh: 'Refresh draft', refreshFirst: 'The draft cannot be confirmed. Refresh after completing your profile or reviewing your plan and budget.',
+      missing: 'Complete your financial profile before reviewing an allocation.', over: 'Your monthly allocation exceeds available surplus. Adjust it before confirming.',
+      planStale: 'Your saved plan needs review. Recompare and confirm it before recording this allocation.',
+    },
     card: {
       basis: {
         title: 'Why option {id}', rec: 'Recommended', notRec: 'Not recommended',

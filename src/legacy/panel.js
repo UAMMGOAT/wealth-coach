@@ -34,7 +34,7 @@ export const Panel = (() => {
     const amt = (v, key) => CalcUI.money(v, mk(key));
     const acct = k => (live ? CalcUI.fact(s, `profile.accounts.${k}`, a[k]) : M(a[k]));
     return `<section class="sec" data-k="sec-profile">
-      <div class="sec-h"><h3>${PR.title}</h3><div class="sec-acts"><button type="button" class="link" data-action="import">${PR.import}</button><button type="button" class="link" data-action="profile-edit">${UI.profileEdit ? PR.done : PR.edit}</button></div></div>
+      <div class="sec-h"><h3>${PR.title}</h3><div class="sec-acts"><button type="button" class="link" data-action="payday">${$t('payday.open')}</button><button type="button" class="link" data-action="import">${PR.import}</button><button type="button" class="link" data-action="profile-edit">${UI.profileEdit ? PR.done : PR.edit}</button></div></div>
       ${waiting ? `<button type="button" class="link small imp-waiting" data-action="open" data-kind="overview">${PR.waiting({ n: waiting })}</button>` : ''}
       <div class="tiles">
         <div class="tile"><span>${PR.income}</span><b>${amt(cf.income, 'cf.income')}</b></div>
