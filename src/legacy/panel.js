@@ -183,12 +183,12 @@ export const Panel = (() => {
       const review = stale && k.status === 'todo' && k.group === 'purchase-plan';
       return `<li class="task${k.status === 'done' ? ' done' : ''}${overdue ? ' overdue' : ''}${review ? ' task-stale' : ''}" data-k="${k.id}">
         <input type="checkbox"${k.status === 'done' ? ' checked' : ''} data-action="task-done" data-id="${k.id}" aria-label="${U.esc($t('panel.tasks.doneAria', { title: k.title }))}">
-        <div class="task-m"><b>${U.esc(k.title)}</b>${k.level === 'user_only' ? ` <span class="tag tag-you">${$t('gov.task')}</span>` : ''}<em>${meta}</em>${review ? `<span class="goal-review">${TK.review}</span>` : ''}</div>
+        <div class="task-m"><b>${U.esc(k.title)}</b>${k.reconciliation?.due === k.due ? `<span class="tag">${$t('transactions.' + k.reconciliation.status)}${k.reconciliation.reviewDate ? ` · ${k.reconciliation.reviewDate}` : ''}</span>` : ''}${k.level === 'user_only' ? ` <span class="tag tag-you">${$t('gov.task')}</span>` : ''}<em>${meta}</em>${review ? `<span class="goal-review">${TK.review}</span>` : ''}</div>
         ${k.status === 'todo' ? `<button type="button" class="icon-btn" data-action="task-snooze" data-id="${k.id}" data-tip="${TK.snooze}" aria-label="${TK.snooze}">⏭</button><button type="button" class="icon-btn" data-action="task-chat" data-id="${k.id}" data-tip="${TK.chat}" aria-label="${TK.chat}">💬</button>` : ''}
       </li>`;
     };
     return `<section class="sec" data-k="sec-tasks">
-      <div class="sec-h"><h3>${TK.title}</h3><div class="sec-acts"><button type="button" class="link" data-action="add-reminder">${TK.add}</button><button type="button" class="link" data-action="export-ics"${todo.length ? '' : ' disabled'}>${TK.export}</button></div></div>
+      <div class="sec-h"><h3>${TK.title}</h3><div class="sec-acts"><button type="button" class="link" data-action="transactions">${$t('transactions.open')}</button><button type="button" class="link" data-action="add-reminder">${TK.add}</button><button type="button" class="link" data-action="export-ics"${todo.length ? '' : ' disabled'}>${TK.export}</button></div></div>
       ${todo.length ? `<ul class="tasks">${todo.map(row).join('')}</ul>` : `<p class="empty">${TK.empty}</p>`}
       ${done.length ? `<button type="button" class="link small" data-action="toggle-done">${$t('panel.tasks.toggle', { show: UI.showDone, n: done.length })}</button>${UI.showDone ? `<ul class="tasks">${done.map(row).join('')}</ul>` : ''}` : ''}
       <p class="fine">${TK.fine}</p>

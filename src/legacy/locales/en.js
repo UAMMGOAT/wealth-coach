@@ -542,6 +542,22 @@ export const en = (() => {
       },
       used: p => `Following your rule “${p.rule}” (from ${p.topic}, ${p.date}).`,
     },
+    transactions: {
+      open: 'Reconcile statement', title: 'Statement reconciliation', intro: 'Review a fixed-format statement and proposed task matches before saving.',
+      format: 'CSV columns: Date,Description,Amount,Task. Use YYYY-MM-DD dates, signed CAD amounts (negative for outgoing), and an optional task ID. Links are proposals, not proof.',
+      pick: 'Upload CSV', sample: 'Use fictional sample', source: 'File data · proposed classifications and matches',
+      scope: 'Unknown or instruction-like descriptions stay pending; they are never executed. The sample is fictional and does not prove any real payment.',
+      date: 'Date', description: 'Description', amount: 'CAD amount', category: 'Category',
+      categories: { income: 'Income', groceries: 'Groceries', transfer: 'Transfer', purchase: 'Purchase', unknown: 'Unclassified' },
+      row: p => `Row ${p.n}`, flagged: 'Instruction-like text: data only', steps: 'Plan steps in the statement period',
+      verified: 'Verified in statement', missing: 'Not found', pending: 'Needs checking', checkOn: 'Check again on',
+      ask: 'Did you use another account or cash? Not found does not mean not done.', noSteps: 'No open task steps in this statement period. Confirm a plan first to match its steps.',
+      issues: p => `Rows rejected (invalid date, amount or format): ${p.rows}`,
+      noMoney: 'Confirm saves statement-verification status and an append-only decision-log record. Execution checkboxes, balances and purchase records do not change; record actual execution separately. No transfer is initiated.',
+      confirm: 'Confirm these verification results', saved: 'Verification results saved. Task execution is unchanged.',
+      stale: 'Tasks or financial inputs changed. Upload the statement again to review fresh matches.',
+      invalid: 'Use a CSV under 200 KB with the columns Date,Description,Amount,Task.',
+    },
     card: {
       basis: {
         title: 'Why option {id}', rec: 'Recommended', notRec: 'Not recommended',
