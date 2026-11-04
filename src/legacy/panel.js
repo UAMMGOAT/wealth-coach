@@ -15,6 +15,7 @@ import { pendingFacts } from './doc-import';
 import { chosenSegments, splitModules } from './segments';
 import { CGEB, cgebEstimate } from './benefits';
 import { activeRules } from './memory';
+import { draftChanges, draftLabel as wishLabel, draftValue, impactOf, withAll } from './wishes';
 
 export const Panel = (() => {
   const M = n => U.money(n);
@@ -143,12 +144,29 @@ export const Panel = (() => {
       <span class="goal-v">${M(p.plannedPrice ?? p.price)}</span>
     </button>`;
     }).join('');
+    const W = $t('wish');
     return `<section class="sec" data-k="sec-goals">
-      <div class="sec-h"><h3>${GO.title}</h3></div>
+      <div class="sec-h"><h3>${GO.title}</h3><div class="sec-acts"><button type="button" class="link" data-action="wish-edit" aria-expanded="${UI.wishEdit ? 'true' : 'false'}">${UI.wishEdit ? W.done : W.edit}</button></div></div>
+      ${UI.wishEdit ? wishEditor(s) : ''}
       <div class="goals">${g}</div>
       <h4 class="sub-h">${GO.wishes} <span class="muted small">${$t('panel.goals.shared', { id: s.plan ? s.plan.scenario : '' })}</span></h4>
       <div class="goals">${ps || `<p class="empty">${GO.none}</p>`}</div>
     </section>`;
+  }
+
+  /* #84: edit wishes and goals here; like the profile, changes go to the draft and are previewed until confirmed */
+  function wishEditor(s) {
+    const W = $t('wish');
+    const field = (path, label, v, attrs) => `<label class="ed-row${path in UI.draft ? ' ed-changed' : ''}"><span>${U.esc(label)}</span><input ${attrs} value="${v ?? ''}" data-change="wish" data-path="${path}"></label>`;
+    const rows = s.purchases.filter(p => p.status !== 'dropped').map(p => (p.bought
+      ? `<p class="fine">${U.esc($t('wish.bought', { name: p.name }))}</p>`
+      : field(`purchase.${p.id}.price`, $t('wish.priceOf', { name: p.name }), p.price, 'type="number" min="1" step="50"')
+        + field(`purchase.${p.id}.wantBy`, $t('wish.monthOf', { name: p.name }), p.wantBy, `type="month" min="${DATA.START}"`))).join('');
+    return `<div class="editor wish-editor">
+      <p class="fine">${W.editNote}</p>
+      <div class="ed-g">${rows}</div>
+      <div class="ed-g">${field('cats.edu.target', W.eduTarget, s.cats.edu?.target, 'type="number" min="0" step="1000"')}${field('cats.retire.age', W.retireAge, s.cats.retire?.age, `type="number" min="${Math.max(40, s.user.age + 1)}" max="80" step="1"`)}</div>
+    </div>`;
   }
 
   function tasks(s) {
@@ -207,7 +225,10 @@ export const Panel = (() => {
   const foot = () => `<p class="boundary foot-rules">${$t('panel.foot')}</p><p class="boundary foot-ai">${$t('panel.footAi')}</p>`;
 
   /* ---------- 还没确认的改动：预览影响，确认后才写进画像 ---------- */
-  function draftLabel(p, path) {
+  function draftLabel(s, path) {
+    const [wl, kind] = wishLabel(s, path);
+    if (wl) return [wl, kind === 'money', kind === 'month'];
+    const p = s.profile;
     const [g, i, f] = path.split('.');
     if (g === 'accounts') return [p.accountNames[i], true];
     if (g === 'alloc') return [$t('panel.alloc.aria', { label: $t(`engine.names.${i}`) }), true];
@@ -217,11 +238,11 @@ export const Panel = (() => {
   }
   function draftBar(s, changes) {
     const DR = $t('panel.draft');
-    const ready = inspectFinancialData(s).status === 'ready' && inspectFinancialData(Engine.withChanges(s, changes)).status === 'ready';
-    const impact = ready ? Engine.preview(s, changes) : [$t('dataQuality.incomplete')];
-    const rows = changes.map(c => {
-      const [label, money] = draftLabel(s.profile, c.path), show = v => (money ? M(v) : U.esc(v));
-      return `<tr><td>${U.esc(label)}</td><td class="num">${show(Engine.getPath(s.profile, c.path))}</td><td class="arrow">→</td><td class="num"><b>${show(c.to)}</b></td></tr>`;
+    const ready = inspectFinancialData(s).status === 'ready' && inspectFinancialData(withAll(s, changes)).status === 'ready';
+    const impact = ready ? impactOf(s, changes) : [$t('dataQuality.incomplete')];
+    const rows = Object.entries(UI.draft).map(([path, to]) => {
+      const [label, money, month] = draftLabel(s, path), show = v => (v == null || v === '' ? '—' : money ? M(v) : month ? U.monthLabel(v) : U.esc(v));
+      return `<tr><td>${U.esc(label)}</td><td class="num">${show(draftValue(s, path))}</td><td class="arrow">→</td><td class="num"><b>${show(to)}</b></td></tr>`;
     }).join('');
     return `<section class="sec sec-draft" data-k="sec-draft" aria-live="polite">
       <div class="sec-h"><h3>${DR.title}</h3><span class="muted small">${DR.sub}</span></div>
@@ -262,15 +283,15 @@ export const Panel = (() => {
   }
 
   function render(s) {
-    const changes = Object.entries(UI.draft).map(([path, to]) => ({ op: 'path', path, to }));
-    const preview = changes.length ? Engine.withChanges(s, changes) : s;
+    const changes = draftChanges(UI.draft);
+    const preview = changes.length ? withAll(s, changes) : s;
     if (inspectFinancialData(preview).status !== 'ready') {
       return (changes.length ? draftBar(s, changes) : '') + profile(preview) +
         `<section class="sec" role="status"><h3>${$t('dataQuality.title')}</h3><p>${$t('dataQuality.incomplete')}</p></section>` + tasks(s) + foot();
     }
     if (!changes.length) return forYou(s) + profile(s, true) + alloc(s, true) + checks(s) + goals(s) + rules(s) + tasks(s) + six(s) + foot();
     // 有未确认的改动时，画像、分配、检查和目标都显示预览（副本），任务仍是真实状态
-    const v = Engine.withChanges(s, changes);
+    const v = preview;
     return draftBar(s, changes) + profile(v) + alloc(v) + checks(v) + goals(v) + tasks(s) + six(s) + foot();
   }
 
