@@ -236,7 +236,7 @@ export const App = (() => {
     calc: el => CalcUI.open(el),
     'calc-back': () => CalcUI.back(),
     'calc-close': () => CalcUI.close(),
-    suggest: el => Coach.text(el.dataset.text),
+    suggest: el => Coach.suggest(el.dataset.id),
     open: el => Coach.open(el.dataset.kind, el.dataset.focus ? { focus: el.dataset.focus } : {}),
     room(el) {
       const id = el.dataset.hot;
