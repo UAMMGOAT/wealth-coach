@@ -63,8 +63,10 @@ describe('what an option is based on', () => {
   it('with nothing recommended (#92) every option still has a basis, and none is compared with a recommendation', () => {
     const s = confirmedFamily();
     s.profile.income.forEach(x => { x.amount = 0; });
-    expect(Engine.scenarios(s).rec.id).toBeNull();
-    for (const id of ['A', 'B', 'C', 'D']) {
+    const sc = Engine.scenarios(s);
+    expect(sc.rec.id).toBeNull();
+    expect(sc.list.length).toBeGreaterThan(1);
+    for (const { id } of sc.list) {
       const b = basisOf(s, id);
       expect(b.recommended).toBe(false);
       expect(b.tradeoff).toEqual([]);
