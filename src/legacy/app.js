@@ -4,7 +4,6 @@
 import { $t, I18N } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
-import { Engine } from './engine';
 import { Store } from './store';
 import { claimOnce } from './state-guard';
 import { Charts } from './charts';
@@ -13,10 +12,11 @@ import { Coach } from './coach';
 import { Panel } from './panel';
 import { CalcUI } from './calc-ui';
 import { inspectProfile, parseFinancialInput } from './data-contract';
+import { applyAll, draftChanges, draftValue, withAll } from './wishes';
 
 // 只在页面里用、不需要保存的界面状态
 // draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
-export const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, showDone: false, allAreas: false, draft: {} };
+export const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, wishEdit: false, showDone: false, allAreas: false, draft: {} };
 
 export const App = (() => {
   const $ = id => document.getElementById(id);
@@ -258,6 +258,7 @@ export const App = (() => {
     },
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
+    'wish-edit': () => { UI.wishEdit = !UI.wishEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
     // COACH-01: open the "My coach" card
     prefs: () => { Coach.open('overview'); Coach.act('overview', 'prefs'); },
@@ -286,20 +287,33 @@ export const App = (() => {
     'draft-cancel': () => { UI.draft = {}; render(); },
   };
 
+  /* #84: a wish or goal field in the right panel. undefined: not valid (nothing is drafted) */
+  function wishInput(el) {
+    const path = el.dataset.path, raw = el.value.trim();
+    if (path.endsWith('.wantBy')) return /^20\d\d-(0[1-9]|1[0-2])$/.test(raw) && raw >= DATA.START ? raw : undefined;
+    if (!raw) return path.startsWith('cats.') ? null : undefined;   // a goal can be cleared; a price can't
+    const n = parseFinancialInput(raw, path.endsWith('.age'));
+    if (Number.isNaN(n) || el.validity.badInput) return undefined;
+    if (path.endsWith('.age')) return n > S().user.age && n <= 80 ? n : undefined;
+    if (path.endsWith('.price')) return n > 0 && n <= 1_000_000 ? n : undefined;
+    return n;
+  }
+
   /* ---------- 右栏改动：先预览，确认后才生效 ---------- */
   function setDraft(path, v) {
-    if (v === Engine.getPath(S().profile, path)) delete UI.draft[path];
+    if (v === draftValue(S(), path)) delete UI.draft[path];
     else UI.draft[path] = v;
     render();
   }
   function confirmDraft() {
-    const changes = Object.entries(UI.draft).map(([path, to]) => ({ op: 'path', path, to }));
+    const changes = draftChanges(UI.draft);
     if (!changes.length) return;
-    if (inspectProfile(Engine.withChanges(S(), changes).profile).status !== 'ready') { U.toast($t('dataQuality.required')); return; }
+    if (inspectProfile(withAll(S(), changes).profile).status !== 'ready') { U.toast($t('dataQuality.required')); return; }
+    const wishes = changes.some(c => c.op !== 'path');
     UI.draft = {};
-    Store.set(s => Engine.applyChanges(s, changes));
+    Store.set(s => applyAll(s, changes));
     U.toast($t('panel.draft.done'));
-    Coach.recheckSoon({ reason: $t('app.reason.profile') });
+    Coach.recheckSoon({ reason: $t(wishes ? 'app.reason.wishes' : 'app.reason.profile') });
   }
 
   function bind() {
@@ -330,6 +344,12 @@ export const App = (() => {
         if (Number.isNaN(value) || el.validity.badInput) { el.setCustomValidity($t('dataQuality.invalid')); el.reportValidity(); return; }
         el.setCustomValidity('');
         return setDraft(el.dataset.path, value);
+      }
+      if (el.dataset.change === 'wish') {
+        const v = wishInput(el);
+        if (v === undefined) { el.setCustomValidity($t('dataQuality.invalid')); el.reportValidity(); return; }
+        el.setCustomValidity('');
+        return setDraft(el.dataset.path, v);
       }
       if (el.dataset.change === 'name') Store.set(s => { s.user.name = el.value.trim().slice(0, $t('room.editor.nameMax')) || $t('app.me'); });
     });

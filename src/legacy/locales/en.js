@@ -95,7 +95,7 @@ export const en = (() => {
         placed: '{icon} {name} is now in your room',
       },
       snoozed: 'Snoozed 1 day — noted',
-      reason: { profile: 'You confirmed profile changes' },
+      reason: { profile: 'You confirmed profile changes', wishes: 'You changed your wishes or goals' },
       me: 'Me',
     },
 
@@ -664,6 +664,27 @@ export const en = (() => {
     },
 
     /* ---------- Right column (panel.js) ---------- */
+    // #84: adding and changing wishes and goals
+    wish: {
+      title: 'Add to your wishes', ok: 'Add it',
+      ask: 'Want me to add **{name}** to your purchase wishes? Here’s what it would change. Nothing is saved until you say so.',
+      noMonth: 'You didn’t say when, so I marked it as flexible (any time is fine) and put it around {month}. You can change the month on the right afterwards.',
+      flexible: 'any time', by: 'by {month}', then: 'then +{amt}/mo', notOnList: 'not on the list',
+      saved: 'Added **{name}** to your wishes. It’s in the list on the right and in the next comparison.',
+      compare: 'Compare options again',
+      label: { eduTarget: 'Education savings goal', retireAge: 'Retirement age', price: '{name}: price', month: '{name}: month' },
+      impact: {
+        fits: p => `${p.icon} ${p.name}: with today’s numbers it fits in ${p.month}${p.late ? ', later than you wanted' : ''}`,
+        noFit: '{icon} {name}: with today’s numbers it doesn’t fit in the next 3 years',
+        edu: p => `Education goal ${p.target}: it takes about ${p.need}/mo; you save ${p.now}/mo${p.enough ? ' — that’s enough' : ''}`,
+        retire: 'Retiring at {age}: about {proj} saved by then at {now}/mo',
+        stale: 'Your confirmed option {id} would need review: {why}',
+      },
+      edit: 'Edit', done: 'Done',
+      editNote: 'Changes are tried on a copy first and only take effect when you confirm. To add a wish, tell the coach, e.g. “add a bike for $500 in June”.',
+      priceOf: '{name} price', monthOf: '{name} month', bought: '{name}: bought, can’t be changed',
+      eduTarget: 'Education savings goal ($)', retireAge: 'Retirement age',
+    },
     panel: {
       lv: { ok: 'OK', info: 'Info', warn: 'Heads-up', risk: 'Conflict' },
       guide: { label: 'Guide: {guide}', change: 'Change', none: 'none' },
@@ -706,7 +727,7 @@ export const en = (() => {
       draft: {
         title: '⏳ Changes not saved yet', sub: 'Preview the impact; nothing is saved until you confirm',
         impact: '🔁 Impact on the whole plan', none: 'No other goals are affected ✓',
-        wont: 'Confirming only changes these profile numbers — no money is moved and your chosen option isn’t switched.',
+        wont: 'Confirming only changes these numbers — no money is moved and your chosen option isn’t switched.',
         ok: 'Confirm changes', cancel: 'Discard', done: '✅ Profile updated as you confirmed',
       },
       editor: {
@@ -716,6 +737,8 @@ export const en = (() => {
       },
       alloc: {
         title: 'Monthly split', total: '{amt} / mo in total', rest: '= what’s left', aria: '{label} per month', stackAria: 'How the monthly surplus is split',
+        now: 'Big numbers: this month under option {id} (from {month}, {n} months left). Your base setting is under each; the sliders change the base.',
+        base: 'base {amt}', ariaBase: '{label} per month, base setting',
         over: 'Allocations exceed your surplus by {amt}: the same money is assigned twice. Lower one, or double-check income and spending.',
         cut: 'Option {id}: {cut} (from Nov), then back to normal.',
       },
