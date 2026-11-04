@@ -90,4 +90,14 @@ describe('an option that is not doable cannot be saved', () => {
     expect(() => runTool('choose_option', { option: 'B' }, { state: s, assume: null })).toThrow(ToolError);
     expect(() => runTool('choose_option', { option: 'B' }, { state: s, assume: null })).toThrow(/can’t be paid for within 36 months.*none/);
   });
+
+  it('an AI change that leaves no option doable says so on the card, with no placeholder', () => {
+    const s = confirmedFamily();
+    const laptop = s.purchases.find(p => p.id === 'laptop')!;
+    delete laptop.cheaper;
+    const r = runTool('propose_change', { title: 'Laptop at 1,000,000', changes: [{ field: 'purchase_price', purchase_id: 'laptop', amount: 1_000_000 }] }, { state: s, assume: null });
+    const impact = (r.result as { impact: string[] }).impact;
+    expect(impact).toContain('Recommended option: D → none (nothing fits)');
+    expect(impact.join('\n')).not.toContain('{b}');
+  });
 });

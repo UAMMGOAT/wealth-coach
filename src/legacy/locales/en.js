@@ -1314,7 +1314,7 @@ export const en = (() => {
       },
       impact: {
         allOnTime: 'All on time with the original budget: {a} → {b}', fits: 'fits', short: 'short {amt} in {month}',
-        rec: 'Recommended option: {a} → {b}',
+        rec: 'Recommended option: {a} → {b}', noRec: 'none (nothing fits)',
       },
     },
   };

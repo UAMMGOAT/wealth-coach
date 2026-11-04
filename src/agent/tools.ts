@@ -220,7 +220,7 @@ function purchaseImpact(before, after) {
   const aText = o => (o.feasible ? I.fits : $t('agent.impact.short', { amt: U.money(o.shortfall), month: U.monthLabel(o.shortfall_month) }));
   const lines = [];
   if (A0 && A1 && (A0.feasible !== A1.feasible || A0.shortfall !== A1.shortfall)) lines.push($t('agent.impact.allOnTime', { a: aText(A0), b: aText(A1) }));
-  if (before.recommended !== after.recommended) lines.push($t('agent.impact.rec', { a: before.recommended, b: after.recommended }));
+  if (before.recommended !== after.recommended) lines.push($t('agent.impact.rec', { a: before.recommended ?? I.noRec, b: after.recommended ?? I.noRec }));
   return lines;
 }
 
