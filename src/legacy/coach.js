@@ -23,6 +23,7 @@ import { inspectFinancialData, inspectProfile, parseFinancialInput } from './dat
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { markPlanHealth } from './plan-health';
+import { makePaydayFlow } from './payday-flow';
 import { incomeReview } from './income-review';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
@@ -32,6 +33,7 @@ import { coachOf, setCoach } from './coach-profile';
 import { purchasePlanTasks } from './plan-tasks';
 import { keyChecks } from './key-checks';
 import { makeCgebFlow } from './cgeb-flow';
+import { makeReconciliationFlow } from './reconciliation-flow';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
 import { applyAll, dropWish } from './wishes';
@@ -225,6 +227,8 @@ export const Coach = (() => {
     if (!m) return;
     const op = el.dataset.op, arg = el.dataset.arg;
     if (m.card?.type === 'cgeb') return CGEB_FLOW.op(t, m, op);
+    if (m.card?.type === 'transactions') return TRANSACTIONS.op(t, m, op);
+    if (m.card?.type === 'payday') return PAYDAY.op(t, m, op);
     if (m.card?.type === 'income-review') {
       if (m.card.done || !['income-compare', 'income-review', 'income-later'].includes(op)) return;
       if (op !== 'income-later' && needsInfo(t.id)) return;
@@ -261,6 +265,7 @@ export const Coach = (() => {
     if (c.type === 'prefs') return PREFS;
     if (c.type === 'import') return IMP;
     if (c.type === 'cgeb') return CGEB_FLOW;
+    if (c.type === 'payday') return PAYDAY;
     return flowOf(t);
   }
 
@@ -630,6 +635,10 @@ export const Coach = (() => {
   const memChip = key => (ruleFor(S(), key) ? null : { label: $t(`coach.mem.chip.${key}`), act: 'mem_offer', arg: key });
   const CGEB_FLOW = makeCgebFlow({ post, resnap });
   function cgeb() { ensure('tax'); Store.set(s => { s.active = 'tax'; }); App.showTab('coach'); return CGEB_FLOW.open(T('tax')); }
+  const TRANSACTIONS = makeReconciliationFlow({ post });
+  function transactions() { ensure('review'); Store.set(s => { s.active = 'review'; }); App.showTab('coach'); return TRANSACTIONS.intro(T('review')); }
+  const PAYDAY = makePaydayFlow({ post });
+  function payday() { ensure('overview'); Store.set(s => { s.active = 'overview'; }); App.showTab('coach'); return PAYDAY.offer(T('overview')); }
   const IMP = makeImportFlow({ post, recheckSoon });
   const WISH = makeWishFlow({ post, existing: txt => matchItem(S(), txt) });
 
@@ -1478,5 +1487,5 @@ export const Coach = (() => {
     if (!ov.messages.length) OV.start(ov);
   }
 
-  return { cgeb, init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
+  return { payday, transactions, cgeb, init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
 })();
