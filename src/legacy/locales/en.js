@@ -501,6 +501,7 @@ export const en = (() => {
       },
       check: {
         buffer: 'Chequing never goes below the {amt} you keep for bills',
+        dated: 'Every purchase gets a buying date within the plan’s 3 years',
         efNotWithdrawn: 'Nothing is taken out of the emergency fund',
         edu: 'Education saving stays at {amt}/mo',
         rule: 'Your rule: {rule}',
@@ -509,6 +510,7 @@ export const en = (() => {
       source: 'from {topic}, {date}', sourcePrefs: 'from My coach',
       trade: {
         short: 'Not doable: {amt} short by {month}',
+        never: 'Not doable: {names} can’t be paid for within the plan’s 3 years',
         later: '{name}: {b} instead of {a}', earlier: '{name}: {b} instead of {a}',
         cheaper: '{name}: {b} instead of {a}', dearer: '{name}: {b} instead of {a}',
         ef: 'Emergency fund saved less in total: {b} instead of {a}',

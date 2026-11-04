@@ -164,7 +164,8 @@ function compareView(s: State, assume: Assumptions | null) {
       option: sc.rec.id, why: sc.rec.why, alternative: sc.rec.alt ?? null,
       // COACH-01: set when the user's trade-off preference changed the suggestion, and what it would have been
       by_preference: sc.rec.byPreference ?? null, without_preference: sc.rec.instead ?? null,
-      ranking_reasons: basisOf(s, sc.rec.id, assume)?.ranking ?? [],
+      // the ranking is the same for every option, so it is still there when nothing is recommended (#92)
+      ranking_reasons: basisOf(s, sc.rec.id ?? sc.list[0].id, assume)?.ranking ?? [],
     },
   };
 }

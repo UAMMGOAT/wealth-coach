@@ -61,7 +61,9 @@ export function basisOf(state: State, optionId: string, assume: Assumptions | nu
 
   const c = coachOf(s);
   const checks: BasisCheck[] = [
-    { label: B('check.buffer', { amt: M(s.profile.bufferMin) }), ok: x.feasible },
+    // #92: feasible also needs every purchase to get a date, so the buffer and the dates are two separate checks
+    { label: B('check.buffer', { amt: M(s.profile.bufferMin) }), ok: !(x.short > 0) },
+    { label: B('check.dated'), ok: !x.never.length },
     { label: B('check.efNotWithdrawn'), ok: true },
     { label: B('check.edu', { amt: M(s.profile.alloc.edu) }), ok: true },
     ...activeRules(s).map(r => ({
@@ -77,8 +79,10 @@ export function basisOf(state: State, optionId: string, assume: Assumptions | nu
 
   // compared with the recommended option: only differences the engine already worked out
   const tradeoff: string[] = [];
-  if (x.id !== rec.id) {
-    if (!x.feasible) tradeoff.push(B('trade.short', { amt: M(x.short), month: U.monthLabel(x.shortMonth) }));
+  // with nothing recommended (#92) there is nothing to compare with
+  if (rec && x.id !== rec.id) {
+    if (x.short > 0) tradeoff.push(B('trade.short', { amt: M(x.short), month: U.monthLabel(x.shortMonth) }));
+    if (x.never.length) tradeoff.push(B('trade.never', { names: U.list(x.never.map(i => i.name)) }));
     x.items.forEach(i => {
       const r = rec.items.find(v => v.id === i.id);
       if (!r) return;
@@ -95,10 +99,10 @@ export function basisOf(state: State, optionId: string, assume: Assumptions | nu
   if (sc.rec.byPreference) ranking.push(B('rank.pref', { pref: $t(`coach.prefs.tradeoff.${sc.rec.byPreference}`) }));
   if (sc.rec.instead) ranking.push(B('rank.instead', { id: sc.rec.instead }));
   sc.list.filter(v => v.excludedBy).forEach(v => ranking.push(B('rank.excluded', { id: v.id, rule: $t(`memory.rule.${v.excludedBy.key}`) })));
-  if (!sc.rec.byPreference && sc.rec.id !== 'A') ranking.push(B('rank.leastCost'));
+  if (!sc.rec.byPreference && sc.rec.id && sc.rec.id !== 'A') ranking.push(B('rank.leastCost'));
 
   return {
-    option: x.id, name: x.name, recommended: x.id === rec.id, facts, assumptions, checks, tradeoff, ranking,
+    option: x.id, name: x.name, recommended: !!rec && x.id === rec.id, facts, assumptions, checks, tradeoff, ranking,
     limitations: [B('limit.noGrowth'), B('limit.sample'), B('limit.notAdvice')],
     asOf: `${DATA.NOW.getFullYear()}-${U.pad(DATA.NOW.getMonth() + 1)}-${U.pad(DATA.NOW.getDate())}`,
     engineVersion: ENGINE_VERSION,
