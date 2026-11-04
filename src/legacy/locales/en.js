@@ -1388,7 +1388,7 @@ export const en = (() => {
       fallback: 'The AI coach isn’t available right now ({why}), so the rule-based coach will answer.',
       changedDuring: 'Your numbers changed while I was answering, so the result above uses the earlier ones and can’t be confirmed. Ask again and I’ll work it out with the latest.',
       why: {
-        not_configured: 'it isn’t set up', auth: 'the API key was rejected', rate_limited: 'too many requests',
+        not_configured: 'it isn’t set up', forbidden: 'the access code is missing or wrong', auth: 'the API key was rejected', rate_limited: 'too many requests',
         timeout: 'it took too long', upstream: 'the model service had a problem', bad_request: 'the request was rejected',
         network: 'no connection', loop: 'it took too many steps',
       },

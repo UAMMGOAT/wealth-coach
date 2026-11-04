@@ -14,6 +14,12 @@ export interface CoachConfig {
   replay: 'record' | 'replay' | undefined;
   /** LLM_REPLAY_FILE: where the recording lives (default recordings/demo.json) */
   replayFile: string;
+  /** LLM_ACCESS_CODE (#29): when set, requests must carry it (server/guard.ts) */
+  accessCode: string | undefined;
+  /** LLM_RATE_PER_MIN: model calls per client per minute (default 30) */
+  ratePerMinute: number;
+  /** LLM_RATE_PER_DAY: model calls per day for the whole server (default 1000) */
+  ratePerDay: number;
 }
 
 import { DEFAULT_RECORDING } from './replay.ts';
@@ -25,6 +31,7 @@ export function readConfig(env: Env): CoachConfig {
   const thinking = v('LLM_THINKING')?.toLowerCase();
   const rounds = Number(v('LLM_MAX_TOOL_ROUNDS'));
   const replay = v('LLM_REPLAY')?.toLowerCase();
+  const int = (k: string, def: number, max: number) => { const n = Number(v(k)); return Number.isInteger(n) && n >= 1 && n <= max ? n : def; };
   return {
     baseURL: v('LLM_BASE_URL'),
     apiKey: v('LLM_API_KEY'),
@@ -33,6 +40,9 @@ export function readConfig(env: Env): CoachConfig {
     maxToolRounds: Number.isInteger(rounds) && rounds >= 1 && rounds <= 12 ? rounds : 6,
     replay: replay === 'record' || replay === 'replay' ? replay : undefined,
     replayFile: v('LLM_REPLAY_FILE') ?? DEFAULT_RECORDING,
+    accessCode: v('LLM_ACCESS_CODE'),
+    ratePerMinute: int('LLM_RATE_PER_MIN', 30, 600),
+    ratePerDay: int('LLM_RATE_PER_DAY', 1000, 100_000),
   };
 }
 
