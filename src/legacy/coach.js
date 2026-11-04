@@ -28,6 +28,10 @@ import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, togg
 import { canLoadSample, loadStarterSample } from './samples';
 import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory';
 import { purchasePlanTasks } from './plan-tasks';
+import { keyChecks } from './key-checks';
+import { makeImportFlow } from './import-flow';
+import { makeWishFlow } from './wish-flow';
+import { applyAll } from './wishes';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -154,6 +158,8 @@ export const Coach = (() => {
   // 规则流程：先交给当前事项，再按关键词识别意图
   function rules(t, txt) {
     if (needsInfo(t.id)) return;
+    // #84: "add a bike for $500 in June" adds a wish from any conversation, after a confirm
+    if (WISH.fromText(t, txt)) return;
     const f = flowOf(t);
     if (f.text && f.text(t, txt)) return;
     const intent = detect(txt, t.kind);
@@ -208,6 +214,7 @@ export const Coach = (() => {
     if (c.type === 'confirm' && c.what === 'ef') return EF;
     if (c.type === 'segments') return SEG;
     if (c.type === 'memory') return MEM;
+    if (c.type === 'import') return IMP;
     return flowOf(t);
   }
 
@@ -222,6 +229,10 @@ export const Coach = (() => {
     six: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.six.detail') }],
       text: $t('coach.six.text'), card: { type: 'six' } }),
     reminders: t => showReminders(t.id),
+    // DOC-01: read a spreadsheet; every value waits on the card until the user confirms it
+    import: t => IMP.intro(t),
+    import_pick: t => IMP.pick(t),
+    import_sample: t => IMP.sample(t),
     guide: t => post(t.id, { text: $t('coach.seg.text'), card: { type: 'segments' } }),
     seg_keep: t => { Store.set(() => { t.ctx.segOffer = null; }); GLOBAL.keep(t); },
     // The user confirmed what their guide suggested (SEG-01): only now does it reach the profile
@@ -359,7 +370,7 @@ export const Coach = (() => {
     Store.set(s => {
       first = claimOnce(s, `apply:${m.id}`, 'apply-changes', { basis: c.basis });
       if (!first) return;
-      c.done = 'confirmed'; Engine.applyChanges(s, c.changes); t.status = 'saved'; t.stage = 6;
+      c.done = 'confirmed'; applyAll(s, c.changes); t.status = 'saved'; t.stage = 6;
     });
     if (!first) return;
     if (c.group === 'review') {
@@ -375,6 +386,8 @@ export const Coach = (() => {
       post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
     } else if (c.group === 'cat') {
       post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
+    } else if (c.group === 'wish') {
+      WISH.saved(t, c);
     } else if (c.group === 'ai') {
       const title = c.title || $t('card.adjust.title');
       // #51: the card filled in missing data; once complete, the model answers the question the user asked before
@@ -556,6 +569,9 @@ export const Coach = (() => {
   /* =================== MEM-01: remembered rules =================== */
   // A chip offering to remember a rule, unless it's already on
   const memChip = key => (ruleFor(S(), key) ? null : { label: $t(`coach.mem.chip.${key}`), act: 'mem_offer', arg: key });
+  const IMP = makeImportFlow({ post, recheckSoon });
+  const WISH = makeWishFlow({ post, existing: txt => matchItem(S(), txt) });
+
   const MEM = {
     card(t, m, op) {
       const c = m.card;
@@ -1016,11 +1032,16 @@ export const Coach = (() => {
   const RV = {
     start(t) {
       const s = S(), r = Engine.review(s, null, s.profile.alloc);
+      const log = reconcileMessage(s);
+      // NUM-02: the (at most) three numbers to check first, picked now so the card keeps what was true at this review
+      const d = latestDecision(S(), 'purchase-plan') || latestDecision(S());
+      const checks = keyChecks(S(), d?.reconciliations.at(-1)?.results ?? []);
       post(t.id, [
         { trace: [{ k: 'read', label: TR.readTx, detail: $t('coach.rv.readDetail', { n: DATA.REVIEW.txCount }) }, { k: 'calc', label: TR.budget, detail: $t('coach.rv.calcDetail', { daily: r.rows.length, goals: r.goals.length }) }],
           text: $t('coach.rv.intro', { ok: r.goalsOk, n: r.goals.length }), stage: 2,
           card: { type: 'review', budgets: Object.fromEntries(s.profile.daily.map(d => [d.id, d.amount])), alloc: { ...s.profile.alloc } } },
-        reconcileMessage(s),
+        log,
+        checks.length ? { text: $t('coach.rv.checks', { n: checks.length }), card: { type: 'keychecks', items: checks, asOf: DATA.NOW.toISOString() } } : null,
         { text: $t('coach.rv.ask', { name: r.top.name, amt: M(r.top.over), note: r.top.note || $t('coach.rv.higher') }), stage: 1,
           chips: Object.entries(OBST).map(([k, o]) => ({ label: o.label, act: 'obst', arg: k })) },
       ]);
