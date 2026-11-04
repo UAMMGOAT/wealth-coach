@@ -28,16 +28,16 @@ describe('债务结束', () => {
 });
 
 describe('全部无解', () => {
-  it('三年内一样都买不起：A 不可行，B 全部排不进，推荐的方案不会动用周转底线', () => {
+  it('三年内一样都买不起：A 不可行，B 全部排不进，没有方案可行，也不推荐任何方案 (#92)', () => {
     const s = confirmedFamily();
     s.purchases.forEach(p => { p.price = 200000; delete p.cheaper; });
-    const sc = Engine.scenarios(s), rec = sc.list.find(x => x.id === sc.rec.id);
+    const sc = Engine.scenarios(s);
     expect(by(s, 'A').feasible).toBe(false);
     expect(by(s, 'B').items.every(i => i.m == null)).toBe(true);
+    expect(by(s, 'B').never.length).toBe(3);
     expect(sc.individual.each.every(x => !x.ok)).toBe(true);
-    expect(rec.short).toBe(0);
-    expect(rec.onTime).toBe(false);
-    expect(rec.never.length).toBe(3);
+    expect(sc.list.some(x => x.feasible)).toBe(false);
+    expect(sc.rec.id).toBeNull();
     expect(sc.list.some(x => x.onTime)).toBe(false);
   });
 });

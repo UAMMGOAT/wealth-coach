@@ -364,8 +364,13 @@ export const en = (() => {
         wait: 'You said everything can wait, so keep the budget, leave the emergency fund alone and buy once you’ve saved up.',
         D: p => `Original budget, on time — you’d just ${p.cut}. Nothing is withdrawn, the education fund isn’t touched, and the emergency fund ${p.delay ? `fills up only ${pl(p.delay, 'month')} later` : 'still fills up on schedule'}.`,
         C: 'The urgent items arrive on time and the emergency and education funds stay untouched; the trade-off is a cheaper tier.',
+        prefPostpone: 'You told me you’d usually rather wait than compromise, so keep the budget and specs, leave the emergency fund alone and buy once you’ve saved up.',
+        prefCheaper: 'You told me you’d usually rather buy a cheaper version than wait, so everything arrives on time with a cheaper tier, and the emergency and education funds stay untouched.',
         D2: 'Original budget, on time — you’d just {cut}. Nothing is withdrawn and the education fund isn’t touched.',
         fallback: 'With your current surplus, buying everything on time would mean dipping into the emergency fund — so saving up first is the safest choice.',
+        Clate: 'A cheaper tier is the only option that fits; some purchases still arrive later than you wanted.',
+        none: 'None of the options fits your current budget: some purchases can’t be paid for within the plan’s 3 years.',
+        noneRule: 'Every option that fits your budget breaks one of your rules.',
       },
       chk: {
         over: 'Monthly allocations exceed your surplus by {amt}: the same money is assigned twice',
@@ -482,6 +487,48 @@ export const en = (() => {
         profile: 'Your income and spending',
       },
       task: 'You do this',
+      },
+    // TRUST-01: what an option is based on (basis.ts)
+    basis: {
+      fact: { free: 'Free each month', fund: 'Into the purchase fund each month', chequing: 'Usable from chequing now', efTarget: 'Emergency fund target', price: '{name}: price' },
+      assume: {
+        horizon: 'Looks {n} months ahead from November 2026; plans run up to 3 years',
+        timing: 'Money is set aside at the start of each month and things are bought at the end of the month',
+        noGrowth: 'No interest, investment returns, inflation or tax changes',
+        first: '{name} is the most urgent (your answer)',
+        wait: 'Everything can wait (your answer)',
+        noFirst: 'No purchase marked as most urgent',
+      },
+      check: {
+        buffer: 'Chequing never goes below the {amt} you keep for bills',
+        dated: 'Every purchase gets a buying date within the plan’s 3 years',
+        efNotWithdrawn: 'Nothing is taken out of the emergency fund',
+        edu: 'Education saving stays at {amt}/mo',
+        rule: 'Your rule: {rule}',
+        pref: { postpone: 'Your preference: wait rather than compromise', cheaper: 'Your preference: a cheaper version rather than wait' },
+      },
+      source: 'from {topic}, {date}', sourcePrefs: 'from My coach',
+      trade: {
+        short: 'Not doable: {amt} short by {month}',
+        never: 'Not doable: {names} can’t be paid for within the plan’s 3 years',
+        later: '{name}: {b} instead of {a}', earlier: '{name}: {b} instead of {a}',
+        cheaper: '{name}: {b} instead of {a}', dearer: '{name}: {b} instead of {a}',
+        ef: 'Emergency fund saved less in total: {b} instead of {a}',
+        efDone: 'Emergency fund: {b} instead of {a}',
+        rule: 'Breaks your rule: {rule}',
+        same: 'Same dates and prices as the recommended option',
+      },
+      rank: {
+        pref: 'This follows your preference: {pref}.',
+        instead: 'Without it, the suggestion would be {id}.',
+        excluded: 'Option {id} is left out: it breaks your rule “{rule}”.',
+        leastCost: 'Without a stated preference, the coach suggests the option with the smallest trade-off.',
+      },
+      limit: {
+        noGrowth: 'Ignores interest, investment returns and inflation, so long timelines are rough.',
+        sample: 'Uses the sample household’s numbers; your real accounts aren’t connected.',
+        notAdvice: 'A planning aid, not financial advice; the choice is yours.',
+      },
     },
     // MEM-01: remembered rules (memory.ts)
     memory: {
@@ -496,6 +543,35 @@ export const en = (() => {
       used: p => `Following your rule “${p.rule}” (from ${p.topic}, ${p.date}).`,
     },
     card: {
+      basis: {
+        title: 'Why option {id}', rec: 'Recommended', notRec: 'Not recommended',
+        facts: 'Numbers it uses', assumptions: 'Assumptions', checks: 'What it keeps', tradeoff: 'Compared with the recommended option ({id})',
+        ranking: 'Why the recommendation is what it is', limits: 'What it leaves out', asOf: 'As of {date} · {engine}',
+        btn: 'Why?',
+      },
+      prefs: {
+        title: 'My coach', sub: 'Applies in every topic',
+        tradeoffQ: 'When there isn’t enough money for everything on time, I usually prefer to…',
+        tradeoff: { none: 'Let the coach suggest the smallest trade-off', postpone: 'Wait and buy once I’ve saved up', cheaper: 'Buy a cheaper version, on time' },
+        depthQ: 'How much should the coach explain?',
+        depth: { short: 'Short: just the suggestion', detailed: 'Detailed: the alternatives and why' },
+        rulesQ: 'Rules the coach never breaks',
+        on: 'On', off: 'Off',
+        fine: 'These only change what I suggest first and how much I explain. The numbers stay the same for everyone with the same finances.',
+      },
+      incomeReview: {
+        title: 'Your income changed — review the impact',
+        trigger: 'Triggered by your confirmed monthly income update: {before} → {after}.',
+        impact: 'Impact when this update was confirmed',
+        noImpact: 'Your current allocations and purchase dates have not changed.',
+        stale: 'Your numbers have changed again since this review was created. The actions below use your latest details.',
+        confirm: 'This card has not changed your chosen plan or moved money. Compare or review first; a new plan or budget is saved only after you confirm it.',
+        compare: 'Compare current purchase options',
+        review: 'Review my monthly budget',
+        later: 'Later',
+        deferred: 'Left for later. Your chosen plan and budget were not changed.',
+        opened: 'Opened for review. No new plan or budget was adopted by this card.',
+      },
       // NUM-02: at most three numbers to check first in a review
       keyChecks: {
         title: 'Check these first', asOf: 'As of {date}', reached: 'Reached', was: '(was {was})',
@@ -571,8 +647,8 @@ export const en = (() => {
       },
       sc: {
         title: 'Compare options', none: 'No purchases to decide right now.',
-        rec: 'Recommended', short: 'Over budget', cant: 'Not doable on this budget', saved: '✓ Chosen and saved', picked: 'Selected', pick: 'Choose this',
-        excludedTag: 'Breaks your rule',
+        rec: 'Recommended', short: 'Over budget', noFit: 'Doesn’t fit in 3 years', cant: 'Not doable on this budget', saved: '✓ Chosen and saved', picked: 'Selected', pick: 'Choose this',
+        excludedTag: 'Breaks your rule', basisBtn: 'Why?',
         excluded: p => `Left out: it breaks your rule “${p.rule}” (from ${p.topic}, ${p.date})`,
         never: 'Not within 3 years', late: '{n} mo late',
         sparkTip: 'Emergency fund low point {min}; {done}', sparkAria: 'Option {id} emergency fund trend', spark: 'Emergency fund trend',
@@ -731,7 +807,10 @@ export const en = (() => {
           open: 'Talk about it',
         },
       },
-      rules: { title: 'What I remember', sub: 'Rules you confirmed', from: p => `From ${p.topic} · ${p.date}` },
+      rules: {
+        title: 'My coach', edit: 'Change', from: p => `From ${p.topic} · ${p.date}`,
+        tradeoff: 'When money is short:', depth: 'Explanations:', none: 'No rules yet. You can add them on the card, or when a topic offers one.',
+      },
       profile: {
         title: 'Financial profile', done: 'Done', edit: 'Edit', import: 'Import CSV',
         waiting: p => `${p.n === 1 ? '1 value' : `${p.n} values`} from a file ${p.n === 1 ? 'is' : 'are'} waiting for your OK — not counted yet`,
@@ -777,6 +856,7 @@ export const en = (() => {
 
     /* ---------- Coach (coach.js) ---------- */
     coach: {
+      incomeReview: { later: 'We can review this later. Your chosen plan and budget stay as they are; any out-of-date warning still applies.' },
       // MEM-01: rules remembered across topics
       imp: {
         intro: 'You can bring in a spreadsheet saved as **CSV**, with three columns: **type** (income, bill, everyday or debt), **item** and **monthly amount**. I’ll show every value next to what you have now, and nothing changes until you say which ones to use.',
@@ -803,6 +883,17 @@ export const en = (() => {
         trace: 'read your rules',
         traceDetail: '“{rule}” — from {topic}, {date}',
         left: p => `I left out option ${p.id} (${p.name}): it breaks your rule “${p.rule}” from ${p.topic}.`,
+        leftShort: '(Option {id} is left out by your rule.)',
+      },
+      basis: { text: 'Here’s what option {id} is based on. Tap any amount to see how it’s worked out.' },
+      // COACH-01: "My coach"
+      prefs: {
+        text: 'Here’s how I coach you. Change anything; it applies in every topic from now on.',
+        saved: 'Saved. Every topic uses this from now on.',
+        summary: 'when money is short: {tradeoff}; explanations: {depth}',
+        tradeoff: { none: 'let the coach pick the smallest trade-off', postpone: 'wait for things', cheaper: 'buy a cheaper version' },
+        depth: { short: 'short', detailed: 'detailed' },
+        instead: p => `Without that preference I’d have suggested ${p.id} (${p.name}); your preference is why this is different.`,
       },
       stale: {
         plan: 'Your numbers changed after that card was shown, so I didn’t save it. Here it is again with the current numbers:',
@@ -879,12 +970,23 @@ export const en = (() => {
         reason: 'You changed who relies on your income',
         what: { ef: { family: { self: 'it’s just you', kids: 'family relies on you', sole: 'you’re the main earner at home' } } },
       },
-      suggest: {
-        purchase: ['Change the laptop budget to 1800', 'I’m still unsure', 'Compare options again'],
-        emergency: ['How can I fill it faster?', 'Make it 6 months'],
-        review: ['Honestly, the plan was too tight', 'Back to overview'],
-        tax: ['What documents are still missing?', 'Back to overview'],
-        category: ['Show the six planning areas', 'Back to overview'],
+      next: {
+        profile: 'Help me complete my financial profile',
+        profileHelp: 'I’ve opened the financial profile editor in your plan panel. Fill in the missing details there and confirm your changes; a blank amount stays unknown.',
+        purchases: 'Help me complete the purchase details',
+        recheck: 'My plan is out of date — compare the options again',
+        task: 'Help me with my due task: {title}',
+        reminders: 'Show my tasks and reminders',
+        review: 'Review my plan and this month’s spending',
+        compare: 'Compare options for my current purchases',
+        editPurchases: 'Review or edit my purchase list',
+        emergency: 'How is my emergency fund looking?',
+        tax: 'Help me prepare my taxes',
+        overview: 'Back to overview',
+        fund: 'Show my current emergency fund gap',
+        faster: 'How can I fill my emergency fund faster?',
+        documents: 'Show my tax documents and what is missing',
+        areas: 'Show the six planning areas',
       },
       backOverview: 'Back to overview',
       compareAgain: 'Compare options again',
@@ -1012,6 +1114,9 @@ export const en = (() => {
         alt: 'If you {reason}, **{id} · {name}** works too — the trade-off: {cost}.',
         notA: 'Option A (all on time) isn’t doable: the original budget is {amt} short by {month}, and I won’t dip into the emergency fund to cover it.',
         cantPick: p => `Option ${p.id} (“${p.name}”) isn’t doable on the original budget: ${p.amt} short by ${p.month}. I won’t dip into the emergency fund to cover it — pick another one:`,
+        cantFit: p => `Option ${p.id} (“${p.name}”) can’t be saved: ${p.names} can’t be paid for within the plan’s 3 years, so ${p.n > 1 ? 'they' : 'it'} would never get a buying date.`,
+        recNone: 'None of these options works on your current budget — at least one purchase can’t be paid for within 3 years. Tap “Change the budget” to remove a purchase, lower a price or give it a later date, and I’ll compare again.',
+        recNoneRule: 'Every option that fits your budget breaks one of the rules you asked me to keep. You can change the budget, or retire the rule if it no longer applies.',
         yourCall: 'It’s your call — I’ll go with whichever you choose.',
         chooseRec: 'Go with {id}', chooseAlt: 'I’d rather have {id}', editBudget: 'Change the budget',
         noneLeft: 'There are no purchases left to decide. To add one, tap “Change the budget.”',
@@ -1124,7 +1229,7 @@ export const en = (() => {
         busy:    { label: 'Work was too busy to cook', reply: 'This isn’t about willpower — it’s about time. Rather than forcing it, let’s make the plan more realistic:', steps: ['Prep 2 simple dinners every Sunday', 'Eat out at most twice a week', 'Check the effect at the next review'] },
         social:  { label: 'Lots of get-togethers with friends', reply: 'Socializing is a worthwhile expense — no need to cut it hard. Let’s give it its own place:', steps: ['Create a “Social” budget of $150', 'Move it over from Shopping', 'Give me a heads-up before you go over'], party: 'Social' },
         unaware: { label: 'I didn’t really notice', reply: 'Totally normal — most overspending is just “not noticing.” A light reminder is enough:', steps: ['Get a 1-minute spending summary every Sunday evening', 'Remind me when I eat out more than twice'] },
-        tight:   { label: 'Honestly, the plan was too tight', reply: 'Then let’s be realistic: set the food budget to what you actually spend, and see how it affects your other goals.', steps: [] },
+        tight:   { label: 'Honestly, the plan was too tight', reply: 'Then let’s be realistic: set that budget to what you actually spend, and see how it affects your other goals.', steps: [] },
         special: { label: 'Thanksgiving was a one-off', reply: 'Got it — Thanksgiving comes once a year, so there’s no need to change the plan for it. I’ll keep an eye on next month.', steps: [] },
       },
       rv: {
@@ -1308,7 +1413,7 @@ export const en = (() => {
       },
       impact: {
         allOnTime: 'All on time with the original budget: {a} → {b}', fits: 'fits', short: 'short {amt} in {month}',
-        rec: 'Recommended option: {a} → {b}',
+        rec: 'Recommended option: {a} → {b}', noRec: 'none (nothing fits)',
       },
     },
   };

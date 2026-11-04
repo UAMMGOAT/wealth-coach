@@ -11,6 +11,8 @@ import { PLAN_HORIZON_MONTHS, inspectFinancialData, lastPlanMonth } from '../leg
 import { chosenSegments } from '../legacy/segments';
 import type { Assumptions, State, TraceItem } from '../legacy/types';
 import { activeRules } from '../legacy/memory';
+import { coachOf } from '../legacy/coach-profile';
+import { basisOf } from '../legacy/basis';
 import type { ChangeInput, ToolInput, ToolName } from '../../shared/tools';
 
 export interface Card { type: string; [k: string]: unknown }
@@ -153,8 +155,18 @@ function compareView(s: State, assume: Assumptions | null) {
     assumptions: { priority_order: v.priority, rather_wait: v.urgency === 'wait' },
     months_compared: DATA.HORIZON,
     emergency_fund_target: sc.ef.target,
-    options: sc.list.map(x => optionView(x, v)),
-    recommended: { option: sc.rec.id, why: sc.rec.why, alternative: sc.rec.alt ?? null },
+    options: sc.list.map(x => {
+      // TRUST-01: what each option keeps or breaks, and what it costs compared with the recommendation
+      const b = basisOf(s, x.id, assume);
+      return { ...optionView(x, v), constraint_results: b?.checks.map(k => ({ constraint: k.label, kept: k.ok, from: k.source ?? null })) ?? [], compared_with_recommended: b?.tradeoff ?? [] };
+    }),
+    recommended: {
+      option: sc.rec.id, why: sc.rec.why, alternative: sc.rec.alt ?? null,
+      // COACH-01: set when the user's trade-off preference changed the suggestion, and what it would have been
+      by_preference: sc.rec.byPreference ?? null, without_preference: sc.rec.instead ?? null,
+      // the ranking is the same for every option, so it is still there when nothing is recommended (#92)
+      ranking_reasons: basisOf(s, sc.rec.id ?? sc.list[0].id, assume)?.ranking ?? [],
+    },
   };
 }
 
@@ -220,7 +232,7 @@ function purchaseImpact(before, after) {
   const aText = o => (o.feasible ? I.fits : $t('agent.impact.short', { amt: U.money(o.shortfall), month: U.monthLabel(o.shortfall_month) }));
   const lines = [];
   if (A0 && A1 && (A0.feasible !== A1.feasible || A0.shortfall !== A1.shortfall)) lines.push($t('agent.impact.allOnTime', { a: aText(A0), b: aText(A1) }));
-  if (before.recommended !== after.recommended) lines.push($t('agent.impact.rec', { a: before.recommended, b: after.recommended }));
+  if (before.recommended !== after.recommended) lines.push($t('agent.impact.rec', { a: before.recommended ?? I.noRec, b: after.recommended ?? I.noRec }));
   return lines;
 }
 
@@ -264,6 +276,7 @@ export const handlers: ToolHandlers = {
         debts: p.debts.filter(d => d.months > 0).map(d => ({ name: d.name, monthly: d.monthly, months_left: d.months, ends: U.addMonths(DATA.START, d.months) })),
         goals: { education_target: s.cats.edu.target ?? null, retirement_age: s.cats.retire.age ?? null },
         your_rules: yourRules(s),
+        coach_profile: { when_money_is_short: coachOf(s).tradeoff ?? 'no preference', explanation_depth: coachOf(s).depth },
         confirmed_plan: s.plan
           ? {
             option: s.plan.scenario, name: s.plan.name, schedule: Engine.replan(s).items.map(i => ({ name: i.name, month: i.month, price: i.price })),
@@ -356,7 +369,10 @@ export const handlers: ToolHandlers = {
     }
     if (!x.feasible) {
       const ok = view.options.filter(o => o.feasible).map(o => o.option).join(', ');
-      throw new ToolError(`Option ${x.option} can’t be chosen: it falls short by ${U.money(x.shortfall)} in ${x.shortfall_month}. Feasible options: ${ok}.`);
+      const why = x.shortfall > 0
+        ? `it falls short by ${U.money(x.shortfall)} in ${x.shortfall_month}`
+        : `${x.schedule.filter(i => i.month == null).map(i => i.name).join(', ')} can’t be paid for within ${PLAN_HORIZON_MONTHS} months`;
+      throw new ToolError(`Option ${x.option} can’t be chosen: ${why}. Feasible options: ${ok || 'none — the user needs to change the budget or the purchases'}.`);
     }
     return {
       result: { option: x, saved: false, shown_to_user: 'The cash-flow chart and a confirmation card. Nothing is saved until the user clicks Confirm & save.' },
