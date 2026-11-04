@@ -1405,6 +1405,9 @@ export const en = (() => {
         price: '{name} budget', month: 'When to buy {name}', saving: 'Monthly saving: {name}',
         efMonths: 'Emergency fund size', months: p => pl(p.n, 'month'),
         monthly: '{name}: monthly cost after buying', debt: '{name}: monthly payment',
+        // #84
+        name: '{icon} Name', flexible: '{name}: date can move', flexibleYes: 'yes, any time is fine', flexibleNo: 'no, by the month set',
+        onList: 'on the list', removed: 'removed (its open tasks are closed)',
       },
       // #51: a card that fills in missing data
       fill: {

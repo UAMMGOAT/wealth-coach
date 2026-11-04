@@ -13,6 +13,7 @@ import type { Assumptions, State, TraceItem } from '../legacy/types';
 import { activeRules } from '../legacy/memory';
 import { coachOf } from '../legacy/coach-profile';
 import { basisOf } from '../legacy/basis';
+import { impactOf, newWish, wishSummary, withAll } from '../legacy/wishes';
 import type { ChangeInput, ToolInput, ToolName } from '../../shared/tools';
 
 export interface Card { type: string; [k: string]: unknown }
@@ -183,6 +184,12 @@ function optionsBrief(s: State, assume: Assumptions | null) {
 /* ---------- 改动：模型的参数 → engine 的 applyChanges ---------- */
 const ALLOC_KEY = { emergency_fund: 'ef', education: 'edu', retirement: 'retire' } as const;
 
+function checkMonth(month: string) {
+  if (U.monthDiff(DATA.START, month) < 0) throw new ToolError(`Plans start in ${DATA.START}; pick that month or later.`);
+  // The engine only plans PLAN_HORIZON_MONTHS ahead and treats later months as invalid data
+  if (month > lastPlanMonth()) throw new ToolError(`Plans cover ${PLAN_HORIZON_MONTHS} months, up to ${lastPlanMonth()}; pick that month or earlier.`);
+}
+
 function toOp(c: ChangeInput, s: State) {
   const C = $t('agent.change');
   switch (c.field) {
@@ -193,9 +200,7 @@ function toOp(c: ChangeInput, s: State) {
     }
     case 'purchase_month': {
       const it = activePurchase(s, c.purchase_id);
-      if (U.monthDiff(DATA.START, c.month) < 0) throw new ToolError(`Plans start in ${DATA.START}; pick that month or later.`);
-      // The engine only plans PLAN_HORIZON_MONTHS ahead and treats later months as invalid data
-      if (c.month > lastPlanMonth()) throw new ToolError(`Plans cover ${PLAN_HORIZON_MONTHS} months, up to ${lastPlanMonth()}; pick that month or earlier.`);
+      checkMonth(c.month);
       return { op: 'purchase', id: it.id, key: 'wantBy', to: c.month, from: null, fromText: U.monthLabel(it.wantBy), toText: U.monthLabel(c.month), label: $t('agent.change.month', { name: it.name }) };
     }
     case 'monthly_saving': {
@@ -206,6 +211,38 @@ function toOp(c: ChangeInput, s: State) {
       const d = s.profile.daily.find(x => x.id === c.spending_id);
       if (!d) throw new ToolError(`Unknown spending_id "${c.spending_id}". Everyday spending: ${s.profile.daily.map(x => `"${x.id}" (${x.name})`).join(', ')}.`);
       return { op: 'daily', id: d.id, to: Math.round(c.amount), from: d.amount, label: $t('coach.rv.budgetOf', { name: d.name }) };
+    }
+    // #84: purchase wishes and long-term goals. Same card and confirmation as every other change (GOV-01).
+    case 'purchase_name': {
+      const it = activePurchase(s, c.purchase_id), name = U.cap(c.name.trim());
+      return { op: 'purchase', id: it.id, key: 'name', to: name, from: it.name, fromText: it.name, toText: name, label: $t('agent.change.name', { icon: it.icon }) };
+    }
+    case 'purchase_flexible': {
+      const it = activePurchase(s, c.purchase_id), txt = (f: boolean) => (f ? C.flexibleYes : C.flexibleNo);
+      return { op: 'purchase', id: it.id, key: 'flexible', to: c.flexible, from: !!it.flexible, fromText: txt(!!it.flexible), toText: txt(c.flexible), label: $t('agent.change.flexible', { name: it.name }) };
+    }
+    case 'add_purchase': {
+      if (!(c.amount >= 1)) throw new ToolError('add_purchase needs a price (amount) of at least 1.');
+      const low = c.name.trim().toLowerCase();
+      const dup = Engine.active(s).find(p => p.name.toLowerCase() === low);
+      if (dup) throw new ToolError(`"${dup.name}" is already on the list as purchase_id "${dup.id}"; change it instead of adding it again.`);
+      if (c.month) checkMonth(c.month);
+      const item = newWish(s, { name: c.name, price: Math.round(c.amount), wantBy: c.month ?? null, monthly: c.monthly_cost != null ? Math.round(c.monthly_cost) : undefined });
+      return { op: 'wish-add', item, label: `${item.icon} ${item.name}`, from: null, fromText: $t('wish.notOnList'), toText: wishSummary(item) };
+    }
+    case 'remove_purchase': {
+      const it = activePurchase(s, c.purchase_id);
+      return { op: 'wish-drop', id: it.id, label: `${it.icon} ${it.name}`, from: null, fromText: C.onList, toText: C.removed };
+    }
+    case 'education_target': {
+      if (s.profile.kidAge == null) throw new ToolError('There is no child in the profile, so there is no education goal to set.');
+      const to = c.amount >= 1 ? Math.round(c.amount) : null;
+      return { op: 'goal', cat: 'edu', key: 'target', to, from: s.cats.edu?.target ?? null, label: $t('wish.label.eduTarget') };
+    }
+    case 'retirement_age': {
+      if (!(c.age > s.user.age)) throw new ToolError(`The retirement age has to be later than the user's age now (${s.user.age}).`);
+      const was = s.cats.retire?.age ?? null;
+      return { op: 'goal', cat: 'retire', key: 'age', to: c.age, from: was, fromText: was == null ? null : String(was), toText: String(c.age), label: $t('wish.label.retireAge') };
     }
     case 'purchase_monthly_cost': {
       const it = activePurchase(s, c.purchase_id);
@@ -328,7 +365,7 @@ export const handlers: ToolHandlers = {
 
   preview_change(input, { state: s, assume }) {
     const ops = input.changes.map(c => toOp(c, s));
-    const clone = Engine.withChanges(s, ops);
+    const clone = withAll(s, ops);
     // filling in missing data (#51): there is nothing to compare against yet; say whether the data is complete after
     if (!ready(s)) {
       return {
@@ -348,7 +385,7 @@ export const handlers: ToolHandlers = {
     return {
       result: {
         changes: ops.map(changeView),
-        impact: Engine.preview(s, ops),
+        impact: impactOf(s, ops),
         before: summary(s),
         after: summary(clone),
         saved: false,
@@ -386,7 +423,7 @@ export const handlers: ToolHandlers = {
 
   propose_change(input, { state: s, assume }) {
     const ops = input.changes.map(c => toOp(c, s));
-    const clone = Engine.withChanges(s, ops);
+    const clone = withAll(s, ops);
     // filling in missing data (#51): the card can be applied even though the data is incomplete now
     if (!ready(s)) {
       const done = ready(clone);
@@ -398,7 +435,7 @@ export const handlers: ToolHandlers = {
         cards: [{ type: 'adjust', title: input.title, changes: ops, impact, group: 'ai', fills: true }],
       };
     }
-    const impact = [...Engine.preview(s, ops), ...purchaseImpact(optionsBrief(s, assume), optionsBrief(clone, assume))];
+    const impact = [...impactOf(s, ops), ...purchaseImpact(optionsBrief(s, assume), optionsBrief(clone, assume))];
     return {
       result: { changes: ops.map(changeView), impact, saved: false, shown_to_user: 'A card with the changes and their impact. Nothing changes until the user clicks Confirm changes.' },
       trace: { k: 'plan', label: TR().propose, detail: input.title },

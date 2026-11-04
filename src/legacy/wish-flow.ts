@@ -5,7 +5,7 @@
 import { $t } from './i18n';
 import { U } from './util';
 import { Store } from './store';
-import { impactOf, newWish, parseWish, type Change } from './wishes';
+import { impactOf, newWish, parseWish, wishSummary, type Change } from './wishes';
 import type { Purchase, Thread } from './types';
 
 type Post = (tid: string, m: Record<string, unknown> | Record<string, unknown>[]) => Promise<unknown>;
@@ -20,8 +20,7 @@ export function makeWishFlow({ post, existing }: Deps) {
     const s = Store.s, low = w.name.toLowerCase();
     if (existing(w.name) || s.purchases.some(p => p.status !== 'dropped' && (p.name.toLowerCase().includes(low) || low.includes(p.name.toLowerCase())))) return false;
     const item = newWish(s, w), W = $t('wish');
-    const what = [U.money(item.price), item.flexible ? W.flexible : $t('wish.by', { month: U.monthLabel(item.wantBy) }), item.monthly ? $t('wish.then', { amt: U.money(item.monthly) }) : ''].filter(Boolean).join(' · ');
-    const changes: Change[] = [{ op: 'wish-add', item, label: `${item.icon} ${item.name}`, fromText: W.notOnList, toText: what }];
+    const changes: Change[] = [{ op: 'wish-add', item, label: `${item.icon} ${item.name}`, fromText: W.notOnList, toText: wishSummary(item) }];
     post(t.id, {
       text: $t('wish.ask', { name: item.name }) + (item.flexible ? '\n' + $t('wish.noMonth', { month: U.monthLabel(item.wantBy) }) : ''),
       card: { type: 'adjust', group: 'wish', title: W.title, okLabel: W.ok, changes, impact: impactOf(s, changes) },
