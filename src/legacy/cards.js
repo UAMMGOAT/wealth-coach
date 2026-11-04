@@ -11,6 +11,7 @@ import { Store } from './store';
 import { isStaleCard } from './state-guard';
 import { RULES, activeRules, ruleFor } from './memory';
 import { coachOf } from './coach-profile';
+import { basisOf } from './basis';
 import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
 import { SEGMENT_IDS, SEGMENTS, chosenSegments } from './segments';
 import { Charts } from './charts';
@@ -165,7 +166,7 @@ export const Cards = (() => {
         <div class="sc-spark" data-tip="${U.esc($t('card.sc.sparkTip', { min: M(x.efMin), done: Engine.doneText(x.efTargetMonth) }))}" tabindex="0">${Charts.spark(x.series.slice(0, H).map(v => v.ef), e.target, yMax, { aria: $t('card.sc.sparkAria', { id: x.id }) })}<span>${SC.spark}</span></div>
         <ul class="sc-pros">${x.pros.map(p => `<li>${U.esc(p)}</li>`).join('')}</ul>
         ${x.cons.length ? `<ul class="sc-cons">${Engine.consOf(x, s.profile, fmt).map(p => `<li>${p}</li>`).join('')}</ul>` : ''}
-        <div class="sc-act">${pick}</div>
+        <div class="sc-act">${pick}${btn(SC.basisBtn, A(t, m, 'basis', x.id), 'btn-sm btn-ghost sc-why')}</div>
       </div>`;
     }).join('');
     return `<div class="card card-wide">${head('🧮', SC.title, $t('card.sc.horizon', { n: H }))}
@@ -204,6 +205,22 @@ export const Cards = (() => {
       </fieldset>
       <div class="pref-g"><div class="pref-l">${P.rulesQ}</div><ul class="rules rules-card">${rules}</ul></div>
       <p class="fine">${P.fine}</p>
+    </div>`;
+  };
+
+  // TRUST-01: what one option is based on, and how it compares with the recommendation
+  R.basis = (c, t, m) => {
+    const x = basisOf(Store.s, c.sc, c.assume), BC = $t('card.basis');
+    if (!x) return '';
+    const cx = cxOf(c, t, m), mark = ok => (ok ? '<span class="ok">✓</span>' : '<span class="no">✕</span>');
+    const ul = (items, cls = '') => `<ul class="basis-l${cls}">${items.join('')}</ul>`;
+    return `<div class="card card-basis">${head('🔎', $t('card.basis.title', { id: x.option }), x.recommended ? BC.rec : BC.notRec)}
+      <h5>${BC.facts}</h5>${ul(x.facts.map(f => `<li><span>${U.esc(f.label)}</span><b>${N(f.value, f.ref, cx)}</b></li>`), ' basis-facts')}
+      <h5>${BC.checks}</h5>${ul(x.checks.map(k => `<li>${mark(k.ok)} <span>${U.esc(k.label)}</span>${k.source ? ` <em>${U.esc(k.source)}</em>` : ''}</li>`))}
+      ${x.tradeoff.length ? `<h5>${$t('card.basis.tradeoff', { id: Engine.scenarios(Engine.withAssumptions(Store.s, c.assume)).rec.id })}</h5>${ul(x.tradeoff.map(l => `<li>${U.esc(l)}</li>`))}` : ''}
+      <h5>${BC.ranking}</h5>${ul(x.ranking.map(l => `<li>${U.md(l)}</li>`))}
+      <details><summary>${BC.assumptions} · ${BC.limits}</summary>${ul([...x.assumptions, ...x.limitations].map(l => `<li>${U.esc(l)}</li>`))}</details>
+      <p class="fine">${$t('card.basis.asOf', { date: U.fmtDate(x.asOf), engine: x.engineVersion })}</p>
     </div>`;
   };
 

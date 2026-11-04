@@ -12,6 +12,7 @@ import { chosenSegments } from '../legacy/segments';
 import type { Assumptions, State, TraceItem } from '../legacy/types';
 import { activeRules } from '../legacy/memory';
 import { coachOf } from '../legacy/coach-profile';
+import { basisOf } from '../legacy/basis';
 import type { ChangeInput, ToolInput, ToolName } from '../../shared/tools';
 
 export interface Card { type: string; [k: string]: unknown }
@@ -154,11 +155,17 @@ function compareView(s: State, assume: Assumptions | null) {
     assumptions: { priority_order: v.priority, rather_wait: v.urgency === 'wait' },
     months_compared: DATA.HORIZON,
     emergency_fund_target: sc.ef.target,
-    options: sc.list.map(x => optionView(x, v)),
+    options: sc.list.map(x => {
+      // TRUST-01: what each option keeps or breaks, and what it costs compared with the recommendation
+      const b = basisOf(s, x.id, assume);
+      return { ...optionView(x, v), constraint_results: b?.checks.map(k => ({ constraint: k.label, kept: k.ok, from: k.source ?? null })) ?? [], compared_with_recommended: b?.tradeoff ?? [] };
+    }),
     recommended: {
       option: sc.rec.id, why: sc.rec.why, alternative: sc.rec.alt ?? null,
       // COACH-01: set when the user's trade-off preference changed the suggestion, and what it would have been
       by_preference: sc.rec.byPreference ?? null, without_preference: sc.rec.instead ?? null,
+      // the ranking is the same for every option, so it is still there when nothing is recommended (#92)
+      ranking_reasons: basisOf(s, sc.rec.id ?? sc.list[0].id, assume)?.ranking ?? [],
     },
   };
 }
