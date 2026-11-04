@@ -43,7 +43,9 @@ function robotTask(): Task {
 describe('the tool input', () => {
   it('each new change says what it needs', () => {
     const bad = (c: object) => parseToolInput('propose_change', { title: 'x', changes: [c] });
-    expect('error' in bad({ field: 'add_purchase', amount: 500 }) && bad({ field: 'add_purchase', amount: 500 }).error).toMatch(/name/);
+    const noName = bad({ field: 'add_purchase', amount: 500 });
+    expect(noName.ok).toBe(false);
+    expect('error' in noName && noName.error).toMatch(/name/);
     expect('error' in bad({ field: 'add_purchase', name: 'Bike' })).toBe(true);
     expect('error' in bad({ field: 'remove_purchase' })).toBe(true);
     expect('error' in bad({ field: 'purchase_flexible', purchase_id: 'trip' })).toBe(true);
