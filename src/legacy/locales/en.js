@@ -559,6 +559,19 @@ export const en = (() => {
         on: 'On', off: 'Off',
         fine: 'These only change what I suggest first and how much I explain. The numbers stay the same for everyone with the same finances.',
       },
+      incomeReview: {
+        title: 'Your income changed — review the impact',
+        trigger: 'Triggered by your confirmed monthly income update: {before} → {after}.',
+        impact: 'Impact when this update was confirmed',
+        noImpact: 'Your current allocations and purchase dates have not changed.',
+        stale: 'Your numbers have changed again since this review was created. The actions below use your latest details.',
+        confirm: 'This card has not changed your chosen plan or moved money. Compare or review first; a new plan or budget is saved only after you confirm it.',
+        compare: 'Compare current purchase options',
+        review: 'Review my monthly budget',
+        later: 'Later',
+        deferred: 'Left for later. Your chosen plan and budget were not changed.',
+        opened: 'Opened for review. No new plan or budget was adopted by this card.',
+      },
       // NUM-02: at most three numbers to check first in a review
       keyChecks: {
         title: 'Check these first', asOf: 'As of {date}', reached: 'Reached', was: '(was {was})',
@@ -843,6 +856,7 @@ export const en = (() => {
 
     /* ---------- Coach (coach.js) ---------- */
     coach: {
+      incomeReview: { later: 'We can review this later. Your chosen plan and budget stay as they are; any out-of-date warning still applies.' },
       // MEM-01: rules remembered across topics
       imp: {
         intro: 'You can bring in a spreadsheet saved as **CSV**, with three columns: **type** (income, bill, everyday or debt), **item** and **monthly amount**. I’ll show every value next to what you have now, and nothing changes until you say which ones to use.',
