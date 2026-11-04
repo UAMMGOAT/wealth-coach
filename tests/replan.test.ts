@@ -118,6 +118,27 @@ describe('in the app', () => {
     expect(Engine.cashflow(Store.s.profile).free).toBe(after);
   });
 
+  it('with no overspending, the tight-plan reply proposes no budget increase', async () => {
+    setup();
+    Store.set(s => {
+      s.threads.review = DATA.newThread('review');
+      s.threadOrder.push('review');
+      s.active = 'review';
+      s.profile.daily.forEach(d => { d.amount = DATA.REVIEW.actual[d.id] ?? d.amount; });
+    });
+    const before = structuredClone(Store.s.profile);
+    Coach.act('review', 'obst', 'tight');
+    await Coach.post('review', []);
+    const messages = Store.s.threads.review.messages;
+    expect(messages.at(-2).text).toBe($t('coach.rv.noIncrease'));
+    const proposal = messages.at(-1);
+    expect(proposal.card.changes).toEqual([]);
+    expect(proposal.card.impact).toEqual([]);
+    Coach.cardOp({ dataset: { t: 'review', m: proposal.id, op: 'adjust-ok' } });
+    await Coach.post('review', []);
+    expect(Store.s.profile).toEqual(before);
+  });
+
   it('income drops → plan marked out of date, logged, and the user is asked to compare again; a new confirmation replaces it', async () => {
     setup();
     await confirmViaCard('D');

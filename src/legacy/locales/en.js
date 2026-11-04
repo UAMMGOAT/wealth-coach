@@ -1233,6 +1233,7 @@ export const en = (() => {
         special: { label: 'Thanksgiving was a one-off', reply: 'Got it — Thanksgiving comes once a year, so there’s no need to change the plan for it. I’ll keep an eye on next month.', steps: [] },
       },
       rv: {
+        noIncrease: 'No category is over its budget in this review, so there is no budget to raise. Keep the current amounts and check again at the next review.',
         checks: p => `Before anything else, ${p.n === 1 ? 'one number is' : `${p.n} numbers are`} worth a quick check:`,
         logDetail: p => `${pl(p.n, 'expectation')} from your last confirmed plan, checked against today’s numbers`,
         logOk: 'First, the plan you confirmed: today’s numbers still give the same forecast as when you decided.',

@@ -1109,7 +1109,7 @@ export const Coach = (() => {
       return { op: 'daily', id, to, label: $t('coach.rv.budgetOf', { name: d.name }), from: d.amount };
     });
     post(t.id, [
-      { text: o.reply, stage: 4 },
+      { text: k === 'tight' && (!top || top.over <= 0) ? $t('coach.rv.noIncrease') : o.reply, stage: 4 },
       { card: { type: 'adjust', title: changes.length ? $t('card.adjust.title') : $t('coach.rv.next'), changes, impact: changes.length ? Engine.preview(s, changes) : [], extra: o.steps, group: 'review', weekly: !!o.weekly, okLabel: changes.length ? $t('card.adjust.ok') : $t('coach.rv.okThis') }, stage: 5, status: 'waiting' },
     ]);
   }
