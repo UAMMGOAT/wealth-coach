@@ -9,6 +9,7 @@ import { Store } from '../legacy/store';
 import { Coach } from '../legacy/coach';
 import { stampCard } from '../legacy/state-guard';
 import { fingerprint } from '../legacy/calc-ref';
+import { memoryContext } from '../legacy/memory';
 import type { Assumptions, State, Thread } from '../legacy/types';
 import { LIMITS, type CoachStatus, type TextBlock } from '../../shared/coach-api';
 import { isToolName, parseToolInput } from '../../shared/tools';
@@ -63,7 +64,11 @@ export const Agent = (() => {
   interface TurnCtx { assume: Assumptions | null; snap: State }
   const changedSince = (snap: State) => (['sc', 'ef'] as const).some(f => fingerprint(f, snap) !== fingerprint(f, Store.s));
 
+  class ExpiredMemoryContext extends Error {}
+  const memoryCurrent = (snap: State) => memoryContext(snap) === memoryContext(Store.s);
+
   function execute(name: string, raw: unknown, ctx: TurnCtx): Executed {
+    if (!memoryCurrent(ctx.snap)) throw new ExpiredMemoryContext();
     if (!isToolName(name)) return { content: `Error: there is no tool called "${name}".`, isError: true };
     const parsed = parseToolInput(name, raw);
     if ('error' in parsed) return { content: `Error: invalid input for ${name}.\n${parsed.error}`, isError: true };
@@ -90,6 +95,7 @@ export const Agent = (() => {
 
   // 回答、卡片和对话在同一次 Store.set 里写进去：中途刷新也不会出现“模型说了、页面没显示”
   function present(tid: string, r: TurnResult, assume: Assumptions | null, snap: State) {
+    if (!memoryCurrent(snap)) return;
     const trace = r.outcomes.flatMap(o => (o.trace ? [o.trace] : []));
     const choices = [...r.outcomes].reverse().find(o => o.choices)?.choices;
     const cards = unique(r.outcomes.flatMap(o => o.cards || []));
@@ -127,25 +133,31 @@ export const Agent = (() => {
 
   /** 交给模型回答；返回 false 表示失败了，调用方退回规则流程 */
   function ask(tid: string, text: string): Promise<boolean> {
+    const requestedContext = memoryContext(Store.s);
     return enqueue(tid, async () => {
       const t = Store.s.threads[tid];
-      if (!t) return true;
+      if (!t || requestedContext !== memoryContext(Store.s)) return true;
       const ctx: TurnCtx = { assume: (t.ctx.aiAssume as Assumptions | undefined) ?? null, snap: structuredClone(Store.s) };
       Store.set(s => { s.threads[tid].typing = true; });
       try {
         // 给这一轮留出余地：最多十几条消息、几十 KB 的工具结果
         const history = trimHistory(t.llm || [], LIMITS.messages - 16, LIMITS.bodyBytes * 0.6);
         const r = await runTurn(history, [contextLine(t), { type: 'text', text }], {
-          call: msgs => callCoach(msgs),
+          call: msgs => {
+            if (!memoryCurrent(ctx.snap)) throw new ExpiredMemoryContext();
+            return callCoach(msgs);
+          },
           exec: (name, input) => execute(name, input, ctx),
         }, status.maxToolRounds);
         if (r.verdict !== 'ok') console.warn(`[agent] number check: ${r.verdict}`, r.unknown);
+        if (!memoryCurrent(ctx.snap)) { Store.set(s => { s.threads[tid].typing = false; }); return true; }
         present(tid, r, ctx.assume, ctx.snap);
         const open = [...r.outcomes].reverse().find(o => o.open)?.open;
-        if (open) { await U.wait(400); Coach.open(open); }
+        if (open) { await U.wait(400); if (memoryCurrent(ctx.snap)) Coach.open(open); }
         return true;
       } catch (e) {
         Store.set(s => { s.threads[tid].typing = false; });
+        if (!memoryCurrent(ctx.snap) || e instanceof ExpiredMemoryContext) return true;
         const why = e instanceof CoachApiError ? e.reason : e instanceof LoopError ? 'loop' : 'upstream';
         console.warn('[agent] falling back to the rule-based coach:', e);
         await Coach.post(tid, { role: 'note', text: $t('agent.fallback', { why: $t(`agent.why.${why}`) }) });
@@ -157,8 +169,10 @@ export const Agent = (() => {
   /** 用户点了 AI 贴的卡片：记进这个事项的对话，下一轮模型就知道 */
   function event<E extends AgentEvent>(tid: string, e: E, p?: Parameters<(typeof EVENTS)[E]>[0]) {
     if (!Store.s.threads[tid]?.llm?.length) return;
+    const context = memoryContext(Store.s);
     const text = `[app] ${(EVENTS[e] as (x: unknown) => string)(p)}`;
     enqueue(tid, async () => {
+      if (context !== memoryContext(Store.s)) return;
       Store.set(s => { const th = s.threads[tid]; th.llm = appendUser(th.llm, [{ type: 'text', text }]); });
     });
   }

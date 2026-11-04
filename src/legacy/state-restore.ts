@@ -45,6 +45,10 @@ export function restoreState(raw: string | null): { state: State; notice: Restor
     if (!Array.isArray(s.imports)) s.imports = [];       // DOC-01: pending values read from files
     if (s.segments && !Array.isArray(s.segments.ids)) s.segments = null;   // SEG-01: optional; a broken choice means "not picked"
     if (!Array.isArray(s.memories)) s.memories = [];     // MEM-01: confirmed rules
+    if (typeof s.memoryOwnerId !== 'string' || !s.memoryOwnerId) s.memoryOwnerId = crypto.randomUUID();
+    if (!Number.isSafeInteger(s.memoryRevision) || s.memoryRevision < 0) s.memoryRevision = 0;
+    s.memories = s.memories.filter(m => m && typeof m === 'object');
+    s.memories.forEach(m => { m.ownerId ??= s.memoryOwnerId; });
     Object.values(s.threads).forEach(t => { t.typing = false; });
     return { state: s, notice: migrated ? 'migrated' : null };
   } catch {

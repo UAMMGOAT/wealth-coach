@@ -26,7 +26,8 @@ import { markPlanHealth } from './plan-health';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
 import { canLoadSample, loadStarterSample } from './samples';
-import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory';
+import { activeRules, ruleFor, memoryContext } from './memory';
+import { makeMemoryFlow } from './memory-flow';
 import { purchasePlanTasks } from './plan-tasks';
 import { keyChecks } from './key-checks';
 import { makeImportFlow } from './import-flow';
@@ -73,6 +74,10 @@ export const Coach = (() => {
         if (role === 'coach') {
           Store.set(s => { s.threads[tid].typing = true; });
           await U.wait(delay(m));
+        }
+        if (m.memoryContext && m.memoryContext !== memoryContext(S())) {
+          Store.set(s => { s.threads[tid].typing = false; });
+          continue;
         }
         Store.set(s => {
           const t = s.threads[tid];
@@ -181,7 +186,7 @@ export const Coach = (() => {
   function act(tid, a, arg) {
     const t = T(tid);
     // the model's answer buttons go back to the model, which can ask for missing data (#51); everything else waits for it
-    if (!(a === 'ai' && Agent.enabled()) && needsInfo(tid)) return;
+    if (!a.startsWith('mem_') && !(a === 'ai' && Agent.enabled()) && needsInfo(tid)) return;
     if (GLOBAL[a]) return GLOBAL[a](t, arg);
     const f = flowOf(t);
     if (f.act) f.act(t, a, arg);
@@ -213,7 +218,7 @@ export const Coach = (() => {
     if (c.type === 'scenarios' || c.type === 'purchases' || (c.type === 'confirm' && c.what === 'purchase')) return PU;
     if (c.type === 'confirm' && c.what === 'ef') return EF;
     if (c.type === 'segments') return SEG;
-    if (c.type === 'memory') return MEM;
+    if (c.type === 'memory' || c.type === 'memory-list') return MEM;
     if (c.type === 'import') return IMP;
     return flowOf(t);
   }
@@ -244,15 +249,9 @@ export const Coach = (() => {
       recheckSoon({ reason: $t('coach.seg.reason') });
     },
     // MEM-01: offer to remember a rule for every topic; it's only kept if the user confirms the card
-    mem_offer: (t, key) => {
-      if (ruleFor(S(), key)) return post(t.id, { text: $t('coach.mem.already', { rule: $t(`memory.rule.${key}`) }) });
-      post(t.id, { text: $t('coach.mem.offer'), card: { type: 'memory', key } });
-    },
-    mem_retire: (t, key) => {
-      let done = false;
-      Store.set(s => { done = retireRule(s, key); });
-      if (done) post(t.id, { text: $t('coach.mem.retired', { rule: $t(`memory.rule.${key}`) }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
-    },
+    mem_offer: (t, key) => MEM.offer(t, key),
+    mem_retire: (t, key) => MEM.offer(t, key, 'disable'),
+    mem_manage: t => MEM.manage(t),
     profile: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.profile.detail') }],
       text: $t('coach.profile.text'), card: { type: 'profile' } }),
     strategy: t => post(t.id, { trace: [{ k: 'read', label: TR.readGoals, detail: $t('coach.strategy.detail') }],
@@ -572,20 +571,7 @@ export const Coach = (() => {
   const IMP = makeImportFlow({ post, recheckSoon });
   const WISH = makeWishFlow({ post, existing: txt => matchItem(S(), txt) });
 
-  const MEM = {
-    card(t, m, op) {
-      const c = m.card;
-      if (c.done || !RULES[c.key]) return;
-      if (op === 'mem-no') { Store.set(() => { c.done = 'skipped'; }); return post(t.id, { text: $t('coach.mem.skipped') }); }
-      if (op !== 'mem-ok') return;
-      Store.set(s => { rememberRule(s, c.key, { thread: t.kind, message: m.id }); c.done = 'confirmed'; });
-      Agent.event(t.id, 'remembered', { rule: $t(`memory.rule.${c.key}`) });
-      post(t.id, { text: $t('coach.mem.saved', { rule: $t(`memory.rule.${c.key}`) }) });
-      // a saved plan that now breaks the rule: say so, the user decides (nothing is changed for them)
-      const s = S(), x = s.plan && inspectFinancialData(s).status === 'ready' ? Engine.scenarios(s)?.list.find(v => v.id === s.plan.scenario) : null;
-      if (x?.excludedBy) post(t.id, { text: $t('coach.mem.planBreaks', { id: s.plan.scenario }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] });
-    },
-  };
+  const MEM = makeMemoryFlow({ post, recheckSoon });
 
   /* =================== 多项购买 =================== */
   function focusLine(it) {

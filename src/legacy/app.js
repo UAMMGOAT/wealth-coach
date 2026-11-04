@@ -257,6 +257,7 @@ export const App = (() => {
       U.toast($t('app.decor.placed', { icon: d.icon, name: d.name }));
     },
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
+    'memory-manage': () => { Coach.switchTo('overview'); showTab('coach'); Coach.act('overview', 'mem_manage'); },
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
     'wish-edit': () => { UI.wishEdit = !UI.wishEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },

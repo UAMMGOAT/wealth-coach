@@ -132,6 +132,8 @@ export const DATA = (() => {
       decisions: [],
       imports: [],
       memories: [],
+      memoryOwnerId: crypto.randomUUID(),
+      memoryRevision: 0,
       onboarded: false,
       points: 30,
       pointsLog: [{ at: NOW.toISOString(), reason: I.welcome, delta: 30 }],

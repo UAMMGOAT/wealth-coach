@@ -372,13 +372,15 @@ export const Engine = (() => {
       if (!s.plan) out.push({ lv: 'warn', text: $t('engine.chk.noPlan', { n: act.length, total: M(U.sum(act, x => x.price)) }), kind: 'purchase' });
       else {
         const re = replan(s);
+        const rule = ruleExcluding(s, s.plan.scenario);
+        if (rule) out.push({ lv: 'warn', text: $t('plan.why.rule', { rule: $t(`memory.rule.${rule.key}`) }), kind: 'purchase' });
         const moved = re.items.filter(x => s.plan.sched[x.id] !== undefined && x.m !== s.plan.sched[x.id]);
         const added = re.items.filter(x => s.plan.sched[x.id] === undefined);
         const how = x => $t(x.m == null ? 'engine.chk.cant' : x.m > s.plan.sched[x.id] ? 'engine.chk.later' : 'engine.chk.earlier', { name: x.name, month: U.monthLabel(x.month) });
         // 已确认的方案按最新数据会挪用周转底线（例如实际花得比计划多）：不能再说“按计划进行”
         if (re.short > 0) out.push({ lv: 'risk', text: $t('engine.chk.belowBuffer', { id: s.plan.scenario, amt: M(re.short), month: U.monthLabel(re.shortMonth) }), kind: 'purchase' });
         if (moved.length) out.push({ lv: 'warn', text: $t('engine.chk.moved', { list: moved.map(how).join($t('fmt.semi')) }), kind: 'purchase' });
-        else if (!re.short) out.push({ lv: 'ok', text: $t('engine.chk.onTrack', { id: s.plan.scenario }), kind: 'purchase' });
+        else if (!re.short && !rule) out.push({ lv: 'ok', text: $t('engine.chk.onTrack', { id: s.plan.scenario }), kind: 'purchase' });
         if (added.length) out.push({ lv: 'warn', text: $t('engine.chk.added', { names: U.list(added.map(x => x.name)) }), kind: 'purchase' });
       }
     }

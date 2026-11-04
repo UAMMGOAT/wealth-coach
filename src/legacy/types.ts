@@ -217,6 +217,8 @@ export interface State {
   segments?: SegmentChoice | null;
   /** Confirmed memories (MEM-01): rules the user confirmed in one topic, read by every topic. Missing in older saves. */
   memories?: Memory[];
+  memoryOwnerId?: string;
+  memoryRevision?: number;
   /** Values read from files, pending until the user confirms each one (DOC-01). Never used in calculations. */
   imports?: ImportBatch[];
 }
