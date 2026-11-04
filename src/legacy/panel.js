@@ -11,8 +11,11 @@ import { UI } from './app';
 import { CalcUI } from './calc-ui';
 import { refMaker } from './calc-ref';
 import { inspectProfile, inspectFinancialData } from './data-contract';
+import { pendingFacts } from './doc-import';
 import { chosenSegments, splitModules } from './segments';
 import { CGEB, cgebEstimate } from './benefits';
+import { activeRules } from './memory';
+import { draftChanges, draftLabel as wishLabel, draftValue, impactOf, withAll } from './wishes';
 
 export const Panel = (() => {
   const M = n => U.money(n);
@@ -25,11 +28,13 @@ export const Panel = (() => {
     const p = s.profile, ready = inspectProfile(p).status === 'ready';
     const cf = ready ? Engine.cashflow(p) : { income: null, spend: null, free: null, fixed: null, daily: null, debt: null };
     const a = p.accounts, N = p.accountNames, PR = $t('panel.profile');
+    const waiting = pendingFacts(s).length;   // DOC-01: read from a file, not confirmed, so not in any number below
     const mk = live && ready ? refMaker(s) : () => null;
     const amt = (v, key) => CalcUI.money(v, mk(key));
     const acct = k => (live ? CalcUI.fact(s, `profile.accounts.${k}`, a[k]) : M(a[k]));
     return `<section class="sec" data-k="sec-profile">
-      <div class="sec-h"><h3>${PR.title}</h3><button type="button" class="link" data-action="profile-edit">${UI.profileEdit ? PR.done : PR.edit}</button></div>
+      <div class="sec-h"><h3>${PR.title}</h3><div class="sec-acts"><button type="button" class="link" data-action="import">${PR.import}</button><button type="button" class="link" data-action="profile-edit">${UI.profileEdit ? PR.done : PR.edit}</button></div></div>
+      ${waiting ? `<button type="button" class="link small imp-waiting" data-action="open" data-kind="overview">${PR.waiting({ n: waiting })}</button>` : ''}
       <div class="tiles">
         <div class="tile"><span>${PR.income}</span><b>${amt(cf.income, 'cf.income')}</b></div>
         <div class="tile"><span>${PR.spend}</span><b>${amt(cf.spend, 'cf.spend')}</b></div>
@@ -55,21 +60,46 @@ export const Panel = (() => {
     </div>`;
   }
 
+  /* #98: the confirmed plan can change the split for its first months (option D saves less into the emergency
+   * fund and sends the difference to purchases). Returns this month's amounts by item key, or null when the plan
+   * doesn't change this month. The base settings stay what the sliders edit. */
+  function planNow(s, a) {
+    const cut = s.plan?.efCut;
+    if (!cut || a.over) return null;
+    const m = Math.max(0, U.monthDiff(DATA.START, U.ym(DATA.NOW)));
+    if (m >= cut.months) return null;
+    const less = Math.min(cut.amount, s.profile.alloc.ef);
+    if (!less) return null;
+    return { ef: a.items.find(x => x.key === 'ef').amount - less, fund: a.items.find(x => x.key === 'fund').amount + less, months: cut.months - m };
+  }
+
   function alloc(s, live = false) {
     const a = Engine.allocation(s), p = s.profile, AL = $t('panel.alloc');
-    // the monthly savings are the user's choices; what's left is worked out (shown as $0 when over-allocated)
-    const value = it => (!live ? M(it.amount)
-      : it.key === 'fund' ? CalcUI.money(it.amount, a.remainder >= 0 ? a.refs.remainder : null)
-      : CalcUI.fact(s, `profile.alloc.${it.key}`, it.amount));
+    const now = planNow(s, a);
+    const cur = it => (now && it.key in now ? now[it.key] : it.amount);
+    // the monthly savings are the user's choices; what's left is worked out (shown as $0 when over-allocated).
+    // Under a plan that changes this month, the big number is what happens this month and the base is under it.
+    const value = it => {
+      if (now && it.key in now) {
+        const big = !live ? M(now[it.key]) : it.key === 'fund' ? CalcUI.money(now.fund, refMaker(s)(`sc.${s.plan.scenario}.fundFirst`)) : M(now.ef);
+        // the base setting keeps its explanation
+        const base = !live ? M(it.amount) : it.key === 'fund' ? CalcUI.money(it.amount, a.refs.remainder) : CalcUI.fact(s, `profile.alloc.${it.key}`, it.amount);
+        return `${big}<em class="lg-base">${$t('panel.alloc.base', { amt: base })}</em>`;
+      }
+      return !live ? M(it.amount)
+        : it.key === 'fund' ? CalcUI.money(it.amount, a.remainder >= 0 ? a.refs.remainder : null)
+        : CalcUI.fact(s, `profile.alloc.${it.key}`, it.amount);
+    };
     const rows = a.items.map(it => {
       const max = it.amount + Math.max(0, a.remainder);
       const slider = it.key === 'fund' ? `<span class="lg-note">${AL.rest}</span>`
-        : `<input type="range" min="0" max="${max}" step="10" value="${it.amount}" data-input="alloc" data-key="${it.key}" aria-label="${U.esc($t('panel.alloc.aria', { label: it.label }))}">`;
-      return `<div class="lg-row"><i class="sw-key${it.color ? '' : ' sw-rest'}" style="${it.color ? `background:${it.color}` : ''}"></i><span class="lg-l">${it.label}</span><b class="lg-v">${value(it)}</b>${slider}</div>`;
+        : `<input type="range" min="0" max="${max}" step="10" value="${it.amount}" data-input="alloc" data-key="${it.key}" aria-label="${U.esc($t(now && it.key in now ? 'panel.alloc.ariaBase' : 'panel.alloc.aria', { label: it.label }))}">`;
+      return `<div class="lg-row${now && it.key in now ? ' lg-changed' : ''}"><i class="sw-key${it.color ? '' : ' sw-rest'}" style="${it.color ? `background:${it.color}` : ''}"></i><span class="lg-l">${it.label}</span><b class="lg-v">${value(it)}</b>${slider}</div>`;
     }).join('');
     return `<section class="sec" data-k="sec-alloc">
       <div class="sec-h"><h3>${AL.title}</h3><span class="muted small">${$t('panel.alloc.total', { amt: live ? CalcUI.money(a.free, a.refs.free) : M(a.free) })}</span></div>
-      ${Charts.stack(a.items, { total: Math.max(a.free, a.committed), aria: AL.stackAria })}
+      ${now ? `<p class="fine lg-now">${$t('panel.alloc.now', { id: s.plan.scenario, month: U.monthLabel(DATA.START), n: now.months })}</p>` : ''}
+      ${Charts.stack(a.items.map(it => ({ ...it, amount: cur(it) })), { total: Math.max(a.free, a.committed), aria: AL.stackAria })}
       <div class="legend">${rows}</div>
       ${a.over ? `<div class="alert alert-risk"><span class="st st-risk">✕</span>${$t('panel.alloc.over', { amt: M(-a.remainder) })}</div>` : ''}
       ${s.plan && s.plan.efCut ? `<p class="fine">${$t('panel.alloc.cut', { id: s.plan.scenario, cut: Engine.cutText(s.plan.efCut, p) })}</p>` : ''}
@@ -86,6 +116,15 @@ export const Panel = (() => {
     </section>`;
   }
 
+  // #96: when the confirmed plan is out of date, where the latest numbers put each planned purchase that moved
+  // (null: no longer fits). Empty when the plan still holds or the data is incomplete.
+  function staleMonths(s) {
+    if (!s.plan?.stale) return {};
+    try {
+      return Object.fromEntries(Engine.replan(s).items.filter(x => x.month !== s.purchases.find(p => p.id === x.id)?.plannedMonth).map(x => [x.id, x.month]));
+    } catch { return {}; }
+  }
+
   function goals(s) {
     const GO = $t('panel.goals');
     const g = Engine.goals(s).map(x => `<button type="button" class="goal" data-action="open" data-kind="${x.open}" data-k="g-${x.id}">
@@ -93,31 +132,57 @@ export const Panel = (() => {
       <span class="goal-m"><b>${x.name}</b><em>${U.esc(x.sub)}</em>${x.target ? Charts.meter(x.saved / x.target, x.color, $t('panel.goals.meter', { name: x.name })) : ''}</span>
       <span class="goal-v">${M(x.saved)}${x.target ? `<em>/ ${M(x.target)}</em>` : ''}</span>
     </button>`).join('');
-    const ps = s.purchases.filter(p => p.status !== 'dropped').map(p => `<button type="button" class="goal goal-p" data-action="open" data-kind="purchase" data-focus="${p.id}" data-k="p-${p.id}">
+    const moved = staleMonths(s);
+    const ps = s.purchases.filter(p => p.status !== 'dropped').map(p => {
+      // #96: the plan is out of date: keep the confirmed month (nothing is rescheduled until the user re-confirms)
+      // and show next to it where the latest numbers put it
+      const now = !p.bought && p.status === 'planned' && p.id in moved ? moved[p.id] : undefined;
+      const review = now === undefined ? '' : `<span class="goal-review">${now ? $t('panel.goals.review', { month: U.monthLabel(now) }) : GO.reviewCant}</span>`;
+      return `<button type="button" class="goal goal-p${review ? ' goal-stale' : ''}" data-action="open" data-kind="purchase" data-focus="${p.id}" data-k="p-${p.id}">
       <span class="goal-i">${p.icon}</span>
-      <span class="goal-m"><b>${U.esc(p.name)}</b><em>${p.bought ? GO.bought : p.status === 'planned' ? $t('panel.goals.planned', { month: U.monthLabel(p.plannedMonth) }) : $t('panel.goals.intent', { month: U.monthLabel(p.wantBy) })}${p.monthly ? $t('panel.goals.then', { amt: M(p.monthly) }) : ''}</em></span>
+      <span class="goal-m"><b>${U.esc(p.name)}</b><em>${p.bought ? GO.bought : p.status === 'planned' ? $t('panel.goals.planned', { month: U.monthLabel(p.plannedMonth) }) : $t('panel.goals.intent', { month: U.monthLabel(p.wantBy) })}${p.monthly ? $t('panel.goals.then', { amt: M(p.monthly) }) : ''}</em>${review}</span>
       <span class="goal-v">${M(p.plannedPrice ?? p.price)}</span>
-    </button>`).join('');
+    </button>`;
+    }).join('');
+    const W = $t('wish');
     return `<section class="sec" data-k="sec-goals">
-      <div class="sec-h"><h3>${GO.title}</h3></div>
+      <div class="sec-h"><h3>${GO.title}</h3><div class="sec-acts"><button type="button" class="link" data-action="wish-edit" aria-expanded="${UI.wishEdit ? 'true' : 'false'}">${UI.wishEdit ? W.done : W.edit}</button></div></div>
+      ${UI.wishEdit ? wishEditor(s) : ''}
       <div class="goals">${g}</div>
       <h4 class="sub-h">${GO.wishes} <span class="muted small">${$t('panel.goals.shared', { id: s.plan ? s.plan.scenario : '' })}</span></h4>
       <div class="goals">${ps || `<p class="empty">${GO.none}</p>`}</div>
     </section>`;
   }
 
+  /* #84: edit wishes and goals here; like the profile, changes go to the draft and are previewed until confirmed */
+  function wishEditor(s) {
+    const W = $t('wish');
+    const field = (path, label, v, attrs) => `<label class="ed-row${path in UI.draft ? ' ed-changed' : ''}"><span>${U.esc(label)}</span><input ${attrs} value="${v ?? ''}" data-change="wish" data-path="${path}"></label>`;
+    const rows = s.purchases.filter(p => p.status !== 'dropped').map(p => (p.bought
+      ? `<p class="fine">${U.esc($t('wish.bought', { name: p.name }))}</p>`
+      : field(`purchase.${p.id}.price`, $t('wish.priceOf', { name: p.name }), p.price, 'type="number" min="1" step="50"')
+        + field(`purchase.${p.id}.wantBy`, $t('wish.monthOf', { name: p.name }), p.wantBy, `type="month" min="${DATA.START}"`))).join('');
+    return `<div class="editor wish-editor">
+      <p class="fine">${W.editNote}</p>
+      <div class="ed-g">${rows}</div>
+      <div class="ed-g">${field('cats.edu.target', W.eduTarget, s.cats.edu?.target, 'type="number" min="0" step="1000"')}${field('cats.retire.age', W.retireAge, s.cats.retire?.age, `type="number" min="${Math.max(40, s.user.age + 1)}" max="80" step="1"`)}</div>
+    </div>`;
+  }
+
   function tasks(s) {
     const todo = s.tasks.filter(k => k.status === 'todo').sort((a, b) => a.due.localeCompare(b.due));
     const done = s.tasks.filter(k => k.status === 'done');
-    const now = Date.now(), TK = $t('panel.tasks');
+    const now = Date.now(), TK = $t('panel.tasks'), stale = !!s.plan?.stale;
     const row = k => {
       const h = k.history || [];
       const sn = h.filter(x => x.a === 'snooze').length, dn = h.filter(x => x.a === 'done').length;
       const overdue = k.status === 'todo' && new Date(k.due).getTime() < now;
       const meta = [`${k.kind === 'reminder' ? '⏰' : '🗓'} ${U.fmtDT(k.due)}`, Cards.REPEAT[k.repeat], sn ? $t('panel.tasks.snoozed', { n: sn }) : '', dn && k.repeat !== 'none' ? $t('panel.tasks.doneN', { n: dn }) : ''].filter(Boolean).join(' · ');
-      return `<li class="task${k.status === 'done' ? ' done' : ''}${overdue ? ' overdue' : ''}" data-k="${k.id}">
+      // #96: tasks of a plan that no longer holds are marked; they are replaced only when a new plan is confirmed
+      const review = stale && k.status === 'todo' && k.group === 'purchase-plan';
+      return `<li class="task${k.status === 'done' ? ' done' : ''}${overdue ? ' overdue' : ''}${review ? ' task-stale' : ''}" data-k="${k.id}">
         <input type="checkbox"${k.status === 'done' ? ' checked' : ''} data-action="task-done" data-id="${k.id}" aria-label="${U.esc($t('panel.tasks.doneAria', { title: k.title }))}">
-        <div class="task-m"><b>${U.esc(k.title)}</b><em>${meta}</em></div>
+        <div class="task-m"><b>${U.esc(k.title)}</b><em>${meta}</em>${review ? `<span class="goal-review">${TK.review}</span>` : ''}</div>
         ${k.status === 'todo' ? `<button type="button" class="icon-btn" data-action="task-snooze" data-id="${k.id}" data-tip="${TK.snooze}" aria-label="${TK.snooze}">⏭</button><button type="button" class="icon-btn" data-action="task-chat" data-id="${k.id}" data-tip="${TK.chat}" aria-label="${TK.chat}">💬</button>` : ''}
       </li>`;
     };
@@ -145,10 +210,25 @@ export const Panel = (() => {
     </section>`;
   }
 
-  const foot = () => `<p class="boundary">${$t('panel.foot')}</p>`;
+  // MEM-01: the rules the user confirmed, and where each came from
+  function rules(s) {
+    const list = activeRules(s);
+    if (!list.length) return '';
+    const RL = $t('panel.rules');
+    return `<section class="sec" data-k="sec-rules">
+      <div class="sec-h"><h3>${RL.title}</h3><span class="muted small">${RL.sub}</span></div>
+      <ul class="rules">${list.map(m => `<li><b>${$t(`memory.rule.${m.key}`)}</b><em>${RL.from({ topic: U.esc(DATA.KINDS[m.source.thread]?.title ?? m.source.thread), date: U.fmtDate(m.confirmedAt) })}</em></li>`).join('')}</ul>
+    </section>`;
+  }
+
+  // #98: both texts are rendered; the page shows the one for the coach that is actually on (body[data-coach])
+  const foot = () => `<p class="boundary foot-rules">${$t('panel.foot')}</p><p class="boundary foot-ai">${$t('panel.footAi')}</p>`;
 
   /* ---------- 还没确认的改动：预览影响，确认后才写进画像 ---------- */
-  function draftLabel(p, path) {
+  function draftLabel(s, path) {
+    const [wl, kind] = wishLabel(s, path);
+    if (wl) return [wl, kind === 'money', kind === 'month'];
+    const p = s.profile;
     const [g, i, f] = path.split('.');
     if (g === 'accounts') return [p.accountNames[i], true];
     if (g === 'alloc') return [$t('panel.alloc.aria', { label: $t(`engine.names.${i}`) }), true];
@@ -158,11 +238,11 @@ export const Panel = (() => {
   }
   function draftBar(s, changes) {
     const DR = $t('panel.draft');
-    const ready = inspectFinancialData(s).status === 'ready' && inspectFinancialData(Engine.withChanges(s, changes)).status === 'ready';
-    const impact = ready ? Engine.preview(s, changes) : [$t('dataQuality.incomplete')];
-    const rows = changes.map(c => {
-      const [label, money] = draftLabel(s.profile, c.path), show = v => (money ? M(v) : U.esc(v));
-      return `<tr><td>${U.esc(label)}</td><td class="num">${show(Engine.getPath(s.profile, c.path))}</td><td class="arrow">→</td><td class="num"><b>${show(c.to)}</b></td></tr>`;
+    const ready = inspectFinancialData(s).status === 'ready' && inspectFinancialData(withAll(s, changes)).status === 'ready';
+    const impact = ready ? impactOf(s, changes) : [$t('dataQuality.incomplete')];
+    const rows = Object.entries(UI.draft).map(([path, to]) => {
+      const [label, money, month] = draftLabel(s, path), show = v => (v == null || v === '' ? '—' : money ? M(v) : month ? U.monthLabel(v) : U.esc(v));
+      return `<tr><td>${U.esc(label)}</td><td class="num">${show(draftValue(s, path))}</td><td class="arrow">→</td><td class="num"><b>${show(to)}</b></td></tr>`;
     }).join('');
     return `<section class="sec sec-draft" data-k="sec-draft" aria-live="polite">
       <div class="sec-h"><h3>${DR.title}</h3><span class="muted small">${DR.sub}</span></div>
@@ -203,15 +283,15 @@ export const Panel = (() => {
   }
 
   function render(s) {
-    const changes = Object.entries(UI.draft).map(([path, to]) => ({ op: 'path', path, to }));
-    const preview = changes.length ? Engine.withChanges(s, changes) : s;
+    const changes = draftChanges(UI.draft);
+    const preview = changes.length ? withAll(s, changes) : s;
     if (inspectFinancialData(preview).status !== 'ready') {
       return (changes.length ? draftBar(s, changes) : '') + profile(preview) +
         `<section class="sec" role="status"><h3>${$t('dataQuality.title')}</h3><p>${$t('dataQuality.incomplete')}</p></section>` + tasks(s) + foot();
     }
-    if (!changes.length) return forYou(s) + profile(s, true) + alloc(s, true) + checks(s) + goals(s) + tasks(s) + six(s) + foot();
+    if (!changes.length) return forYou(s) + profile(s, true) + alloc(s, true) + checks(s) + goals(s) + rules(s) + tasks(s) + six(s) + foot();
     // 有未确认的改动时，画像、分配、检查和目标都显示预览（副本），任务仍是真实状态
-    const v = Engine.withChanges(s, changes);
+    const v = preview;
     return draftBar(s, changes) + profile(v) + alloc(v) + checks(v) + goals(v) + tasks(s) + six(s) + foot();
   }
 
