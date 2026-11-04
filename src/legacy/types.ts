@@ -7,6 +7,7 @@ import type { CoachMessage } from '../../shared/coach-api';
 import type { DecisionEntry } from './decision-log';
 import type { ImportBatch } from './doc-import';
 import type { SegmentChoice } from './segments';
+import type { Memory } from './memory';
 
 /** Where a confirmed value came from, when it was read from a file (DOC-01) */
 export interface FactSource { type: 'file'; file: string; row: number; column: string; confirmedAt: string }
@@ -127,8 +128,8 @@ export interface Task {
   status: string;
   thread: string | null;
   group: string | null;
-  link: { purchase?: string } | null;
-  history: { a: string; at?: string }[];
+  link: { purchase?: string; compareFor?: string } | null;
+  history: { a: string; at?: string; why?: string }[];
   notified: boolean;
   created: string;
 }
@@ -212,6 +213,8 @@ export interface State {
   decisions?: DecisionEntry[];
   /** Guides the user picked (SEG-01). Missing in older saves and until the user picks; null when they skipped. */
   segments?: SegmentChoice | null;
+  /** Confirmed memories (MEM-01): rules the user confirmed in one topic, read by every topic. Missing in older saves. */
+  memories?: Memory[];
   /** Values read from files, pending until the user confirms each one (DOC-01). Never used in calculations. */
   imports?: ImportBatch[];
 }

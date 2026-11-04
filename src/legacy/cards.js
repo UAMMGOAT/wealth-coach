@@ -9,6 +9,7 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
 import { isStaleCard } from './state-guard';
+import { activeRules } from './memory';
 import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
 import { SEGMENT_IDS, SEGMENTS, chosenSegments } from './segments';
 import { Charts } from './charts';
@@ -148,10 +149,12 @@ export const Cards = (() => {
     const yMax = Math.max(e.target, ...sc.list.flatMap(x => x.series.slice(0, H).map(v => v.ef))) * 1.06;
     const cols = sc.list.map(x => {
       const isRec = sc.rec.id === x.id;
-      const tag = isRec ? `<span class="tag tag-coach">${SC.rec}</span>` : !x.feasible ? `<span class="tag tag-risk">${SC.short}</span>` : '';
+      const tag = isRec ? `<span class="tag tag-coach">${SC.rec}</span>` : !x.feasible ? `<span class="tag tag-risk">${SC.short}</span>`
+        : x.excludedBy ? `<span class="tag tag-muted">${SC.excludedTag}</span>` : '';
       const pick = locked
         ? (chosen === x.id ? `<div class="sc-picked">${SC.saved}</div>` : '')
         : !x.feasible ? `<div class="sc-no">${SC.cant}</div>`
+        : x.excludedBy ? `<div class="sc-no">${ruleText(x.excludedBy, 'card.sc.excluded')}</div>`
         : btn(chosen === x.id ? SC.picked : SC.pick, A(t, m, 'pick', x.id), `btn-sm${isRec ? ' btn-primary' : ''}`);
       return `<div class="sc risk-${x.risk}${isRec ? ' sc-rec' : ''}${chosen === x.id ? ' sc-on' : ''}" data-k="${x.id}">
         <div class="sc-h"><span class="sc-id">${x.id}</span><b>${x.name}</b>${tag}</div>
@@ -166,6 +169,69 @@ export const Cards = (() => {
     return `<div class="card card-wide">${head('🧮', SC.title, $t('card.sc.horizon', { n: H }))}
       <div class="sc-grid">${cols}</div>
       <p class="fine">${$t('card.sc.fine', { target: N(e.target, mk('ef.target'), cx), edu: F(s, 'profile.alloc.edu', s.profile.alloc.edu, cx) })} ${assumeLine(s, c.assume)}</p>
+      ${rulesLine(s)}
+    </div>`;
+  };
+  /* ---------- MEM-01: rules the user confirmed, with the topic and date they came from ---------- */
+  function ruleText(r, key) {
+    return $t(key, { rule: $t(`memory.rule.${r.key}`), topic: U.esc(DATA.KINDS[r.thread]?.title ?? r.thread), date: U.fmtDate(r.confirmedAt) });
+  }
+  function rulesLine(s) {
+    const rules = activeRules(s);
+    if (!rules.length) return '';
+    return `<p class="rules-line">🧷 ${rules.map(m => ruleText({ key: m.key, thread: m.source.thread, confirmedAt: m.confirmedAt }, 'memory.used')).join(' ')}</p>`;
+  }
+  // A rule offered for remembering: confirmed only by the click
+  R.memory = (c, t, m) => {
+    const MC = $t('card.memory'), done = c.done;
+    return `<div class="card card-confirm${done ? ' is-done' : ''}">${head('🧷', MC.title, MC.note)}
+      <p><b>${$t(`memory.rule.${c.key}`)}</b></p>
+      <p class="fine">${$t(`memory.why.${c.key}`)}</p>
+      ${done ? `<div class="done-line">${done === 'confirmed' ? MC.done : MC.skipped}</div>`
+        : `<div class="card-actions">${btn(MC.ok, A(t, m, 'mem-ok'), 'btn-sm btn-primary')}${btn(MC.no, A(t, m, 'mem-no'), 'btn-sm btn-ghost')}</div>`}
+    </div>`;
+  };
+
+  /* ---------- NUM-02: the numbers to check first in a review, and why ---------- */
+  R.keychecks = (c, t, m) => {
+    const KC = $t('card.keyChecks'), cx = cxOf(c, t, m);
+    const plain = (v, unit) => (unit === 'month' ? (v === 'done' ? KC.reached : ML(v)) : M(Number(v)));
+    const val = x => (x.value == null ? '' : x.unit === 'month' ? plain(x.value, 'month') : CalcUI.money(Number(x.value), x.ref, cx))
+      + (x.was != null ? ` <span class="kc-was">${$t('card.keyChecks.was', { was: plain(x.was, x.unit) })}</span>` : '');
+    const label = x => (x.label === 'raw' ? U.esc(x.params.text) : $t(`card.keyChecks.label.${x.label}`, { name: U.esc(x.params.name ?? ''), file: U.esc(x.params.file ?? '') }));
+    const why = x => $t(`card.keyChecks.why.${x.why}`, { reason: U.esc(x.params.reason ?? '') });
+    return `<div class="card">${head('🔎', KC.title, $t('card.keyChecks.asOf', { date: U.fmtDate(c.asOf) }))}
+      <ol class="kc">${c.items.map(x => `<li class="kc-${x.kind}">
+        <div class="kc-h"><b>${label(x)}</b>${x.value != null ? `<span class="kc-v">${val(x)}</span>` : ''}<span class="kc-kind">${KC.kind[x.kind]}</span></div>
+        <p class="fine">${why(x)}</p></li>`).join('')}</ol>
+      <p class="card-note">${KC.note}</p>
+    </div>`;
+  };
+
+  /* ---------- DOC-01: values read from a file, each waiting for the user's OK ---------- */
+  R.import = (c, t, m) => {
+    const b = (Store.s.imports || []).find(x => x.id === c.batch);
+    if (!b) return '';
+    const IC = $t('card.import'), live = !c.done;
+    const row = f => {
+      const was = f.current == null ? `<span class="muted">${IC.new}</span>` : M(f.current);
+      const act = f.status === 'pending' && live
+        ? `${btn(IC.ok, A(t, m, 'imp-ok', f.id), 'btn-sm btn-primary')}${btn(IC.no, A(t, m, 'imp-no', f.id), 'btn-sm btn-ghost')}`
+        : `<span class="imp-st imp-${f.status}">${IC.status[f.status]}</span>`;
+      return `<tr class="imp-row${f.flagged ? ' imp-flag' : ''}">
+        <td><b>${U.esc(f.name)}</b><br><small class="muted">${IC.group[f.group]} · ${$t('card.import.where', { row: f.source.row, col: f.source.column })}</small>
+          ${f.flagged ? `<br><small class="imp-warn" role="note">${IC.flag}</small>` : ''}</td>
+        <td class="num">${was}</td><td class="arrow">→</td><td class="num"><b>${M(f.value)}</b></td>
+        <td class="imp-act">${act}</td></tr>`;
+    };
+    const waiting = b.facts.filter(f => f.status === 'pending'), safe = waiting.filter(f => !f.flagged);
+    return `<div class="card card-confirm${c.done ? ' is-done' : ''}">${head('📄', $t('card.import.title', { file: U.esc(b.file) }), IC.note)}
+      <table class="tbl tbl-compact imp"><thead><tr><th></th><th class="num">${IC.now}</th><th></th><th class="num">${IC.file}</th><th></th></tr></thead>
+        <tbody>${b.facts.map(row).join('')}</tbody></table>
+      ${b.issues.length ? `<details class="imp-issues"><summary>${$t('card.import.skipped', { n: b.issues.length })}</summary><ul>${b.issues.map(i => `<li>${$t('card.import.issue', { row: i.row, col: i.column, why: IC.why[i.reason] })}</li>`).join('')}</ul></details>` : ''}
+      ${live && waiting.length ? `<div class="card-actions">${safe.length ? btn($t('card.import.all', { n: safe.length }), A(t, m, 'imp-all'), 'btn-sm btn-primary') : ''}${btn(IC.rest, A(t, m, 'imp-rest'), 'btn-sm btn-ghost')}</div>` : ''}
+      ${c.done ? `<div class="done-line">${IC.done}</div>` : ''}
+      <p class="card-note">${IC.fine}</p>
     </div>`;
   };
 
@@ -217,6 +283,12 @@ export const Cards = (() => {
   }
   R.confirm = (c, t, m) => {
     const s = Engine.withAssumptions(Store.s, c.assume), done = c.done, CO = $t('card.confirm');
+    // #98: once handled, the card shrinks to its outcome. It no longer says "Waiting for your OK", and it doesn't
+    // redraw the schedule from today's numbers, which may differ from what was confirmed.
+    if (done) {
+      const sub = done === 'confirmed' ? (c.what === 'purchase' ? $t('card.confirm.savedPurchase', { id: c.sc }) : CO.savedEf) : '';
+      return `<div class="card card-confirm is-done card-collapsed">${head('', DONE[done], sub)}</div>`;
+    }
     const cx = cxOf(c, t, m);
     let body = '';
     if (c.what === 'purchase') {

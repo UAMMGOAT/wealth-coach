@@ -152,7 +152,7 @@ describe('in the app', () => {
     expect(html).toContain($t('card.reconcile.sub', { date: U.fmtDate(Store.s.decisions[0].recordedAt), id: 'D' }));
     expect(html).not.toContain('NaN');
     expect(html).toContain('Monthly income went from $6,000 to $5,700.');
-  });
+  }, 30_000);   // the review now posts one more card (NUM-02), and the coach's typing pauses add up
 });
 
 describe('dates', () => {

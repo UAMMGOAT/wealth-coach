@@ -4,7 +4,6 @@
 import { $t, I18N } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
-import { Engine } from './engine';
 import { Store } from './store';
 import { claimOnce } from './state-guard';
 import { Charts } from './charts';
@@ -13,10 +12,11 @@ import { Coach } from './coach';
 import { Panel } from './panel';
 import { CalcUI } from './calc-ui';
 import { inspectProfile, parseFinancialInput } from './data-contract';
+import { applyAll, draftChanges, draftValue, withAll } from './wishes';
 
 // 只在页面里用、不需要保存的界面状态
 // draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
-export const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, showDone: false, allAreas: false, draft: {} };
+export const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, wishEdit: false, showDone: false, allAreas: false, draft: {} };
 
 export const App = (() => {
   const $ = id => document.getElementById(id);
@@ -86,7 +86,10 @@ export const App = (() => {
       });
       return true;
     }
+    if (k.status === 'cancelled') return false;
     const p = k.link && k.link.purchase && S().purchases.find(x => x.id === k.link.purchase);
+    // #93: a removed purchase can't be recorded through its old task
+    if (p && p.status === 'dropped') { U.toast($t('app.taskDropped', { name: U.esc(p.name) })); Store.emit(); return false; }   // emit: redraw so the box unticks
     if (p && !p.bought) { purchaseDialog(k, p); return false; }
     finishTask(k);
     return true;
@@ -102,7 +105,7 @@ export const App = (() => {
       // 用户确认买到了：按记录从支票账户余额里减去实际金额，后续费用记入固定账单，这一项退出购买计划
       const p = rec && k.link && k.link.purchase && s.purchases.find(x => x.id === k.link.purchase);
       // One record per purchase: the chequing balance is only reduced once (STATE-01)
-      if (p && !p.bought && claimOnce(s, `bought:${p.id}`, 'record-purchase', { ref: p.id })) {
+      if (p && !p.bought && p.status !== 'dropped' && claimOnce(s, `bought:${p.id}`, 'record-purchase', { ref: p.id })) {
         bought = p;
         p.bought = true;
         p.status = 'bought';
@@ -131,7 +134,7 @@ export const App = (() => {
       <label><span>${D.amount}</span><input name="amount" type="number" min="0" step="1" required value="${p.plannedPrice ?? p.price}"></label>
       <label><span>${D.date}</span><input name="date" type="date" required value="${ymd}"></label>
       <label><span>${D.monthly}</span><input name="monthly" type="number" min="0" step="1" required value="${p.monthly ?? ''}"></label>
-      <p class="dlg-note">${D.wont}</p>
+      <p class="dlg-note">${D.wont}</p>${S().plan?.stale ? `<p class="dlg-note dlg-warn" role="status">${D.stale}</p>` : ''}
       <div class="dlg-a"><button value="cancel" class="btn btn-ghost" formnovalidate>${D.cancel}</button><button value="ok" class="btn btn-primary">${D.ok}</button></div>
     </form>`;
     dlg.returnValue = '';
@@ -141,6 +144,8 @@ export const App = (() => {
       const amount = parseFinancialInput(String(f.get('amount') ?? ''));
       const monthly = parseFinancialInput(String(f.get('monthly') ?? ''));
       if (amount == null || monthly == null || !Number.isFinite(amount) || !Number.isFinite(monthly)) { U.toast($t('dataQuality.required')); render(); return; }
+      // the purchase may have been removed while the dialog was open
+      if (S().purchases.find(x => x.id === p.id)?.status === 'dropped') { U.toast($t('app.taskDropped', { name: U.esc(p.name) })); render(); return; }
       finishTask(k, { amount, date: String(f.get('date') || ymd), monthly });
     };
     dlg.showModal();
@@ -253,6 +258,7 @@ export const App = (() => {
     },
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
+    'wish-edit': () => { UI.wishEdit = !UI.wishEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
     'areas-more': () => { UI.allAreas = !UI.allAreas; render(); },
     // SEG-02: the user asked for a reminder to file; one open reminder at a time
@@ -262,6 +268,8 @@ export const App = (() => {
       U.toast($t('panel.forYou.benefit.reminded'));
     },
     guide: () => { Coach.open('overview'); Coach.act('overview', 'guide'); },
+    // DOC-01: bring in a spreadsheet; the coach explains the format and offers a file or the sample
+    import: () => { Coach.open('overview'); Coach.act('overview', 'import'); },
     // #76: jump past the room; on a phone, switch to that tab first
     skip(el, e) {
       e?.preventDefault();
@@ -277,20 +285,33 @@ export const App = (() => {
     'draft-cancel': () => { UI.draft = {}; render(); },
   };
 
+  /* #84: a wish or goal field in the right panel. undefined: not valid (nothing is drafted) */
+  function wishInput(el) {
+    const path = el.dataset.path, raw = el.value.trim();
+    if (path.endsWith('.wantBy')) return /^20\d\d-(0[1-9]|1[0-2])$/.test(raw) && raw >= DATA.START ? raw : undefined;
+    if (!raw) return path.startsWith('cats.') ? null : undefined;   // a goal can be cleared; a price can't
+    const n = parseFinancialInput(raw, path.endsWith('.age'));
+    if (Number.isNaN(n) || el.validity.badInput) return undefined;
+    if (path.endsWith('.age')) return n > S().user.age && n <= 80 ? n : undefined;
+    if (path.endsWith('.price')) return n > 0 && n <= 1_000_000 ? n : undefined;
+    return n;
+  }
+
   /* ---------- 右栏改动：先预览，确认后才生效 ---------- */
   function setDraft(path, v) {
-    if (v === Engine.getPath(S().profile, path)) delete UI.draft[path];
+    if (v === draftValue(S(), path)) delete UI.draft[path];
     else UI.draft[path] = v;
     render();
   }
   function confirmDraft() {
-    const changes = Object.entries(UI.draft).map(([path, to]) => ({ op: 'path', path, to }));
+    const changes = draftChanges(UI.draft);
     if (!changes.length) return;
-    if (inspectProfile(Engine.withChanges(S(), changes).profile).status !== 'ready') { U.toast($t('dataQuality.required')); return; }
+    if (inspectProfile(withAll(S(), changes).profile).status !== 'ready') { U.toast($t('dataQuality.required')); return; }
+    const wishes = changes.some(c => c.op !== 'path');
     UI.draft = {};
-    Store.set(s => Engine.applyChanges(s, changes));
+    Store.set(s => applyAll(s, changes));
     U.toast($t('panel.draft.done'));
-    Coach.recheckSoon({ reason: $t('app.reason.profile') });
+    Coach.recheckSoon({ reason: $t(wishes ? 'app.reason.wishes' : 'app.reason.profile') });
   }
 
   function bind() {
@@ -321,6 +342,12 @@ export const App = (() => {
         if (Number.isNaN(value) || el.validity.badInput) { el.setCustomValidity($t('dataQuality.invalid')); el.reportValidity(); return; }
         el.setCustomValidity('');
         return setDraft(el.dataset.path, value);
+      }
+      if (el.dataset.change === 'wish') {
+        const v = wishInput(el);
+        if (v === undefined) { el.setCustomValidity($t('dataQuality.invalid')); el.reportValidity(); return; }
+        el.setCustomValidity('');
+        return setDraft(el.dataset.path, v);
       }
       if (el.dataset.change === 'name') Store.set(s => { s.user.name = el.value.trim().slice(0, $t('room.editor.nameMax')) || $t('app.me'); });
     });
