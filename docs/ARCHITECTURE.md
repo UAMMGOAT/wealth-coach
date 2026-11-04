@@ -126,7 +126,9 @@ wealth-coach/
 | `LLM_MAX_TOOL_ROUNDS` | 可选，一次回答最多几轮工具调用，默认 6 |
 | `LLM_REPLAY` | 可选，`record` 或 `replay`，见 3.10（#16） |
 | `LLM_REPLAY_FILE` | 可选，录制文件的位置，默认 `recordings/demo.json` |
-| `ACCESS_CODE` | 可选，公开部署时的访问码（#29） |
+| `LLM_ACCESS_CODE` | 可选，公开部署时的访问码（#29）。设了以后，请求要在 `x-coach-access` 头里带上它；用 `LLM_` 开头，本地开发的 Vite 才会读到 |
+| `LLM_RATE_PER_MIN` | 可选，每个访问地址每分钟最多调几次模型，默认 30（#29） |
+| `LLM_RATE_PER_DAY` | 可选，整个服务每天最多调几次模型，默认 1000，UTC 零点清零（#29） |
 
 `.env.example` 写了三家的地址和模型。本地复制成 `.env.local` 填 key，改了要重启 `npm run dev`。
 
@@ -240,8 +242,10 @@ wealth-coach/
 
 ### 3.11 部署与安全
 
-- **现在：** 只在本地运行。
-- **目标：** 仓库公开后部署到 Vercel。key 只放部署平台的环境变量；`/api/coach` 加访问码和限流；在服务商后台设花费上限；打开 GitHub secret scanning 的推送保护。
+- **现在：** 只在本地运行。`/api/coach` 已有访问码和限流（`server/guard.ts`，#29）：
+  - 设了 `LLM_ACCESS_CODE` 时，没带对访问码的 GET 返回“AI 没开”（页面用规则教练，也不显示模型名），POST 返回 401。分享链接写成 `…/?access=<访问码>`，页面读到后存进这个浏览器，并从地址栏去掉。
+  - 限流按访问地址（`x-forwarded-for` 第一个）每分钟一个窗口，另有全服务的每日总数；只算会调到模型的请求，回放不算。计数在内存里，每个 serverless 实例各算各的，所以只能挡住脚本和卡住的循环，花费的硬上限靠服务商后台。
+- **目标：** 仓库公开后部署到 Vercel。key 只放部署平台的环境变量；在服务商后台设花费上限；打开 GitHub secret scanning 的推送保护。
 - **数据：** 只发虚构数据。用真实数据之前，先核对服务商的数据存放地区，以及会不会拿请求训练模型。
 
 ### 3.12 可观测性
