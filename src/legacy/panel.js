@@ -15,6 +15,7 @@ import { pendingFacts } from './doc-import';
 import { chosenSegments, splitModules } from './segments';
 import { CGEB, cgebEstimate } from './benefits';
 import { activeRules } from './memory';
+import { coachOf } from './coach-profile';
 import { draftChanges, draftLabel as wishLabel, draftValue, impactOf, withAll } from './wishes';
 
 export const Panel = (() => {
@@ -210,14 +211,13 @@ export const Panel = (() => {
     </section>`;
   }
 
-  // MEM-01: the rules the user confirmed, and where each came from
+  // MEM-01 / COACH-01: "My coach": how the user likes trade-offs and explanations, and the rules they confirmed
   function rules(s) {
-    const list = activeRules(s);
-    if (!list.length) return '';
-    const RL = $t('panel.rules');
+    const list = activeRules(s), RL = $t('panel.rules'), c = coachOf(s), PC = $t('coach.prefs');
     return `<section class="sec" data-k="sec-rules">
-      <div class="sec-h"><h3>${RL.title}</h3><span class="muted small">${RL.sub}</span></div>
-      <ul class="rules">${list.map(m => `<li><b>${$t(`memory.rule.${m.key}`)}</b><em>${RL.from({ topic: U.esc(DATA.KINDS[m.source.thread]?.title ?? m.source.thread), date: U.fmtDate(m.confirmedAt) })}</em></li>`).join('')}</ul>
+      <div class="sec-h"><h3>${RL.title}</h3><button type="button" class="link" data-action="prefs">${RL.edit}</button></div>
+      <p class="small">${RL.tradeoff} <b>${PC.tradeoff[c.tradeoff ?? 'none']}</b> · ${RL.depth} <b>${PC.depth[c.depth]}</b></p>
+      ${list.length ? `<ul class="rules">${list.map(m => `<li><b>${$t(`memory.rule.${m.key}`)}</b><em>${RL.from({ topic: U.esc(DATA.KINDS[m.source.thread]?.title ?? m.source.thread), date: U.fmtDate(m.confirmedAt) })}</em></li>`).join('')}</ul>` : `<p class="empty small">${RL.none}</p>`}
     </section>`;
   }
 

@@ -9,7 +9,8 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
 import { isStaleCard } from './state-guard';
-import { activeRules } from './memory';
+import { RULES, activeRules, ruleFor } from './memory';
+import { coachOf } from './coach-profile';
 import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
 import { SEGMENT_IDS, SEGMENTS, chosenSegments } from './segments';
 import { Charts } from './charts';
@@ -182,6 +183,30 @@ export const Cards = (() => {
     if (!rules.length) return '';
     return `<p class="rules-line">🧷 ${rules.map(m => ruleText({ key: m.key, thread: m.source.thread, confirmedAt: m.confirmedAt }, 'memory.used')).join(' ')}</p>`;
   }
+  // COACH-01: "My coach": the trade-off preference, explanation depth and the rules, all the user's own choices
+  R.prefs = (c, t, m) => {
+    const s = Store.s, P = $t('card.prefs'), cur = coachOf(s);
+    const radio = (op, name, value, label, on) => `<label class="pref-opt"><input type="radio" name="${name}-${m.id}" value="${value}"${on ? ' checked' : ''} ${I(t, m, op)}><span>${label}</span></label>`;
+    const rules = Object.keys(RULES).map(key => {
+      const r = ruleFor(s, key);
+      return `<li><div><b>${$t(`memory.rule.${key}`)}</b>${r ? `<em>${$t('panel.rules.from', { topic: U.esc(DATA.KINDS[r.source.thread]?.title ?? r.source.thread), date: U.fmtDate(r.confirmedAt) })}</em>` : ''}</div>
+        ${btn(r ? P.on : P.off, A(t, m, r ? 'rule-off' : 'rule-on', key), `btn-sm${r ? ' btn-primary' : ''}`).replace('<button', `<button aria-pressed="${!!r}"`)}</li>`;
+    }).join('');
+    return `<div class="card card-prefs">${head('🎛️', P.title, P.sub)}
+      <fieldset class="pref-g"><legend>${P.tradeoffQ}</legend>
+        ${radio('pref-tradeoff', 'tradeoff', '', P.tradeoff.none, cur.tradeoff == null)}
+        ${radio('pref-tradeoff', 'tradeoff', 'postpone', P.tradeoff.postpone, cur.tradeoff === 'postpone')}
+        ${radio('pref-tradeoff', 'tradeoff', 'cheaper', P.tradeoff.cheaper, cur.tradeoff === 'cheaper')}
+      </fieldset>
+      <fieldset class="pref-g"><legend>${P.depthQ}</legend>
+        ${radio('pref-depth', 'depth', 'short', P.depth.short, cur.depth === 'short')}
+        ${radio('pref-depth', 'depth', 'detailed', P.depth.detailed, cur.depth === 'detailed')}
+      </fieldset>
+      <div class="pref-g"><div class="pref-l">${P.rulesQ}</div><ul class="rules rules-card">${rules}</ul></div>
+      <p class="fine">${P.fine}</p>
+    </div>`;
+  };
+
   // A rule offered for remembering: confirmed only by the click
   R.memory = (c, t, m) => {
     const MC = $t('card.memory'), done = c.done;

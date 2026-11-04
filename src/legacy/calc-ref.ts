@@ -10,6 +10,7 @@
 import { DATASET_VERSION } from './data-contract';
 import type { State } from './types';
 import { ruleKeys } from './memory';
+import { coachOf } from './coach-profile';
 
 /** Bump when a formula changes: every existing ref then reads as stale. */
 export const ENGINE_VERSION = 'engine-2026.11.1';
@@ -34,8 +35,9 @@ export function inputsOf(family: CalcFamily, s: State): unknown {
   if (family === 'cf') return base;
   // MEM-01: confirmed rules change which options are allowed; added only when there are any, so fingerprints made
   // before rules existed still match
-  const rules = ruleKeys(s);
-  const sc = { ...base, purchases: purchaseInputs(s), priority: s.priority, urgency: s.urgency, ...(rules.length && { rules }) };
+  const rules = ruleKeys(s), tradeoff = coachOf(s).tradeoff;
+  // COACH-01: the trade-off preference changes the recommendation; added only when set, for the same reason
+  const sc = { ...base, purchases: purchaseInputs(s), priority: s.priority, urgency: s.urgency, ...(rules.length && { rules }), ...(tradeoff && { tradeoff }) };
   if (family === 'sc') return sc;
   const plan = s.plan ? { mode: s.plan.mode, prices: s.plan.prices, efCut: s.plan.efCut } : null;
   return { ...sc, plan };
