@@ -10,6 +10,7 @@ import { Engine } from '../legacy/engine';
 import { PLAN_HORIZON_MONTHS, inspectFinancialData, lastPlanMonth } from '../legacy/data-contract';
 import { chosenSegments } from '../legacy/segments';
 import type { Assumptions, State, TraceItem } from '../legacy/types';
+import { activeRules } from '../legacy/memory';
 import type { ChangeInput, ToolInput, ToolName } from '../../shared/tools';
 
 export interface Card { type: string; [k: string]: unknown }
@@ -133,8 +134,16 @@ function optionView(x, s: State) {
     emergency_fund_delay_months: x.efDelay,
     pros: x.pros,
     cons: x.cons,
+    // MEM-01: an option that breaks a rule the user confirmed can't be chosen
+    excluded_by_rule: x.excludedBy ? ruleView(s, x.excludedBy) : null,
   };
 }
+
+/* ---------- MEM-01: rules the user confirmed, with where they came from ---------- */
+function ruleView(s: State, r: { key: string; thread: string; confirmedAt: string }) {
+  return { rule: $t(`memory.rule.${r.key}`), from_topic: DATA.KINDS[r.thread]?.title ?? r.thread, confirmed_on: r.confirmedAt.slice(0, 10) };
+}
+const yourRules = (s: State) => activeRules(s).map(m => ruleView(s, { key: m.key, thread: m.source.thread, confirmedAt: m.confirmedAt }));
 
 function compareView(s: State, assume: Assumptions | null) {
   const v = Engine.withAssumptions(s, assume);
@@ -254,6 +263,7 @@ export const handlers: ToolHandlers = {
         everyday_spending: p.daily.map(x => ({ id: x.id, name: x.name, amount: x.amount, essential: !!x.essential })),
         debts: p.debts.filter(d => d.months > 0).map(d => ({ name: d.name, monthly: d.monthly, months_left: d.months, ends: U.addMonths(DATA.START, d.months) })),
         goals: { education_target: s.cats.edu.target ?? null, retirement_age: s.cats.retire.age ?? null },
+        your_rules: yourRules(s),
         confirmed_plan: s.plan
           ? {
             option: s.plan.scenario, name: s.plan.name, schedule: Engine.replan(s).items.map(i => ({ name: i.name, month: i.month, price: i.price })),
@@ -340,6 +350,10 @@ export const handlers: ToolHandlers = {
     if (!view) throw new ToolError('There are no planned purchases to choose from.');
     const x = view.options.find(o => o.option === input.option);
     if (!x) throw new ToolError(`Option ${input.option} isn’t available. Available: ${view.options.map(o => o.option).join(', ')}.`);
+    if (x.excluded_by_rule) {
+      const ok = view.options.filter(o => o.feasible && !o.excluded_by_rule).map(o => o.option).join(', ');
+      throw new ToolError(`Option ${x.option} breaks the user's rule "${x.excluded_by_rule.rule}" (confirmed in ${x.excluded_by_rule.from_topic}). Options that keep it: ${ok}. Only the user can change the rule.`);
+    }
     if (!x.feasible) {
       const ok = view.options.filter(o => o.feasible).map(o => o.option).join(', ');
       throw new ToolError(`Option ${x.option} can’t be chosen: it falls short by ${U.money(x.shortfall)} in ${x.shortfall_month}. Feasible options: ${ok}.`);

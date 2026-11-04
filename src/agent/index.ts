@@ -21,6 +21,7 @@ import { ToolError, needsInfoResult, runTool, type Card } from './tools';
 const EVENTS = {
   applied: (p: { title: string }) => `The user applied the changes on the card "${p.title}".`,
   filled: (p: { title: string }) => `The user applied "${p.title}" and the data is complete now. Answer the question they asked before.`,
+  remembered: (p: { rule: string }) => `The user confirmed a rule for every topic: "${p.rule}".`,
   declined: (p: { title: string }) => `The user kept things as they were instead of applying "${p.title}".`,
   picked: (p: { id: string }) => `The user picked option ${p.id} on the comparison card; the app showed its cash-flow chart and a confirmation card.`,
   saved: (p: { id: string; name: string }) => `The user confirmed and saved option ${p.id} (${p.name}). The plan and its dated tasks are saved.`,
@@ -45,7 +46,10 @@ export const Agent = (() => {
     if (pill && status.enabled) {
       // #16: a recorded run is labelled as one, so nobody mistakes it for a live model
       const replay = status.replay === 'replay';
-      pill.textContent = $t(replay ? 'agent.pillReplay' : 'agent.pill');
+      const long = pill.querySelector('.pl-long'), short = pill.querySelector('.pl-short');
+      if (long) long.textContent = $t(replay ? 'agent.pillReplay' : 'agent.pill'); else pill.textContent = $t(replay ? 'agent.pillReplay' : 'agent.pill');
+      if (short) short.textContent = $t(replay ? 'agent.pillReplayShort' : 'agent.pillShort');
+      document.body.dataset.coach = 'ai';   // #98: the panel footer follows the coach that is on
       pill.dataset.tip = $t(replay ? 'agent.pillReplayTip' : 'agent.pillTip', { model: status.model ?? '—' });
     }
   }
