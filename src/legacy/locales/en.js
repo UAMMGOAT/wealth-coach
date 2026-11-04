@@ -1250,6 +1250,7 @@ export const en = (() => {
       tagReplay: 'AI · replay',
       tagReplayTip: 'Played back from a recorded run of the language model, not written live. Every amount in it was checked against the calculator.',
       fallback: 'The AI coach isn’t available right now ({why}), so the rule-based coach will answer.',
+      changedDuring: 'Your numbers changed while I was answering, so the result above uses the earlier ones and can’t be confirmed. Ask again and I’ll work it out with the latest.',
       why: {
         not_configured: 'it isn’t set up', auth: 'the API key was rejected', rate_limited: 'too many requests',
         timeout: 'it took too long', upstream: 'the model service had a problem', bad_request: 'the request was rejected',
