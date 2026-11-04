@@ -236,7 +236,7 @@ export const App = (() => {
     calc: el => CalcUI.open(el),
     'calc-back': () => CalcUI.back(),
     'calc-close': () => CalcUI.close(),
-    suggest: el => Coach.text(el.dataset.text),
+    suggest: el => Coach.suggest(el.dataset.id),
     open: el => Coach.open(el.dataset.kind, el.dataset.focus ? { focus: el.dataset.focus } : {}),
     room(el) {
       const id = el.dataset.hot;
@@ -260,6 +260,8 @@ export const App = (() => {
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
     'wish-edit': () => { UI.wishEdit = !UI.wishEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
+    // COACH-01: open the "My coach" card
+    prefs: () => { Coach.open('overview'); Coach.act('overview', 'prefs'); },
     'areas-more': () => { UI.allAreas = !UI.allAreas; render(); },
     // SEG-02: the user asked for a reminder to file; one open reminder at a time
     'benefit-remind'() {

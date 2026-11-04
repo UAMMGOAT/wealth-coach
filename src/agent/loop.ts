@@ -5,7 +5,7 @@
  * 对话只往后追加，不改已经发给模型的内容（部分模型会校验思考块之前的历史）。
  */
 import type { CoachMessage, CoachReply, ToolResultBlock, UserBlock } from '../../shared/coach-api';
-import { numbersIn, unverified } from './numbers';
+import { numbersIn, numbersInText, unverified } from './numbers';
 import type { Card, ToolOutcome } from './tools';
 
 export interface Executed {
@@ -66,7 +66,7 @@ const textOf = (r: CoachReply) => r.content.flatMap(b => (b.type === 'text' ? [b
 
 export async function runTurn(history: CoachMessage[], user: UserBlock[], deps: LoopDeps, maxRounds = 6): Promise<TurnResult> {
   let messages = appendUser(history, user);
-  const sources = numbersIn(user.map(b => (b.type === 'text' ? b.text : '')));
+  const sources = numbersInText(user.map(b => (b.type === 'text' ? b.text : '')));
   const outcomes: ToolOutcome[] = [];
   let rounds = 0, rewrote = false, overLimit = false;
   // Text the user will see: models often write the answer next to a tool call, not only in the last message

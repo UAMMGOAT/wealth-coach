@@ -8,6 +8,7 @@ import type { DecisionEntry } from './decision-log';
 import type { ImportBatch } from './doc-import';
 import type { SegmentChoice } from './segments';
 import type { Memory } from './memory';
+import type { CoachProfile } from './coach-profile';
 
 /** Where a confirmed value came from, when it was read from a file (DOC-01) */
 export interface FactSource { type: 'file'; file: string; row: number; column: string; confirmedAt: string }
@@ -217,6 +218,8 @@ export interface State {
   segments?: SegmentChoice | null;
   /** Confirmed memories (MEM-01): rules the user confirmed in one topic, read by every topic. Missing in older saves. */
   memories?: Memory[];
+  /** The user's coach profile (COACH-01): trade-off preference and explanation depth. Missing means the defaults. */
+  coach?: CoachProfile;
   /** Values read from files, pending until the user confirms each one (DOC-01). Never used in calculations. */
   imports?: ImportBatch[];
 }

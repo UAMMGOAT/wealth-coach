@@ -92,6 +92,32 @@ describe('in the app', () => {
     await Coach.post('purchase', []);
   }
 
+  it.each([
+    { food: 650, id: 'd1', from: 650, to: 900, label: 'Food budget', before: 1500, after: 1250 },
+    { food: 950, id: 'd3', from: 300, to: 380, label: 'Shopping budget', before: 1200, after: 1120 },
+  ])('a tight budget uses reviewed $id spending and only changes after confirmation', async ({ food, id, from, to, label, before, after }) => {
+    setup();
+    Store.set(s => {
+      s.threads.review = DATA.newThread('review');
+      s.threadOrder.push('review');
+      s.active = 'review';
+      s.profile.daily.find(d => d.id === 'd1').amount = food;
+    });
+    Coach.act('review', 'obst', 'tight');
+    await Coach.post('review', []);
+    const message = Store.s.threads.review.messages.at(-1);
+    expect(message.card.changes).toEqual([
+      { op: 'daily', id, from, to, label },
+    ]);
+    expect((message.card.impact as string[]).join(' ')).toContain(`$${after.toLocaleString('en-CA')}`);
+    expect(Engine.cashflow(Store.s.profile).free).toBe(before);
+
+    Coach.cardOp({ dataset: { t: 'review', m: message.id, op: 'adjust-ok' } });
+    await Coach.post('review', []);
+    expect(Store.s.profile.daily.find(d => d.id === id).amount).toBe(to);
+    expect(Engine.cashflow(Store.s.profile).free).toBe(after);
+  });
+
   it('income drops → plan marked out of date, logged, and the user is asked to compare again; a new confirmation replaces it', async () => {
     setup();
     await confirmViaCard('D');

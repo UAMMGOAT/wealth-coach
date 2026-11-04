@@ -17,7 +17,7 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
 import { Cards } from './cards';
-import { App } from './app';
+import { App, UI } from './app';
 import { Agent } from '../agent';
 import { inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
@@ -28,11 +28,13 @@ import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
 import { canLoadSample, loadStarterSample } from './samples';
 import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory';
+import { coachOf, setCoach } from './coach-profile';
 import { purchasePlanTasks } from './plan-tasks';
 import { keyChecks } from './key-checks';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
 import { applyAll } from './wishes';
+import { suggestions } from './suggestions';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -154,6 +156,33 @@ export const Coach = (() => {
     if (o.ai && Agent.enabled()) return askAI(t, txt);
     rules(t, txt);
   }
+  function suggest(id) {
+    // Resolve against the latest state: an old button cannot act on a removed task or obsolete plan.
+    const x = suggestions(S()).find(x => x.id === id);
+    if (!x) return;
+    const t = T(S().active);
+    say(t.id, x.label);
+    if (x.data === 'profile') {
+      UI.profileEdit = true;
+      App.showTab('plan');
+      Store.emit();
+      return post(t.id, { text: $t('coach.next.profileHelp') });
+    }
+    if (x.data === 'purchases') return post(t.id, { text: $t('dataQuality.incomplete'), card: { type: 'purchases', editable: true } });
+    if (x.task) return discussTask(x.task);
+    if (x.topic) {
+      // Explicit follow-ups must also run when opening a topic for the first time.
+      if (x.act) {
+        ensure(x.topic);
+        Store.set(s => { s.active = x.topic; s.threads[x.topic].unread = 0; });
+        App.showTab('coach');
+        if (x.act === 'begin') return flowOf(T(x.topic)).start(T(x.topic));
+        return act(x.topic, x.act, x.arg);
+      }
+      return open(x.topic, { userText: x.label });
+    }
+    return act(t.id, x.act, x.arg);
+  }
   // 模型没开（没配 key）就直接按规则回答
   function askAI(t, txt) {
     if (!Agent.enabled()) return rules(t, txt);
@@ -227,6 +256,7 @@ export const Coach = (() => {
     if (c.type === 'confirm' && c.what === 'ef') return EF;
     if (c.type === 'segments') return SEG;
     if (c.type === 'memory') return MEM;
+    if (c.type === 'prefs') return PREFS;
     if (c.type === 'import') return IMP;
     return flowOf(t);
   }
@@ -261,6 +291,8 @@ export const Coach = (() => {
       if (ruleFor(S(), key)) return post(t.id, { text: $t('coach.mem.already', { rule: $t(`memory.rule.${key}`) }) });
       post(t.id, { text: $t('coach.mem.offer'), card: { type: 'memory', key } });
     },
+    // COACH-01: the "My coach" card
+    prefs: t => post(t.id, { text: $t('coach.prefs.text'), card: { type: 'prefs' } }),
     mem_retire: (t, key) => {
       let done = false;
       Store.set(s => { done = retireRule(s, key); });
@@ -611,6 +643,34 @@ export const Coach = (() => {
     },
   };
 
+  /* =================== COACH-01: the "My coach" card =================== */
+  // Every change on the card is the user's own choice, so it's saved as they make it; the purchase comparison
+  // is redone if it's open, so they see the effect straight away
+  const PREFS = {
+    card(t, m, op, arg) {
+      if (op === 'rule-on' || op === 'rule-off') {
+        if (!RULES[arg]) return;
+        Store.set(s => { if (op === 'rule-on') rememberRule(s, arg, { thread: t.kind, message: m.id }); else retireRule(s, arg); });
+        return PREFS.changed(t);
+      }
+    },
+    input(t, m, op, arg, value) {
+      let changed = false;
+      if (op === 'pref-tradeoff') Store.set(s => { changed = setCoach(s, { tradeoff: value === 'postpone' || value === 'cheaper' ? value : null }); });
+      if (op === 'pref-depth') Store.set(s => { changed = setCoach(s, { depth: value === 'short' ? 'short' : 'detailed' }); });
+      if (changed) PREFS.changed(t);
+    },
+    changed(t) {
+      Agent.event(t.id, 'prefs', { summary: prefsSummary() });
+      const pu = T('purchase');
+      post(t.id, { text: $t('coach.prefs.saved'), chips: pu && pu.ctx.compared && !pu.ctx.confirmed ? [{ label: $t('coach.compareAgain'), act: 'compare' }] : undefined });
+    },
+  };
+  const prefsSummary = () => {
+    const c = coachOf(S());
+    return $t('coach.prefs.summary', { tradeoff: $t(`coach.prefs.tradeoff.${c.tradeoff ?? 'none'}`), depth: $t(`coach.prefs.depth.${c.depth}`) });
+  };
+
   /* =================== 多项购买 =================== */
   function focusLine(it) {
     const price = it.plannedPrice ?? it.price;
@@ -640,16 +700,30 @@ export const Coach = (() => {
   function recText(sc) {
     const by = id => sc.list.find(x => x.id === id);
     const r = by(sc.rec.id), alt = sc.rec.alt && by(sc.rec.alt), A = by('A');
-    let s = $t('coach.pu.rec', { id: r.id, name: r.name, why: sc.rec.why });
+    // #92: nothing to recommend — either nothing fits the budget, or everything that fits breaks one of the user's rules
+    let s = !r ? $t(sc.list.some(x => x.feasible && x.excludedBy) ? 'coach.pu.recNoneRule' : 'coach.pu.recNone')
+      : $t('coach.pu.rec', { id: r.id, name: r.name, why: sc.rec.why });
+    // COACH-01: short explanations stop at the suggestion; detailed ones add the alternatives and why
+    if (coachOf(S()).depth === 'short') {
+      sc.list.filter(x => x.excludedBy).forEach(x => { s += '\n' + $t('coach.mem.leftShort', { id: x.id }); });
+      return r ? s + '\n' + $t('coach.pu.yourCall') : s;
+    }
+    // the preference changed the suggestion: say what it would have been without it
+    if (r && sc.rec.instead) { const o = by(sc.rec.instead); s += '\n' + $t('coach.prefs.instead', { id: o.id, name: o.name }); }
     if (alt) s += '\n' + $t('coach.pu.alt', { reason: ALT_REASON[alt.id] || $t('coach.pu.altDefault'), id: alt.id, name: alt.name, cost: costText(alt) });
-    if (A && !A.feasible && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.short), month: ML(A.shortMonth) });
+    if (r && A && !A.feasible && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.short), month: ML(A.shortMonth) });
     // MEM-01: say which option a remembered rule left out, and where the rule came from
     sc.list.filter(x => x.excludedBy).forEach(x => { s += '\n' + $t('coach.mem.left', { id: x.id, name: x.name, rule: $t(`memory.rule.${x.excludedBy.key}`), topic: DATA.KINDS[x.excludedBy.thread]?.title ?? x.excludedBy.thread }); });
-    return s + '\n' + $t('coach.pu.yourCall');
+    return r ? s + '\n' + $t('coach.pu.yourCall') : s;
+  }
+  // Why an option can't be picked: money short by a month, or purchases that never get a date (#92)
+  function cantPick(x) {
+    if (x.short > 0) return $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) });
+    return $t('coach.pu.cantFit', { id: x.id, name: x.name, names: U.list(x.never.map(i => i.name)), n: x.never.length });
   }
   function chooseChips(sc) {
     return [
-      { label: $t('coach.pu.chooseRec', { id: sc.rec.id }), act: 'choose', arg: sc.rec.id },
+      sc.rec.id ? { label: $t('coach.pu.chooseRec', { id: sc.rec.id }), act: 'choose', arg: sc.rec.id } : null,
       sc.rec.alt ? { label: $t('coach.pu.chooseAlt', { id: sc.rec.alt }), act: 'choose', arg: sc.rec.alt } : null,
       { label: $t('coach.pu.unsure'), act: 'hesitate' },
       { label: $t('coach.pu.editBudget'), act: 'edit_budget' },
@@ -684,7 +758,7 @@ export const Coach = (() => {
         chips: [...chooseChips(sc).filter(c => c.arg !== id), { label: $t('coach.mem.retireChip'), act: 'mem_retire', arg: r.key }] });
     }
     // 原预算做不到的方案不能选，也不会悄悄动备用金去补
-    if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
+    if (!x.feasible) return post(t.id, { text: cantPick(x), chips: chooseChips(sc) });
     Store.set(() => {
       t.ctx.chosen = id;
       t.status = 'waiting';
@@ -702,7 +776,7 @@ export const Coach = (() => {
     if (m.card.done) return;
     // The option may have gone away or become infeasible after the card was posted: say why instead of doing nothing.
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id: m.card.sc }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
-    if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
+    if (!x.feasible) return post(t.id, { text: cantPick(x), chips: chooseChips(sc) });
     // the same tasks the confirmation card listed (UX-01); worked out before the plan is saved, as the card was
     const planned = purchasePlanTasks(s, x, m.card.remindAt);
     let first = false;
@@ -853,6 +927,8 @@ export const Coach = (() => {
     },
     card(t, m, op, arg, el) {
       if (op === 'pick') return choose(t, arg, m.card.assume);
+      // TRUST-01: show what this option is based on (read-only)
+      if (op === 'basis') return post(t.id, { text: $t('coach.basis.text', { id: arg }), card: { type: 'basis', sc: arg, assume: m.card.assume ?? null } });
       if (op === 'recalc') return compare(t, { reason: 'edit' });
       if (op === 'p-drop') return drop(t, arg);
       if (op === 'p-add') return addItem(t, el);
@@ -1019,13 +1095,15 @@ export const Coach = (() => {
     busy:    { ...OBT.busy, changes: [['d1', 1250], ['d3', 250]] },
     social:  { ...OBT.social, changes: [['d3', 250], ['+party', 150, OBT.social.party]] },
     unaware: { ...OBT.unaware, changes: [], weekly: true },
-    tight:   { ...OBT.tight, changes: [['d1', 1380]] },
+    tight:   { ...OBT.tight, changes: [] },
     special: { ...OBT.special, changes: [] },
   };
   function obstacle(t, k) {
     const s = S(), o = OBST[k];
     if (!o) return;
-    const changes = o.changes.map(([id, to, name]) => {
+    const top = k === 'tight' ? Engine.review(s, null, s.profile.alloc).top : null;
+    const proposed = top && top.over > 0 ? [[top.id, top.actual]] : o.changes;
+    const changes = proposed.map(([id, to, name]) => {
       if (id.startsWith('+')) return { op: 'daily-add', id: id.slice(1), name, to, label: $t('coach.rv.newBudget', { name }), from: null };
       const d = s.profile.daily.find(x => x.id === id);
       return { op: 'daily', id, to, label: $t('coach.rv.budgetOf', { name: d.name }), from: d.amount };
@@ -1362,7 +1440,6 @@ export const Coach = (() => {
       ${m.chips && m.chips.length ? chipsHTML(t, m, live) : ''}
     </div></div>`;
   }
-  const SUGGEST = { overview: HUB, ...$t('coach.suggest') };
   // 只有“刚到的”消息做入场动画；切换事项时已有的消息直接显示
   const staticIds = new Set(), animIds = new Set();
   function render(s) {
@@ -1397,8 +1474,7 @@ export const Coach = (() => {
         if (top > box.scrollTop) box.scrollTo({ top, behavior: 'smooth' });
       }
     }
-    const sug = !s.onboarded && t.kind === 'overview' ? [] : SUGGEST[t.kind.startsWith('cat-') ? 'category' : t.kind] || [];
-    U.morph(document.getElementById('suggest'), sug.map(x => `<button type="button" class="sug" data-action="suggest" data-text="${U.esc(x)}">${U.esc(x)}</button>`).join(''));
+    U.morph(document.getElementById('suggest'), suggestions(s).map(x => `<button type="button" class="sug" data-action="suggest" data-id="${U.esc(x.id)}">${U.esc(x.label)}</button>`).join(''));
   }
 
   function init() {
@@ -1408,5 +1484,5 @@ export const Coach = (() => {
     if (!ov.messages.length) OV.start(ov);
   }
 
-  return { init, render, open, switchTo, text, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
+  return { init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
 })();
