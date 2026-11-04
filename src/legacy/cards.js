@@ -21,6 +21,7 @@ import { CalcUI } from './calc-ui';
 import { refMaker } from './calc-ref';
 import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
 import { renderTransactions } from './reconciliation-flow';
+import { renderPayday } from './payday-flow';
 import { renderIncomeReview } from './income-review';
 
 export const Cards = (() => {
@@ -41,6 +42,7 @@ export const Cards = (() => {
   const val = v => (typeof v === 'number' ? M(v) : U.esc(v));
   const R = {};
   R.transactions = (c, t, m) => renderTransactions(c, op => A(t, m, op));
+  R.payday = (c, t, m) => renderPayday(c, Store.s, op => A(t, m, op), I(t, m, 'payday-date'));
   R['income-review'] = (c, t, m) => renderIncomeReview(c, Store.s, op => A(t, m, op));
 
   function render(c, t, m) {

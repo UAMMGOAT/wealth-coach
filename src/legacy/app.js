@@ -232,6 +232,7 @@ export const App = (() => {
     snooze_proposal: a => snoozeTask(a.payload.id, a.payload.days),
     record_task_event: a => {
       if (a.payload.event === 'transactions') return Coach.transactions();
+      if (a.payload.event === 'payday') return Coach.payday();
       if (a.payload.event === 'discuss') return Coach.discussTask(a.payload.id);
       if (a.payload.event === 'reminders') return Coach.showReminders(a.matterId);
       if (a.payload.event === 'complete') return completeTask(a.payload.id);
@@ -290,6 +291,7 @@ export const App = (() => {
     },
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
     transactions: () => runAction('record_task_event', { event: 'transactions' }),
+    payday: () => runAction('record_task_event', { event: 'payday' }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
     'wish-edit': () => { UI.wishEdit = !UI.wishEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
