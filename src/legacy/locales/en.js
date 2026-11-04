@@ -188,6 +188,11 @@ export const en = (() => {
         names: { i1: 'Part-time pay (after tax)', f1: 'Phone', d1: 'Share of rent & food at home', d3: 'Going out & shopping' },
         accounts: { ef: 'First emergency fund', edu: 'RESP education', retire: 'RRSP retirement' },
       },
+      // #86: starting from blank; each amount stays unknown until the user gives it
+      blank: {
+        household: 'Your household',
+        names: { i1: 'Take-home pay', f1: 'Fixed bills', d1: 'Everyday essentials', d3: 'Everything else', b1: 'Loan & card payments' },
+      },
     },
 
     /* ---------- Decision log (decision-log.ts, LOG-01): expectations and why they changed ---------- */
@@ -1039,7 +1044,7 @@ export const en = (() => {
 
       // The 3 starter questions
       ob: {
-        hello: 'Hi, I’m {coach}, your financial coach 👋\nFirst, **4 quick questions** — it takes a minute. No scores; I’ll just help you see where the gap is.',
+        hello: 'Hi, I’m {coach}, your financial coach 👋\nFirst, **a few quick questions** — it takes a minute or two. No scores; I’ll just help you see where the gap is.',
         q0: 'Before we start: **which sounds more like you?** It decides which questions and areas I show first. It doesn’t change any numbers, and you can switch anytime.',
         segBoth: 'A bit of both', segSkip: 'Skip',
         segSet: p => (p.n ? 'Got it. You can change this anytime from **Guide** in the right panel.' : 'OK, I’ll show everything. You can pick a guide later from the right panel.'),
@@ -1051,10 +1056,6 @@ export const en = (() => {
         },
         suggested: '{label} (suggested by your guide)',
         // SEG-02
-        sampleQ: 'Want to try it with a sample? **Sam is 19**, started a part-time job last year, lives with family and has a first tax return to deal with. This replaces the sample family’s numbers; nothing you confirmed is touched.',
-        sampleUse: 'Use Sam’s numbers', sampleKeep: 'Keep the sample family',
-        sampleSet: 'OK, you’re Sam now: **{income}** a month after tax, **{spend}** of spending, **{free}** left each month.',
-        sampleKept: 'OK, keeping the sample family’s numbers.',
         taxQ: '**Have you filed your taxes this year?** Some money only comes if you file — even with a small income.',
         taxNo: 'Not yet', taxYes: 'Yes, I filed', taxUnsure: 'Not sure',
         taxSet: {
@@ -1086,6 +1087,43 @@ export const en = (() => {
         gap: p => `${p.skipped ? 'OK, let’s use the sample data. ' : ''}Here’s your emergency fund gap 👇`,
         points: 'Answered the 4 starter questions',
         next: 'From here, just tell me what’s on your mind, or tap something in your room on the left. For example:',
+      },
+      // #86: which numbers to start from, and the money questions from a blank start
+      start: {
+        q: '**Which numbers should we start with?** A sample household lets you look around right away. With your own, I’ll ask one item at a time — skip anything you don’t know.',
+        pick: { family: '👨‍👩‍👧 The sample family', starter: '🧑 Sam’s sample (19, first job)', blank: '✏️ My own numbers' },
+        set: {
+          family: 'OK, using the sample family: **{income}** a month after tax, **{spend}** of spending, **{free}** left each month.',
+          starter: 'OK, you’re Sam now: **{income}** a month after tax, **{spend}** of spending, **{free}** left each month.',
+        },
+        locked: 'You’ve already confirmed some answers of your own, so switching would replace them. I’ve left everything as it is. To start over, use **Reset demo** at the top.',
+        blank: 'OK, starting from blank. Not sure about something? Tap **Skip**: I’ll leave it blank — never $0 — and won’t work anything out from it until it’s filled in.',
+        ask: {
+          income: '**What comes in each month after tax?** Pay plus any regular benefits. Type an amount, e.g. **2500** or **2.5k**.',
+          fixed: '**Fixed bills each month?** Rent or mortgage, phone, internet, insurance, transit pass.',
+          essential: '**Everyday essentials each month?** Groceries, household basics, gas.',
+          other: '**Everything else each month?** Eating out, shopping, fun.',
+          debt: '**Loan or credit card payments each month?** Car loan, student loan, line of credit.',
+          debtMonths: '**For about how many more months?** e.g. **24** or **2 years**.',
+          checking: '**How much is in your chequing account right now?**',
+          ef: '**Anything set aside for emergencies?** Savings you’d only touch if something went wrong.',
+          retire: '**Retirement savings?** Your RRSP balance, if you have one.',
+          edu: '**Education savings for a child (RESP)?**',
+        },
+        skip: 'Skip — not sure', notSure: 'Not sure', nothing: 'Nothing yet', noDebt: 'No debt payments',
+        got: 'Got it: **{amt}**.',
+        gotMonths: p => `Got it: ${pl(p.n, 'month')} left.`,
+        gotChequing: 'Got it: **{amt}** in chequing. I’ll keep that as your buffer — purchases come from what’s left each month. You can change it on the right.',
+        noDebtSet: 'Got it: no debt payments.',
+        skipped: 'Left blank — unknown, not $0.',
+        bad: 'I didn’t catch that amount. Type a number like **2500**, or tap **Skip**.',
+        badMonths: 'Type a number of months like **24** (or **2 years**), or tap **Not sure**.',
+        summary: 'From what you told me: **{income}** comes in, **{spend}** goes out and **{free}** is left each month.',
+        stillBlank: p => `Still blank: ${p.list}. Until ${p.n === 1 ? 'it’s' : 'they’re'} filled in, I won’t say what you can afford.`,
+        nec: '**① Must-pay spending:** your bills, essentials and debt payments add up to about **{amt}** a month. That’s what the emergency fund protects.',
+        necUnknown: '**① Must-pay spending:** I can’t add it up yet — some amounts are blank. Your emergency fund target waits until they’re filled in.',
+        done: p => `Your answers are saved. Still blank: ${p.list}. Until ${p.n === 1 ? 'it’s' : 'they’re'} filled in, I won’t work out your emergency fund target or say what you can afford.`,
+        fill: 'Fill in what’s missing',
       },
       ov: {
         welcome: 'Welcome back! What would you like to talk about?',
