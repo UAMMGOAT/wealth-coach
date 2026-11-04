@@ -101,7 +101,7 @@ describe('in the app', () => {
     await Coach.post('purchase', []);
 
     expect(Store.s.plan.stale.reasons).toHaveLength(3);
-    const msg = Store.s.threads.purchase.messages.at(-1);
+    const msg = [...Store.s.threads.purchase.messages].reverse().find(m => m.text?.includes('Plan D no longer works as you confirmed it'));
     expect(msg.text).toContain('Plan D no longer works as you confirmed it');
     expect(msg.chips.map(c => c.act)).toEqual(['compare', 'noop']);
     expect(Store.s.decisions[0].reconciliations).toHaveLength(1);   // the moment it went out of date is in the log

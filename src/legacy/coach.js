@@ -32,6 +32,7 @@ import { keyChecks } from './key-checks';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
 import { applyAll } from './wishes';
+import { incomeReview } from './income-review';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -41,6 +42,7 @@ export const Coach = (() => {
   const TR = $t('coach.tr');   // 步骤标签
   const queues = {};
   let lastSnap = null;
+  let lastIncome = null;
   const promptPending = {};
   function needsInfo(tid = S().active) {
     if (inspectFinancialData(S()).status === 'ready') return false;
@@ -78,6 +80,8 @@ export const Coach = (() => {
           const t = s.threads[tid];
           const { after, stage, status, ...rest } = m;
           t.typing = false;
+          // Deliver the event and its card together so a reload cannot retain one without the other.
+          if (rest.card?.type === 'income-review' && !claimOnce(s, rest.card.key, 'income-review', { basis: rest.card.basis })) return;
           if (rest.card) stampCard(rest.card, s);   // STATE-01: remember which inputs this card was worked out from
           t.messages.push({ id: U.uid('m'), role, ...rest });
           if (stage != null) t.stage = stage;
@@ -190,6 +194,15 @@ export const Coach = (() => {
     const t = T(el.dataset.t), m = t && t.messages.find(x => x.id === el.dataset.m);
     if (!m) return;
     const op = el.dataset.op, arg = el.dataset.arg;
+    if (m.card?.type === 'income-review') {
+      if (m.card.done || !['income-compare', 'income-review', 'income-later'].includes(op)) return;
+      if (op !== 'income-later' && needsInfo(t.id)) return;
+      Store.set(() => { m.card.done = op === 'income-later' ? 'later' : 'opened'; });
+      if (op === 'income-later') return post(t.id, { text: $t('coach.incomeReview.later') });
+      const kind = op === 'income-compare' ? 'purchase' : 'review';
+      ensure(kind);
+      return open(kind, { then: op === 'income-compare' ? 'compare' : 'restart' });
+    }
     // a card that fills in missing data (#51) is exactly what incomplete data needs, so it isn't blocked
     if ((['pick', 'confirm'].includes(op) || (op === 'adjust-ok' && !m.card.fills)) && needsInfo(t.id)) return;
     if (op === 'stale-refresh' || (['confirm', 'adjust-ok'].includes(op) && isStaleCard(m.card, S()))) return staleCard(t, m);
@@ -318,14 +331,21 @@ export const Coach = (() => {
   }
 
   /* =================== 重新检查整个计划 =================== */
-  function resnap() { lastSnap = inspectFinancialData(S()).status === 'ready' ? Engine.snapshot(S()) : null; }
+  function resnap() {
+    const ready = inspectFinancialData(S()).status === 'ready';
+    lastSnap = ready ? Engine.snapshot(S()) : null;
+    lastIncome = ready ? Engine.cashflow(S().profile).income : null;
+  }
   function recheck(o = {}) {
-    if (inspectFinancialData(S()).status !== 'ready') { lastSnap = null; return; }
+    if (inspectFinancialData(S()).status !== 'ready') { lastSnap = null; lastIncome = null; return; }
     const s = S(), now = Engine.snapshot(s), prev = lastSnap;
+    const beforeIncome = lastIncome, afterIncome = Engine.cashflow(s.profile).income;
     lastSnap = now;
+    lastIncome = afterIncome;
     if (!prev) return;
     const lines = Engine.diff(prev, now, s);
-    if (!lines.length && !o.force) return;
+    const incomeChanged = beforeIncome != null && beforeIncome !== afterIncome;
+    if (!lines.length && !o.force && !incomeChanged) return;
     if (now.edu === prev.edu && s.profile.alloc.edu > 0) lines.push($t('coach.recheck.edu'));
     const moved = Object.keys(now.items).some(id => prev.items[id] !== now.items[id]);
     const tid = o.tid || s.active;
@@ -344,6 +364,10 @@ export const Coach = (() => {
     if (became) {
       post(tid, { text: $t('coach.replan.text', { id: s.plan.scenario, reasons: health.reasons.map(r => '· ' + r).join('\n') }),
         chips: [{ label: $t('coach.replan.go'), act: 'compare' }, { label: $t('coach.replan.later'), act: 'noop' }], status: 'waiting' });
+    }
+    if (incomeChanged) {
+      const card = incomeReview(s, beforeIncome, afterIncome, lines);
+      if (card) post(tid, { card });
     }
   }
   const recheckSoon = U.debounce(o => recheck(o), 900);

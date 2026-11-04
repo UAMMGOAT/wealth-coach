@@ -18,6 +18,7 @@ import { ACTIONS, cardAction } from './governance';
 import { CalcUI } from './calc-ui';
 import { refMaker } from './calc-ref';
 import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
+import { renderIncomeReview } from './income-review';
 
 export const Cards = (() => {
   const M = n => U.money(n);
@@ -36,6 +37,7 @@ export const Cards = (() => {
   const head = (icon, title, extra = '') => `<div class="card-h"><span class="card-i">${icon}</span><b>${title}</b>${extra ? `<span class="card-x">${extra}</span>` : ''}</div>`;
   const val = v => (typeof v === 'number' ? M(v) : U.esc(v));
   const R = {};
+  R['income-review'] = (c, t, m) => renderIncomeReview(c, Store.s, op => A(t, m, op));
 
   function render(c, t, m) {
     const f = R[c.type];
