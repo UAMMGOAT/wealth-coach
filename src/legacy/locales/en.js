@@ -1124,7 +1124,7 @@ export const en = (() => {
         busy:    { label: 'Work was too busy to cook', reply: 'This isn’t about willpower — it’s about time. Rather than forcing it, let’s make the plan more realistic:', steps: ['Prep 2 simple dinners every Sunday', 'Eat out at most twice a week', 'Check the effect at the next review'] },
         social:  { label: 'Lots of get-togethers with friends', reply: 'Socializing is a worthwhile expense — no need to cut it hard. Let’s give it its own place:', steps: ['Create a “Social” budget of $150', 'Move it over from Shopping', 'Give me a heads-up before you go over'], party: 'Social' },
         unaware: { label: 'I didn’t really notice', reply: 'Totally normal — most overspending is just “not noticing.” A light reminder is enough:', steps: ['Get a 1-minute spending summary every Sunday evening', 'Remind me when I eat out more than twice'] },
-        tight:   { label: 'Honestly, the plan was too tight', reply: 'Then let’s be realistic: set the food budget to what you actually spend, and see how it affects your other goals.', steps: [] },
+        tight:   { label: 'Honestly, the plan was too tight', reply: 'Then let’s be realistic: set that budget to what you actually spend, and see how it affects your other goals.', steps: [] },
         special: { label: 'Thanksgiving was a one-off', reply: 'Got it — Thanksgiving comes once a year, so there’s no need to change the plan for it. I’ll keep an eye on next month.', steps: [] },
       },
       rv: {

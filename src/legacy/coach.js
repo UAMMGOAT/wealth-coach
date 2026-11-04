@@ -995,13 +995,15 @@ export const Coach = (() => {
     busy:    { ...OBT.busy, changes: [['d1', 1250], ['d3', 250]] },
     social:  { ...OBT.social, changes: [['d3', 250], ['+party', 150, OBT.social.party]] },
     unaware: { ...OBT.unaware, changes: [], weekly: true },
-    tight:   { ...OBT.tight, changes: [['d1', 1380]] },
+    tight:   { ...OBT.tight, changes: [] },
     special: { ...OBT.special, changes: [] },
   };
   function obstacle(t, k) {
     const s = S(), o = OBST[k];
     if (!o) return;
-    const changes = o.changes.map(([id, to, name]) => {
+    const top = k === 'tight' ? Engine.review(s, null, s.profile.alloc).top : null;
+    const proposed = top && top.over > 0 ? [[top.id, top.actual]] : o.changes;
+    const changes = proposed.map(([id, to, name]) => {
       if (id.startsWith('+')) return { op: 'daily-add', id: id.slice(1), name, to, label: $t('coach.rv.newBudget', { name }), from: null };
       const d = s.profile.daily.find(x => x.id === id);
       return { op: 'daily', id, to, label: $t('coach.rv.budgetOf', { name: d.name }), from: d.amount };
