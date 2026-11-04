@@ -23,6 +23,7 @@ import { inspectFinancialData, inspectProfile, parseFinancialInput } from './dat
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { markPlanHealth } from './plan-health';
+import { incomeReview } from './income-review';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
 import { canLoadSample, loadStarterSample } from './samples';
@@ -32,7 +33,6 @@ import { keyChecks } from './key-checks';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
 import { applyAll } from './wishes';
-import { incomeReview } from './income-review';
 
 export const Coach = (() => {
   const S = () => Store.s;
