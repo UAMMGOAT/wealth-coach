@@ -218,6 +218,7 @@ export const en = (() => {
         boughtPrice: '{name} cost {b} (planned {a}).',
         dropped: '{name} was taken off the list.',
         notInPlan: 'Not in the current plan any more.',
+        notRecorded: '{name} was planned for {month}, but no purchase has been recorded yet. If you bought it, tick its task to record the real amount.',
         needsInfo: 'Some details are missing, so this can’t be worked out yet.',
         none: 'None of the inputs changed; this follows from the plan’s own timing.',
       },
@@ -458,6 +459,33 @@ export const en = (() => {
     },
 
     /* ---------- Chat cards (cards.js) ---------- */
+    // GOV-01: action levels and what a confirmation changes (governance.ts)
+    gov: {
+      level: { auto: 'The coach does this on its own', confirm: '🔐 Needs your OK', user_only: '🙋 Only you can do this' },
+      will: 'Will change', wont: 'Won’t change',
+      plan: {
+        plan: 'Your purchase plan becomes option <b>{id} · {name}</b>',
+        tasks: p => `${p.n} dated steps go into your task list`,
+        ef: p => `Your emergency fund saving, for ${pl(p.n, 'month')}, as above`,
+        log: 'What you expect is recorded, so the monthly review can compare',
+      },
+      ef: {
+        target: 'Your emergency fund target and monthly saving, as above',
+        reminder: 'A monthly check-in reminder',
+        others: 'Your other goals and saved plan',
+      },
+      adjust: {
+        values: p => (p.n === 1 ? 'The value above' : `The ${p.n} values above`),
+        plan: 'Your chosen plan isn’t switched; I recheck it afterwards',
+      },
+      wont_: {
+        money: 'No money moves: transfers are steps you do yourself',
+        balances: 'Your account balances',
+        edu: 'Education saving: {amt}/mo',
+        profile: 'Your income and spending',
+      },
+      task: 'You do this',
+    },
     // MEM-01: remembered rules (memory.ts)
     memory: {
       rule: {
@@ -514,11 +542,12 @@ export const en = (() => {
         noGrowth: 'Like the rest of the plan, this counts no investment growth, interest or inflation. Markets can also recover; this only shows what a drop of this size would mean if it lasted.',
       },
       reconcile: {
-        title: 'Did the plan happen?',
+        title: 'Plan check-in: expected vs. now',
         sub: p => `Compared with what you confirmed on ${p.date}${p.id ? ` (option ${p.id})` : ''}`,
         expected: 'Expected', now: 'Now', why: 'Why it changed', reached: 'Reached',
-        note: 'Expectations are kept as they were when you confirmed; nothing here changes your plan.',
-        status: { as_expected: '✓ As expected', later: '⚠️ Later', earlier: '✓ Earlier', higher: '↑ Higher', lower: '↓ Lower', done: '✓ Done', dropped: '— Dropped', unknown: '? Can’t tell yet' },
+        source: { recorded: 'recorded', forecast: 'forecast', setting: 'setting' },
+        note: 'Expectations are kept as they were when you confirmed; nothing here changes your plan. “Forecast” is worked out from today’s numbers; only purchases you recorded show what actually happened.',
+        status: { as_expected: '✓ Unchanged', on_track: '→ On track (forecast)', pending: '… Not bought yet', not_recorded: '? Not recorded', later: '⚠️ Later', earlier: '✓ Earlier', higher: '↑ Higher', lower: '↓ Lower', done: '✓ Recorded', dropped: '— Dropped', unknown: '? Can’t tell yet' },
       },
       repeat: { none: '', weekly: 'Weekly', monthly: 'Monthly' },
       error: 'Card error: {msg}',
@@ -1107,7 +1136,9 @@ export const en = (() => {
       rv: {
         checks: p => `Before anything else, ${p.n === 1 ? 'one number is' : `${p.n} numbers are`} worth a quick check:`,
         logDetail: p => `${pl(p.n, 'expectation')} from your last confirmed plan, checked against today’s numbers`,
-        logOk: 'First, the plan you confirmed: so far everything is going as expected.',
+        logOk: 'First, the plan you confirmed: today’s numbers still give the same forecast as when you decided.',
+        logForecast: 'No purchase has been recorded yet, so this compares forecasts, not what actually happened.',
+        logDue: p => `${pl(p.n, 'purchase')} ${p.n === 1 ? 'was' : 'were'} due but ${p.n === 1 ? 'hasn’t' : 'haven’t'} been recorded — if you bought ${p.n === 1 ? 'it' : 'them'}, tick the task to record the real amount.`,
         logOff: p => `First, the plan you confirmed: ${pl(p.n, 'thing has', 'things have')} moved since you decided. Here’s what and why:`,
         readDetail: p => `${pl(p.n, 'transaction')} (sample data)`,
         calcDetail: p => `${pl(p.daily, 'everyday category', 'everyday categories')} + ${pl(p.goals, 'long-term goal')}`,
@@ -1256,6 +1287,7 @@ export const en = (() => {
       tagReplay: 'AI · replay',
       tagReplayTip: 'Played back from a recorded run of the language model, not written live. Every amount in it was checked against the calculator.',
       fallback: 'The AI coach isn’t available right now ({why}), so the rule-based coach will answer.',
+      changedDuring: 'Your numbers changed while I was answering, so the result above uses the earlier ones and can’t be confirmed. Ask again and I’ll work it out with the latest.',
       why: {
         not_configured: 'it isn’t set up', auth: 'the API key was rejected', rate_limited: 'too many requests',
         timeout: 'it took too long', upstream: 'the model service had a problem', bad_request: 'the request was rejected',

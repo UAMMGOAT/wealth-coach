@@ -61,7 +61,7 @@ export const App = (() => {
     Store.set(s => {
       s.tasks.push({
         id, title: o.title, due: o.due, kind: o.kind || 'task', repeat: o.repeat || 'none', status: 'todo',
-        thread: o.thread || null, group: o.group || null, link: o.link || null, history: [], notified: false, created: new Date().toISOString(),
+        thread: o.thread || null, group: o.group || null, link: o.link || null, level: o.level || null, history: [], notified: false, created: new Date().toISOString(),
       });
     });
     return id;
