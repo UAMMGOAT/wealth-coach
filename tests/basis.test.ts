@@ -60,6 +60,32 @@ describe('what an option is based on', () => {
     expect(b.checks.at(-1)).toMatchObject({ ok: true, source: B('sourcePrefs') });
   });
 
+  it('with nothing recommended (#92) every option still has a basis, and none is compared with a recommendation', () => {
+    const s = confirmedFamily();
+    s.profile.income.forEach(x => { x.amount = 0; });
+    expect(Engine.scenarios(s).rec.id).toBeNull();
+    for (const id of ['A', 'B', 'C', 'D']) {
+      const b = basisOf(s, id);
+      expect(b.recommended).toBe(false);
+      expect(b.tradeoff).toEqual([]);
+      expect(b.ranking).not.toContain(B('rank.leastCost'));
+    }
+    expect(basisOf(s, 'B').checks.find(c => c.label === B('check.dated'))).toMatchObject({ ok: false });
+    const r = handlers.compare_purchase_options({}, { state: s, assume: null }).result as { recommended: { ranking_reasons: string[] } };
+    expect(r.recommended.ranking_reasons[0]).toBe(Engine.scenarios(s).rec.why);
+  });
+
+  it('a purchase that never gets a date is its own check and trade-off, not a $0 shortfall (#92)', () => {
+    const s = confirmedFamily();
+    s.purchases.find(p => p.id === 'laptop').price = 60_000;
+    const sc = Engine.scenarios(s), b = basisOf(s, 'B');
+    expect(sc.rec.id).not.toBe('B');
+    expect(b.checks.find(c => c.label === B('check.dated'))).toMatchObject({ ok: false });
+    expect(b.checks[0]).toMatchObject({ ok: !(sc.list.find(x => x.id === 'B').short > 0) });
+    expect(b.tradeoff).toContain(B('trade.never', { names: s.purchases.find(p => p.id === 'laptop').name }));
+    expect(b.tradeoff.join(' ')).not.toContain('$0 short');
+  });
+
   it('the AI coach gets the same: what each option keeps, how it compares, and why the recommendation', () => {
     const r = handlers.compare_purchase_options({}, { state: confirmedFamily(), assume: null }).result as { options: { option: string; constraint_results: unknown[]; compared_with_recommended: string[] }[]; recommended: { ranking_reasons: string[] } };
     expect(r.options.find(o => o.option === 'C').compared_with_recommended).toEqual(basisOf(confirmedFamily(), 'C').tradeoff);
