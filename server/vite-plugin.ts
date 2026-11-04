@@ -6,6 +6,7 @@ import type { Connect, Plugin } from 'vite';
 import { LIMITS } from '../shared/coach-api.ts';
 import { handleCoach } from './coach.ts';
 import { readConfig } from './config.ts';
+import { ACCESS_HEADER, clientOf } from './guard.ts';
 
 // 读请求体；超过上限就不再读，交给 handleCoach 按大小拒绝
 function readBody(req: IncomingMessage): Promise<string> {
@@ -26,7 +27,9 @@ export function coachApi(env: Record<string, string>): Plugin {
   const handler: Connect.NextHandleFunction = (req, res: ServerResponse) => {
     (async () => {
       const body = req.method === 'POST' ? await readBody(req) : undefined;
-      const r = await handleCoach(req.method ?? 'GET', body, config);
+      const header = (name: string) => { const h = req.headers[name]; return (Array.isArray(h) ? h[0] : h) ?? null; };
+      const meta = { client: clientOf({ get: header }, req.socket.remoteAddress), access: header(ACCESS_HEADER) };
+      const r = await handleCoach(req.method ?? 'GET', body, config, undefined, meta);
       res.statusCode = r.status;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify(r.body));

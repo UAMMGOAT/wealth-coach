@@ -26,7 +26,7 @@ export interface CoachReply {
   usage?: { input_tokens: number; output_tokens: number };
 }
 
-export type CoachErrorType = 'not_configured' | 'bad_request' | 'auth' | 'rate_limited' | 'timeout' | 'upstream';
+export type CoachErrorType = 'not_configured' | 'forbidden' | 'bad_request' | 'auth' | 'rate_limited' | 'timeout' | 'upstream';
 export interface CoachError { error: { type: CoachErrorType; message: string } }
 
 /** GET /api/coach：页面据此决定自由输入走模型还是规则流程 */
@@ -37,6 +37,8 @@ export interface CoachStatus {
   maxToolRounds: number;
   /** #16: 'replay' means replies come from a recorded run, and the page says so; 'record' means this run is being recorded */
   replay?: 'record' | 'replay' | null;
+  /** #29: 'required' when the server needs an access code and this request didn't carry the right one */
+  access?: 'required' | null;
 }
 
 export const LIMITS = {
