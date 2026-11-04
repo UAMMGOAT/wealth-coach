@@ -16,6 +16,7 @@ import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
 import { SEGMENT_IDS, SEGMENTS, chosenSegments } from './segments';
 import { Charts } from './charts';
 import { fundParams, purchasePlanTasks } from './plan-tasks';
+import { ACTIONS, cardAction } from './governance';
 import { CalcUI } from './calc-ui';
 import { refMaker } from './calc-ref';
 import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
@@ -151,7 +152,7 @@ export const Cards = (() => {
     const yMax = Math.max(e.target, ...sc.list.flatMap(x => x.series.slice(0, H).map(v => v.ef))) * 1.06;
     const cols = sc.list.map(x => {
       const isRec = sc.rec.id === x.id;
-      const tag = isRec ? `<span class="tag tag-coach">${SC.rec}</span>` : !x.feasible ? `<span class="tag tag-risk">${SC.short}</span>`
+      const tag = isRec ? `<span class="tag tag-coach">${SC.rec}</span>` : !x.feasible ? `<span class="tag tag-risk">${x.short > 0 ? SC.short : SC.noFit}</span>`
         : x.excludedBy ? `<span class="tag tag-muted">${SC.excludedTag}</span>` : '';
       const pick = locked
         ? (chosen === x.id ? `<div class="sc-picked">${SC.saved}</div>` : '')
@@ -161,7 +162,7 @@ export const Cards = (() => {
       return `<div class="sc risk-${x.risk}${isRec ? ' sc-rec' : ''}${chosen === x.id ? ' sc-on' : ''}" data-k="${x.id}">
         <div class="sc-h"><span class="sc-id">${x.id}</span><b>${x.name}</b>${tag}</div>
         <div class="sc-sub">${x.efCut ? U.cap(Engine.cutText(x.efCut, s.profile, fmt, x.refs.cut)) : U.esc(x.sub)}</div>
-        <ul class="sc-tl">${x.items.map(i => `<li><span class="sc-ic">${i.icon}</span><span>${i.month ? ML(i.month) : SC.never}${i.reduced ? ` · ${N(i.price, x.refs.items[i.id], cx)}` : ''}</span>${i.late ? `<em class="late">${$t('card.sc.late', { n: i.late })}</em>` : ''}</li>`).join('')}</ul>
+        <ul class="sc-tl">${x.items.map(i => `<li><span class="sc-ic">${i.icon}</span><span>${i.month ? ML(i.month) : SC.never}${i.reduced ? ` · ${N(i.price, x.refs.items[i.id], cx)}` : ''}</span>${i.month && i.late ? `<em class="late">${$t('card.sc.late', { n: i.late })}</em>` : ''}</li>`).join('')}</ul>
         <div class="sc-spark" data-tip="${U.esc($t('card.sc.sparkTip', { min: M(x.efMin), done: Engine.doneText(x.efTargetMonth) }))}" tabindex="0">${Charts.spark(x.series.slice(0, H).map(v => v.ef), e.target, yMax, { aria: $t('card.sc.sparkAria', { id: x.id }) })}<span>${SC.spark}</span></div>
         <ul class="sc-pros">${x.pros.map(p => `<li>${U.esc(p)}</li>`).join('')}</ul>
         ${x.cons.length ? `<ul class="sc-cons">${Engine.consOf(x, s.profile, fmt).map(p => `<li>${p}</li>`).join('')}</ul>` : ''}
@@ -323,6 +324,13 @@ export const Cards = (() => {
     const amt = N(rest, sc.refs.fund, cx);
     return cut ? { amt, first: N(rest + Math.min(cut.amount, s.profile.alloc.ef), x.refs.fundFirst, cx), months: cut.months } : { amt };
   }
+  // GOV-01: a confirm-level card says what the click will change and what it won't touch
+  function govBlock(c, will, wont) {
+    const G = $t('gov'), lv = ACTIONS[cardAction(c)] || 'confirm';
+    return `<div class="gov"><div class="gov-lv lv-${lv}">${G.level[lv]}</div>
+      <div class="gov-cols"><div><h5>${G.will}</h5><ul>${will.map(x => `<li>${x}</li>`).join('')}</ul></div>
+      <div><h5>${G.wont}</h5><ul>${wont.map(x => `<li>${x}</li>`).join('')}</ul></div></div></div>`;
+  }
   R.confirm = (c, t, m) => {
     const s = Engine.withAssumptions(Store.s, c.assume), done = c.done, CO = $t('card.confirm');
     // #98: once handled, the card shrinks to its outcome. It no longer says "Waiting for your OK", and it doesn't
@@ -341,9 +349,13 @@ export const Cards = (() => {
         <li>${$t('card.confirm.fund', fundLinks(s, sc, x, cx))}</li>
         ${x.efCut ? `<li>${$t('card.confirm.cut', { cut: U.cap(Engine.cutText(x.efCut, s.profile, CalcUI.htmlFormat(cx), x.refs.cut)), month: ML(U.addMonths(DATA.START, x.efCut.months)) })}</li>` : ''}
         <li>${CO.tasks}<ol class="task-preview">${purchasePlanTasks(s, x, c.remindAt, CalcUI.htmlFormat(cx), { fund: sc.refs.fund, fundFirst: x.refs.fundFirst, items: x.refs.items, efAlloc: refMaker(s)('fact.profile.alloc.ef') })
-          .map(k => `<li><b>${k.title}</b> <span class="sub">${k.repeat === 'monthly' ? $t('card.confirm.monthlyFrom', { when: U.fmtDT(k.due) }) : U.fmtDT(k.due)}</span></li>`).join('')}</ol></li>
+          .map(k => `<li><b>${k.title}</b>${k.level === 'user_only' ? ` <span class="tag tag-you">${$t('gov.task')}</span>` : ''} <span class="sub">${k.repeat === 'monthly' ? $t('card.confirm.monthlyFrom', { when: U.fmtDT(k.due) }) : U.fmtDT(k.due)}</span></li>`).join('')}</ol></li>
         <li class="li-input"><span>${CO.reviewAt}</span><input type="datetime-local" value="${U.toInput(c.remindAt)}" ${I(t, m, 'remind-at')}${done ? ' disabled' : ''}></li>
       </ul>`;
+      const G = $t('gov');
+      if (!done) body += govBlock(c,
+        [$t('gov.plan.plan', { id: x.id, name: U.esc(x.name) }), $t('gov.plan.tasks', { n: purchasePlanTasks(s, x, c.remindAt).length }), x.efCut ? $t('gov.plan.ef', { n: x.efCut.months }) : null, G.plan.log].filter(Boolean),
+        [G.wont_.money, G.wont_.balances, $t('gov.wont_.edu', { amt: F(s, 'profile.alloc.edu', s.profile.alloc.edu, cx) }), G.wont_.profile]);
     } else if (c.what === 'ef') {
       const e = Engine.currentEf(s);
       body = `<ul class="todo-list">
@@ -352,6 +364,8 @@ export const Cards = (() => {
         <li>${$t('card.confirm.efKeep', { keep: U.esc(DATA.PURPOSE.emergency.keep) })}</li>
         <li class="li-input"><span>${CO.checkAt}</span><input type="datetime-local" value="${U.toInput(c.remindAt)}" ${I(t, m, 'remind-at')}${done ? ' disabled' : ''}></li>
       </ul>`;
+      const G = $t('gov');
+      if (!done) body += govBlock(c, [G.ef.target, G.ef.reminder], [G.wont_.money, G.wont_.balances, G.ef.others]);
     }
     const actions = done
       ? `<div class="done-line">${DONE[done]}</div>`
@@ -372,6 +386,7 @@ export const Cards = (() => {
       ${c.changes.length ? `<table class="tbl tbl-compact"><tbody>${c.changes.map(ch => `<tr><td>${U.esc(ch.label)}</td><td class="num">${show(ch.from, ch.fromText)}</td><td class="arrow">→</td><td class="num"><b>${show(ch.to, ch.toText)}</b></td></tr>`).join('')}</tbody></table>` : ''}
       ${c.extra && c.extra.length ? `<ul class="todo-list">${c.extra.map(x => `<li>${U.esc(x)}</li>`).join('')}</ul>` : ''}
       <div class="impact"><div class="impact-h">${AD.impact}</div>${c.impact && c.impact.length ? `<ul>${c.impact.map(l => `<li>${U.md(l)}</li>`).join('')}</ul>` : `<p>${AD.none}</p>`}</div>
+      ${done ? '' : govBlock(c, [$t('gov.adjust.values', { n: c.changes.length })], [$t('gov.wont_.money'), $t('gov.adjust.plan')])}
       ${done ? `<div class="done-line">${done === 'confirmed' ? AD.done : done === 'stale' ? DONE.stale : AD.kept}</div>`
         : isStaleCard(c, Store.s) ? staleActions(t, m)
         : `<div class="card-actions">${btn(c.okLabel || AD.ok, A(t, m, 'adjust-ok'), 'btn-sm btn-primary')}${btn(AD.no, A(t, m, 'adjust-no'), 'btn-sm btn-ghost')}</div>`}
@@ -410,7 +425,7 @@ export const Cards = (() => {
     if (!r) return '';
     const RC = $t('card.reconcile');
     const show = (v, unit) => (v == null ? '—' : unit === 'month' ? (v === 'done' ? RC.reached : ML(v)) : M(v));
-    const rows = r.results.map(x => `<tr class="rc-${x.status}"><td>${U.esc(x.label)}</td><td class="num">${show(x.expected, x.unit)}</td><td class="num"><b>${show(x.actual, x.unit)}</b></td><td>${RC.status[x.status]}</td></tr>`).join('');
+    const rows = r.results.map(x => `<tr class="rc-${x.status}"><td>${U.esc(x.label)}</td><td class="num">${show(x.expected, x.unit)}</td><td class="num"><b>${show(x.actual, x.unit)}</b>${x.source && x.actual != null ? `<br><small class="muted">${RC.source[x.source]}</small>` : ''}</td><td>${RC.status[x.status]}</td></tr>`).join('');
     const reasons = [...new Set(r.results.flatMap(x => x.reasons))];
     return `<div class="card">${head('🧾', RC.title, $t('card.reconcile.sub', { date: U.fmtDate(d.recordedAt), id: d.scenario || '' }))}
       <table class="tbl tbl-compact"><thead><tr><th></th><th class="num">${RC.expected}</th><th class="num">${RC.now}</th><th></th></tr></thead><tbody>${rows}</tbody></table>

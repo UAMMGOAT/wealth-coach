@@ -231,7 +231,7 @@ function purchaseImpact(before, after) {
   const aText = o => (o.feasible ? I.fits : $t('agent.impact.short', { amt: U.money(o.shortfall), month: U.monthLabel(o.shortfall_month) }));
   const lines = [];
   if (A0 && A1 && (A0.feasible !== A1.feasible || A0.shortfall !== A1.shortfall)) lines.push($t('agent.impact.allOnTime', { a: aText(A0), b: aText(A1) }));
-  if (before.recommended !== after.recommended) lines.push($t('agent.impact.rec', { a: before.recommended, b: after.recommended }));
+  if (before.recommended !== after.recommended) lines.push($t('agent.impact.rec', { a: before.recommended ?? I.noRec, b: after.recommended ?? I.noRec }));
   return lines;
 }
 
@@ -368,7 +368,10 @@ export const handlers: ToolHandlers = {
     }
     if (!x.feasible) {
       const ok = view.options.filter(o => o.feasible).map(o => o.option).join(', ');
-      throw new ToolError(`Option ${x.option} can’t be chosen: it falls short by ${U.money(x.shortfall)} in ${x.shortfall_month}. Feasible options: ${ok}.`);
+      const why = x.shortfall > 0
+        ? `it falls short by ${U.money(x.shortfall)} in ${x.shortfall_month}`
+        : `${x.schedule.filter(i => i.month == null).map(i => i.name).join(', ')} can’t be paid for within ${PLAN_HORIZON_MONTHS} months`;
+      throw new ToolError(`Option ${x.option} can’t be chosen: ${why}. Feasible options: ${ok || 'none — the user needs to change the budget or the purchases'}.`);
     }
     return {
       result: { option: x, saved: false, shown_to_user: 'The cash-flow chart and a confirmation card. Nothing is saved until the user clicks Confirm & save.' },

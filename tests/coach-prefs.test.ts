@@ -57,6 +57,24 @@ describe('preferences change the order, not the numbers', () => {
     expect(coachOf(DATA.initialState())).toEqual({ tradeoff: null, depth: 'detailed', version: 0, updatedAt: null });
   });
 
+  it('a preference only picks among doable options: “wait” does not pick B when a purchase never fits at full price (#92)', () => {
+    const s = prefer('postpone');
+    s.purchases.find(p => p.id === 'laptop').price = 60_000;
+    const sc = Engine.scenarios(s);
+    expect(sc.list.find(x => x.id === 'B').feasible).toBe(false);
+    expect(sc.rec.id).not.toBe('B');
+    expect(sc.rec.id).toBeTruthy();
+    expect(sc.list.find(x => x.id === sc.rec.id).feasible).toBe(true);
+  });
+
+  it('with nothing doable, no preference recommends anything (#92)', () => {
+    for (const pref of ['postpone', 'cheaper'] as const) {
+      const s = prefer(pref);
+      s.profile.income.forEach(x => { x.amount = 0; });
+      expect(Engine.scenarios(s).rec).toMatchObject({ id: null, alt: null });
+    }
+  });
+
   it('the AI coach sees the profile and why its recommendation is what it is', () => {
     const s = prefer('cheaper');
     setCoach(s, { depth: 'short' });
@@ -120,5 +138,15 @@ describe('in the app', () => {
     const detailed = await compare();
     expect(detailed.split('\n').length).toBeGreaterThan(2);
     expect(detailed).toContain(`${alt} ·`);
+  }, 60_000);
+
+  it('a short explanation with nothing doable does not say “your call” or offer an option to pick (#92)', async () => {
+    setup(s => { setCoach(s, { depth: 'short' }); s.profile.income.forEach(x => { x.amount = 0; }); s.threads.purchase = DATA.newThread('purchase'); s.threadOrder.push('purchase'); });
+    Coach.act('purchase', 'compare');
+    await flush('purchase');
+    const last = msgs('purchase').at(-1);
+    expect(last.text).toContain($t('coach.pu.recNone'));
+    expect(last.text).not.toContain($t('coach.pu.yourCall'));
+    expect(last.chips.some(c => c.act === 'choose')).toBe(false);
   }, 60_000);
 });

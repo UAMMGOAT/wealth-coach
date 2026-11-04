@@ -7,6 +7,7 @@
 import { $t } from './i18n';
 import { U } from './util';
 import { Engine } from './engine';
+import { DATA } from './data';
 import { FinancialDataError } from './data-contract';
 import type { State } from './types';
 
@@ -32,7 +33,17 @@ export interface DecisionAssumptions {
   efCut: { amount: number; months: number } | null;
 }
 
-export type ResultStatus = 'as_expected' | 'later' | 'earlier' | 'higher' | 'lower' | 'done' | 'dropped' | 'unknown';
+/* #94: a review keeps three things apart — what was expected (read-only), what the engine forecasts with today's numbers,
+ * and what the user actually recorded. Only a record says something happened; a forecast that still matches is
+ * "on track", not "as expected", and a purchase whose month has passed without a record is "not recorded". */
+export type ResultStatus =
+  | 'as_expected'   // a setting (monthly amount, target) that hasn't changed
+  | 'on_track'      // forecast still matches; nothing has happened yet
+  | 'pending'       // price of a purchase not bought yet, unchanged
+  | 'not_recorded'  // its month has passed and nothing was recorded
+  | 'later' | 'earlier' | 'higher' | 'lower' | 'done' | 'dropped' | 'unknown';
+/** Where the "now" value comes from */
+export type ResultSource = 'recorded' | 'forecast' | 'setting';
 
 export interface Reconciled {
   metric: string;
@@ -41,6 +52,7 @@ export interface Reconciled {
   actual: number | string | null;
   unit: Unit;
   status: ResultStatus;
+  source: ResultSource;
   /** months later (+) / earlier (−), or amount above (+) / below (−) */
   variance: number | null;
   /** why it differs, from the inputs that changed; empty when as expected */
@@ -134,8 +146,11 @@ function inputChanges(before: DecisionAssumptions, now: DecisionAssumptions): st
 
 const monthsBetween = (a: string, b: string) => U.monthDiff(a, b);
 
-/** Compare a decision with the current state. Read-only. */
-export function reconcileDecision(s: State, d: DecisionEntry): Reconciliation {
+const SETTINGS = new Set(['fund.monthly', 'edu.monthly', 'ef.monthly', 'ef.target']);
+const thisMonth = () => U.ym(DATA.NOW);
+
+/** Compare a decision with the current state. Read-only. `today` (YYYY-MM) decides which purchases are due. */
+export function reconcileDecision(s: State, d: DecisionEntry, today: string = thisMonth()): Reconciliation {
   let now: DecisionAssumptions | null = null;
   const current: Record<string, number | string | null> = {};
   try {
@@ -159,8 +174,8 @@ export function reconcileDecision(s: State, d: DecisionEntry): Reconciliation {
     if (rec && rec.amount !== x.price) changes.push(L('why.boughtPrice', { name: x.name, a: U.money(x.price), b: U.money(rec.amount) }));
   }
   const results = d.expectations.map((x): Reconciled => {
-    const base = { metric: x.metric, label: x.label, expected: x.expected, unit: x.unit };
     const m = /^purchase\.(.+)\.(month|price)$/.exec(x.metric);
+    const base = { metric: x.metric, label: x.label, expected: x.expected, unit: x.unit, source: (SETTINGS.has(x.metric) ? 'setting' : 'forecast') as ResultSource };
     if (m) {
       const p = s.purchases.find(v => v.id === m[1]);
       const rec = bought[m[1]]?.record;
@@ -168,13 +183,20 @@ export function reconcileDecision(s: State, d: DecisionEntry): Reconciliation {
         const actual = m[2] === 'month' ? String(rec.date).slice(0, 7) : rec.amount;
         const variance = m[2] === 'month' ? monthsBetween(String(x.expected), String(actual)) : (actual as number) - (x.expected as number);
         const reasons = variance ? [L(m[2] === 'month' ? 'why.boughtMonth' : 'why.boughtPrice', { name: p.name, a: m[2] === 'month' ? ML(String(x.expected)) : U.money(x.expected as number), b: m[2] === 'month' ? ML(String(actual)) : U.money(actual as number) })] : [];
-        return { ...base, actual, variance, status: 'done', reasons };
+        return { ...base, source: 'recorded', actual, variance, status: 'done', reasons };
       }
       if (!p || p.status === 'dropped') return { ...base, actual: null, variance: null, status: 'dropped', reasons: [L('why.dropped', { name: p?.name ?? m[1] })] };
+      // the month it was planned for has passed and nothing was recorded: we don't know whether it happened
+      if (m[2] === 'month' && typeof x.expected === 'string' && x.expected !== 'done' && U.monthDiff(x.expected, today) > 0) {
+        return { ...base, actual: null, variance: null, status: 'not_recorded', reasons: [L('why.notRecorded', { name: p.name, month: ML(x.expected) })] };
+      }
     }
     if (!(x.metric in current)) return { ...base, actual: null, variance: null, status: 'unknown', reasons: now ? [L('why.notInPlan')] : [L('why.needsInfo')] };
     const actual = current[x.metric];
-    if (actual === x.expected) return { ...base, actual, variance: 0, status: 'as_expected', reasons: [] };
+    if (actual === x.expected) {
+      const status: ResultStatus = base.source === 'setting' ? 'as_expected' : m?.[2] === 'price' ? 'pending' : 'on_track';
+      return { ...base, actual, variance: 0, status, reasons: [] };
+    }
     let status: ResultStatus = 'unknown', variance: number | null = null;
     if (x.unit === 'month') {
       if (x.expected && x.expected !== 'done' && actual && actual !== 'done') { variance = monthsBetween(String(x.expected), String(actual)); status = variance > 0 ? 'later' : 'earlier'; }

@@ -183,7 +183,7 @@ export const Panel = (() => {
       const review = stale && k.status === 'todo' && k.group === 'purchase-plan';
       return `<li class="task${k.status === 'done' ? ' done' : ''}${overdue ? ' overdue' : ''}${review ? ' task-stale' : ''}" data-k="${k.id}">
         <input type="checkbox"${k.status === 'done' ? ' checked' : ''} data-action="task-done" data-id="${k.id}" aria-label="${U.esc($t('panel.tasks.doneAria', { title: k.title }))}">
-        <div class="task-m"><b>${U.esc(k.title)}</b><em>${meta}</em>${review ? `<span class="goal-review">${TK.review}</span>` : ''}</div>
+        <div class="task-m"><b>${U.esc(k.title)}</b>${k.level === 'user_only' ? ` <span class="tag tag-you">${$t('gov.task')}</span>` : ''}<em>${meta}</em>${review ? `<span class="goal-review">${TK.review}</span>` : ''}</div>
         ${k.status === 'todo' ? `<button type="button" class="icon-btn" data-action="task-snooze" data-id="${k.id}" data-tip="${TK.snooze}" aria-label="${TK.snooze}">⏭</button><button type="button" class="icon-btn" data-action="task-chat" data-id="${k.id}" data-tip="${TK.chat}" aria-label="${TK.chat}">💬</button>` : ''}
       </li>`;
     };
