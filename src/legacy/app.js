@@ -224,6 +224,7 @@ export const App = (() => {
   const domainHandlers = {
     open_matter: a => Coach.open(a.matterId, a.payload),
     compare_scenarios: () => Coach.open('purchase', { then: 'compare' }),
+    follow_suggestion: a => Coach.suggest(a.payload.id),
     request_review: () => Coach.open('review', { then: 'restart' }),
     preview_change: a => Coach.cardOp(a.payload.element),
     card_action: a => Coach.cardOp(a.payload.element),
@@ -268,7 +269,7 @@ export const App = (() => {
     calc: el => runAction('explain_number', { element: el }, 'card'),
     'calc-back': () => CalcUI.back(),
     'calc-close': () => CalcUI.close(),
-    suggest: el => Coach.suggest(el.dataset.id),
+    suggest: el => runAction('follow_suggestion', { id: el.dataset.id }, 'matter'),
     open: el => runAction('open_matter', { kind: el.dataset.kind, ...(el.dataset.focus ? { focus: el.dataset.focus } : {}) }),
     room(el) {
       const id = el.dataset.hot;
