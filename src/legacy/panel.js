@@ -59,21 +59,44 @@ export const Panel = (() => {
     </div>`;
   }
 
+  /* #98: the confirmed plan can change the split for its first months (option D saves less into the emergency
+   * fund and sends the difference to purchases). Returns this month's amounts by item key, or null when the plan
+   * doesn't change this month. The base settings stay what the sliders edit. */
+  function planNow(s, a) {
+    const cut = s.plan?.efCut;
+    if (!cut || a.over) return null;
+    const m = Math.max(0, U.monthDiff(DATA.START, U.ym(DATA.NOW)));
+    if (m >= cut.months) return null;
+    const less = Math.min(cut.amount, s.profile.alloc.ef);
+    if (!less) return null;
+    return { ef: a.items.find(x => x.key === 'ef').amount - less, fund: a.items.find(x => x.key === 'fund').amount + less, months: cut.months - m };
+  }
+
   function alloc(s, live = false) {
     const a = Engine.allocation(s), p = s.profile, AL = $t('panel.alloc');
-    // the monthly savings are the user's choices; what's left is worked out (shown as $0 when over-allocated)
-    const value = it => (!live ? M(it.amount)
-      : it.key === 'fund' ? CalcUI.money(it.amount, a.remainder >= 0 ? a.refs.remainder : null)
-      : CalcUI.fact(s, `profile.alloc.${it.key}`, it.amount));
+    const now = planNow(s, a);
+    const cur = it => (now && it.key in now ? now[it.key] : it.amount);
+    // the monthly savings are the user's choices; what's left is worked out (shown as $0 when over-allocated).
+    // Under a plan that changes this month, the big number is what happens this month and the base is under it.
+    const value = it => {
+      if (now && it.key in now) {
+        const big = !live ? M(now[it.key]) : it.key === 'fund' ? CalcUI.money(now.fund, refMaker(s)(`sc.${s.plan.scenario}.fundFirst`)) : M(now.ef);
+        return `${big}<em class="lg-base">${$t('panel.alloc.base', { amt: M(it.amount) })}</em>`;
+      }
+      return !live ? M(it.amount)
+        : it.key === 'fund' ? CalcUI.money(it.amount, a.remainder >= 0 ? a.refs.remainder : null)
+        : CalcUI.fact(s, `profile.alloc.${it.key}`, it.amount);
+    };
     const rows = a.items.map(it => {
       const max = it.amount + Math.max(0, a.remainder);
       const slider = it.key === 'fund' ? `<span class="lg-note">${AL.rest}</span>`
-        : `<input type="range" min="0" max="${max}" step="10" value="${it.amount}" data-input="alloc" data-key="${it.key}" aria-label="${U.esc($t('panel.alloc.aria', { label: it.label }))}">`;
-      return `<div class="lg-row"><i class="sw-key${it.color ? '' : ' sw-rest'}" style="${it.color ? `background:${it.color}` : ''}"></i><span class="lg-l">${it.label}</span><b class="lg-v">${value(it)}</b>${slider}</div>`;
+        : `<input type="range" min="0" max="${max}" step="10" value="${it.amount}" data-input="alloc" data-key="${it.key}" aria-label="${U.esc($t(now && it.key in now ? 'panel.alloc.ariaBase' : 'panel.alloc.aria', { label: it.label }))}">`;
+      return `<div class="lg-row${now && it.key in now ? ' lg-changed' : ''}"><i class="sw-key${it.color ? '' : ' sw-rest'}" style="${it.color ? `background:${it.color}` : ''}"></i><span class="lg-l">${it.label}</span><b class="lg-v">${value(it)}</b>${slider}</div>`;
     }).join('');
     return `<section class="sec" data-k="sec-alloc">
       <div class="sec-h"><h3>${AL.title}</h3><span class="muted small">${$t('panel.alloc.total', { amt: live ? CalcUI.money(a.free, a.refs.free) : M(a.free) })}</span></div>
-      ${Charts.stack(a.items, { total: Math.max(a.free, a.committed), aria: AL.stackAria })}
+      ${now ? `<p class="fine lg-now">${$t('panel.alloc.now', { id: s.plan.scenario, month: U.monthLabel(DATA.START), n: now.months })}</p>` : ''}
+      ${Charts.stack(a.items.map(it => ({ ...it, amount: cur(it) })), { total: Math.max(a.free, a.committed), aria: AL.stackAria })}
       <div class="legend">${rows}</div>
       ${a.over ? `<div class="alert alert-risk"><span class="st st-risk">✕</span>${$t('panel.alloc.over', { amt: M(-a.remainder) })}</div>` : ''}
       ${s.plan && s.plan.efCut ? `<p class="fine">${$t('panel.alloc.cut', { id: s.plan.scenario, cut: Engine.cutText(s.plan.efCut, p) })}</p>` : ''}

@@ -701,6 +701,8 @@ export const en = (() => {
       },
       alloc: {
         title: 'Monthly split', total: '{amt} / mo in total', rest: '= what’s left', aria: '{label} per month', stackAria: 'How the monthly surplus is split',
+        now: 'Big numbers: this month under option {id} (from {month}, {n} months left). Your base setting is under each; the sliders change the base.',
+        base: 'base {amt}', ariaBase: '{label} per month, base setting',
         over: 'Allocations exceed your surplus by {amt}: the same money is assigned twice. Lower one, or double-check income and spending.',
         cut: 'Option {id}: {cut} (from Nov), then back to normal.',
       },
