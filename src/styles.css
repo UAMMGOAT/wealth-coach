@@ -450,6 +450,9 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .ed-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; padding: 2px 0; }
 .ed-row input { width: 96px; border: 1px solid var(--line-2); border-radius: 7px; padding: 3px 7px; text-align: right; }
 .ed-row.ed-changed input { border-color: var(--warn); background: var(--warn-soft); }
+/* #84: wishes and goals editor */
+.wish-editor { margin-bottom: 8px; }
+.ed-row input[type="month"] { width: 150px; text-align: left; }
 .sec-draft { position: sticky; top: 0; z-index: 3; border-color: var(--warn); background: var(--warn-soft); box-shadow: 0 4px 12px rgba(80, 55, 25, .08); }
 .sec-draft .impact { background: #fff; }
 .stack { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; background: var(--surface); }

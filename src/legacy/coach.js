@@ -30,6 +30,8 @@ import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory'
 import { purchasePlanTasks } from './plan-tasks';
 import { keyChecks } from './key-checks';
 import { makeImportFlow } from './import-flow';
+import { makeWishFlow } from './wish-flow';
+import { applyAll } from './wishes';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -156,6 +158,8 @@ export const Coach = (() => {
   // 规则流程：先交给当前事项，再按关键词识别意图
   function rules(t, txt) {
     if (needsInfo(t.id)) return;
+    // #84: "add a bike for $500 in June" adds a wish from any conversation, after a confirm
+    if (WISH.fromText(t, txt)) return;
     const f = flowOf(t);
     if (f.text && f.text(t, txt)) return;
     const intent = detect(txt, t.kind);
@@ -366,7 +370,7 @@ export const Coach = (() => {
     Store.set(s => {
       first = claimOnce(s, `apply:${m.id}`, 'apply-changes', { basis: c.basis });
       if (!first) return;
-      c.done = 'confirmed'; Engine.applyChanges(s, c.changes); t.status = 'saved'; t.stage = 6;
+      c.done = 'confirmed'; applyAll(s, c.changes); t.status = 'saved'; t.stage = 6;
     });
     if (!first) return;
     if (c.group === 'review') {
@@ -382,6 +386,8 @@ export const Coach = (() => {
       post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
     } else if (c.group === 'cat') {
       post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
+    } else if (c.group === 'wish') {
+      WISH.saved(t, c);
     } else if (c.group === 'ai') {
       const title = c.title || $t('card.adjust.title');
       // #51: the card filled in missing data; once complete, the model answers the question the user asked before
@@ -564,6 +570,7 @@ export const Coach = (() => {
   // A chip offering to remember a rule, unless it's already on
   const memChip = key => (ruleFor(S(), key) ? null : { label: $t(`coach.mem.chip.${key}`), act: 'mem_offer', arg: key });
   const IMP = makeImportFlow({ post, recheckSoon });
+  const WISH = makeWishFlow({ post, existing: txt => matchItem(S(), txt) });
 
   const MEM = {
     card(t, m, op) {
