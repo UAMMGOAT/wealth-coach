@@ -111,12 +111,14 @@ export interface Plan {
 /** One-time write, keyed for idempotency (STATE-01). Append-only. */
 export interface StateEvent {
   key: string;
-  type: 'confirm-purchase' | 'confirm-ef' | 'apply-changes' | 'record-purchase';
+  type: 'confirm-purchase' | 'confirm-ef' | 'apply-changes' | 'record-purchase' | 'domain-action';
   at: string;
   /** fingerprint of the inputs the decision was made on */
   basis?: string;
   /** the scenario or purchase it concerns */
   ref?: string;
+  source?: string;
+  matterId?: string;
 }
 
 export interface Task {
