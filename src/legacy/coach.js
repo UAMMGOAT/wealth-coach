@@ -108,9 +108,9 @@ export const Coach = (() => {
     const t = T(kind), f = flowOf(t);
     if (o.userText) say(kind, o.userText);
     if (needsInfo(kind)) return;
-    if (created) f.start(t, o);
+    if (o.then && f.act) f.act(t, o.then, o.arg); // Honor an explicit action even when creating the topic.
+    else if (created) f.start(t, o);
     else if (o.focus && f.focus) f.focus(t, o);
-    else if (o.then && f.act) f.act(t, o.then, o.arg);   // 直接交给该事项自己的流程，避免绕回全局动作
     else if (o.userText) (f.resume || resume)(t, o.userText);
   }
   function switchTo(id) {
@@ -302,14 +302,14 @@ export const Coach = (() => {
       text: $t('coach.profile.text'), card: { type: 'profile' } }),
     strategy: t => post(t.id, { trace: [{ k: 'read', label: TR.readGoals, detail: $t('coach.strategy.detail') }],
       text: $t('coach.strategy.text'), card: { type: 'strategy' } }),
-    compare: () => open('purchase', { then: 'compare' }),
+    compare: () => App.runAction('compare_scenarios', {}, 'coach'),
     remind: (t, o) => {
       App.addTask({ title: o.title, due: o.due, kind: 'reminder', thread: t.id, group: o.group || null });
       post(t.id, { text: $t('coach.remindSet', { when: U.fmtDT(o.due), title: o.title }) });
     },
     task_now: (t, id) => taskNow(t, id),
-    task_snooze: (t, id) => { App.snoozeTask(id); post(t.id, { text: $t('coach.task.snoozed') }); },
-    task_done: (t, id) => { if (App.completeTask(id)) post(t.id, { text: $t('coach.task.done') }); },
+    task_snooze: (t, id) => { App.runAction('snooze_proposal', { id }, 'coach'); post(t.id, { text: $t('coach.task.snoozed') }); },
+    task_done: (t, id) => { if (App.runAction('record_task_event', { id, event: 'complete' }, 'coach').value) post(t.id, { text: $t('coach.task.done') }); },
     task_block: (t, id) => post(t.id, { text: $t('coach.task.blockQ'), chips: [
       { label: $t('coach.task.time'), act: 'block', arg: { id, why: 'time' } },
       { label: $t('coach.task.how'), act: 'block', arg: { id, why: 'how' } },
@@ -318,7 +318,7 @@ export const Coach = (() => {
     block: (t, o) => {
       const k = S().tasks.find(x => x.id === o.id);
       if (!k) return;
-      if (o.why === 'time') { App.snoozeTask(k.id, 3); return post(t.id, { text: $t('coach.task.timeReply', { title: k.title }) }); }
+      if (o.why === 'time') { App.runAction('snooze_proposal', { id: k.id, days: 3 }, 'coach'); return post(t.id, { text: $t('coach.task.timeReply', { title: k.title }) }); }
       if (o.why === 'how') return post(t.id, { text: $t('coach.task.howReply'), chips: [{ label: $t('coach.task.together'), act: 'task_now', arg: k.id }, { label: $t('coach.task.notNow'), act: 'keep' }] });
       Store.set(s => { const kk = s.tasks.find(x => x.id === k.id); kk.status = 'done'; kk.history.push({ a: 'dropped', at: new Date().toISOString() }); });
       post(t.id, { text: $t('coach.task.dropReply', { title: k.title }) });
@@ -355,10 +355,10 @@ export const Coach = (() => {
   function taskNow(t, id) {
     const k = S().tasks.find(x => x.id === id);
     if (!k) return;
-    if (k.group === 'purchase-plan') return open('purchase', { then: 'compare' });
-    if (k.group === 'review') return open('review', { then: 'restart' });
-    if (k.group === 'tax') return open('tax', { then: 'show' });
-    if (k.group === 'ef') return open('emergency', { then: 'show' });
+    if (k.group === 'purchase-plan') return App.runAction('compare_scenarios', {}, 'task');
+    if (k.group === 'review') return App.runAction('request_review', {}, 'task');
+    if (k.group === 'tax') return App.runAction('open_matter', { kind: 'tax', then: 'show' }, 'task');
+    if (k.group === 'ef') return App.runAction('open_matter', { kind: 'emergency', then: 'show' }, 'task');
     post(t.id, { text: $t('coach.task.go') });
   }
 
