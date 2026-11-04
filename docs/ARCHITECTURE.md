@@ -97,7 +97,7 @@ wealth-coach/
 | `compare_purchase_options` | 跑方案 A–D 比较，在对话里贴出方案卡。补问出的优先级（`most_urgent`、`rather_wait`）作为假设传进来（D-16） | auto |
 | `preview_change` | 在副本上试算改动，返回前后对比。能改：购买预算、购买月份、每月存多少、日常开销、备用金月数 | auto |
 | `choose_option` | 贴出现金流图和确认卡，用户点“Confirm & save”才保存；做不到的方案不能选 | 提议 |
-| `propose_change` | 贴出改动卡，写明前后和对整个计划的影响，用户点了才写入 | 提议 |
+| `propose_change` | 贴出改动卡，写明前后和对整个计划的影响，用户点了才写入。除了预算、日期和每月储蓄，也能增删改购买心愿（名称、价格、月份、后续月费、日期能否推迟）和设长期目标（教育金目标、退休年龄），和右栏、规则流程用同一套 `applyAll`／`impactOf`（#84） | 提议 |
 | `open_topic` | 打开备用金、月度复盘、报税、六类规划等事项，那里有规则流程接着走 | auto |
 | `offer_choices` | 补问时给出 2–5 个可点的选项，点了就把选项文字交回给模型 | auto |
 
