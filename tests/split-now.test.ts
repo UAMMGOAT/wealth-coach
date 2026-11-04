@@ -27,6 +27,7 @@ async function confirm(sc: string) {
   Coach.cardOp({ dataset: { t: 'purchase', m: Store.s.threads.purchase.messages.at(-1).id, op: 'confirm' } });
   await Coach.post('purchase', []);
 }
+const text = (html: string) => html.replace(/<[^>]+>/g, '');
 const section = (html: string) => html.slice(html.indexOf('data-k="sec-alloc"'), html.indexOf('data-k="sec-checks"'));
 const row = (html: string, label: string) => {
   const i = html.indexOf(`<span class="lg-l">${label}</span>`);
@@ -52,12 +53,12 @@ describe('Monthly split under a confirmed plan', () => {
 
     const ef = row(html, $t('engine.names.ef'));
     expect(ef).toContain(U.money(base - less));
-    expect(ef).toContain($t('panel.alloc.base', { amt: U.money(base) }));
+    expect(text(ef)).toContain($t('panel.alloc.base', { amt: U.money(base) }));
     expect(ef).toContain(`value="${base}"`);   // the slider edits the base setting
 
     const fund = row(html, $t('engine.names.fund'));
-    expect(fund).toContain($t('panel.alloc.base', { amt: '' }).trim());
-    expect(fund).toContain('data-action="calc"');   // this month's fund amount can be explained
+    expect(text(fund)).toContain($t('panel.alloc.base', { amt: '' }).trim());
+    expect(fund.split('data-action="calc"').length - 1).toBe(2);   // this month's amount and the base can both be explained
     // the other savings aren't changed by the plan
     expect(row(html, $t('engine.names.edu'))).not.toContain('lg-base');
   }, 30_000);

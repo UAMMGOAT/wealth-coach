@@ -81,7 +81,9 @@ export const Panel = (() => {
     const value = it => {
       if (now && it.key in now) {
         const big = !live ? M(now[it.key]) : it.key === 'fund' ? CalcUI.money(now.fund, refMaker(s)(`sc.${s.plan.scenario}.fundFirst`)) : M(now.ef);
-        return `${big}<em class="lg-base">${$t('panel.alloc.base', { amt: M(it.amount) })}</em>`;
+        // the base setting keeps its explanation
+        const base = !live ? M(it.amount) : it.key === 'fund' ? CalcUI.money(it.amount, a.refs.remainder) : CalcUI.fact(s, `profile.alloc.${it.key}`, it.amount);
+        return `${big}<em class="lg-base">${$t('panel.alloc.base', { amt: base })}</em>`;
       }
       return !live ? M(it.amount)
         : it.key === 'fund' ? CalcUI.money(it.amount, a.remainder >= 0 ? a.refs.remainder : null)
