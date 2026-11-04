@@ -17,7 +17,7 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
 import { Cards } from './cards';
-import { App } from './app';
+import { App, UI } from './app';
 import { Agent } from '../agent';
 import { inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
@@ -33,6 +33,7 @@ import { keyChecks } from './key-checks';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
 import { applyAll } from './wishes';
+import { suggestions } from './suggestions';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -150,6 +151,33 @@ export const Coach = (() => {
     // #51: with incomplete data the model asks for what's missing; the rule-based flow shows the data prompt instead
     if (o.ai && Agent.enabled()) return askAI(t, txt);
     rules(t, txt);
+  }
+  function suggest(id) {
+    // Resolve against the latest state: an old button cannot act on a removed task or obsolete plan.
+    const x = suggestions(S()).find(x => x.id === id);
+    if (!x) return;
+    const t = T(S().active);
+    say(t.id, x.label);
+    if (x.data === 'profile') {
+      UI.profileEdit = true;
+      App.showTab('plan');
+      Store.emit();
+      return post(t.id, { text: $t('coach.next.profileHelp') });
+    }
+    if (x.data === 'purchases') return post(t.id, { text: $t('dataQuality.incomplete'), card: { type: 'purchases', editable: true } });
+    if (x.task) return discussTask(x.task);
+    if (x.topic) {
+      // Explicit follow-ups must also run when opening a topic for the first time.
+      if (x.act) {
+        ensure(x.topic);
+        Store.set(s => { s.active = x.topic; s.threads[x.topic].unread = 0; });
+        App.showTab('coach');
+        if (x.act === 'begin') return flowOf(T(x.topic)).start(T(x.topic));
+        return act(x.topic, x.act, x.arg);
+      }
+      return open(x.topic, { userText: x.label });
+    }
+    return act(t.id, x.act, x.arg);
   }
   // 模型没开（没配 key）就直接按规则回答
   function askAI(t, txt) {
@@ -1386,7 +1414,6 @@ export const Coach = (() => {
       ${m.chips && m.chips.length ? chipsHTML(t, m, live) : ''}
     </div></div>`;
   }
-  const SUGGEST = { overview: HUB, ...$t('coach.suggest') };
   // 只有“刚到的”消息做入场动画；切换事项时已有的消息直接显示
   const staticIds = new Set(), animIds = new Set();
   function render(s) {
@@ -1421,8 +1448,7 @@ export const Coach = (() => {
         if (top > box.scrollTop) box.scrollTo({ top, behavior: 'smooth' });
       }
     }
-    const sug = !s.onboarded && t.kind === 'overview' ? [] : SUGGEST[t.kind.startsWith('cat-') ? 'category' : t.kind] || [];
-    U.morph(document.getElementById('suggest'), sug.map(x => `<button type="button" class="sug" data-action="suggest" data-text="${U.esc(x)}">${U.esc(x)}</button>`).join(''));
+    U.morph(document.getElementById('suggest'), suggestions(s).map(x => `<button type="button" class="sug" data-action="suggest" data-id="${U.esc(x.id)}">${U.esc(x.label)}</button>`).join(''));
   }
 
   function init() {
@@ -1432,5 +1458,5 @@ export const Coach = (() => {
     if (!ov.messages.length) OV.start(ov);
   }
 
-  return { init, render, open, switchTo, text, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
+  return { init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
 })();
