@@ -15,10 +15,10 @@ import type { Purchase, State, YearMonth } from './types';
 export interface WishInput { name: string; price: number; wantBy: YearMonth | null; monthly?: number }
 
 /** Changes the engine applies itself ('path', 'purchase', …) plus the ones added here */
-export type Change =
-  | { op: 'wish-add'; item: Purchase }
-  | { op: 'goal'; cat: 'edu' | 'retire'; key: 'target' | 'age'; to: number | null }
-  | { op: string; [k: string]: unknown };
+export interface WishAdd { op: 'wish-add'; item: Purchase }
+export interface GoalChange { op: 'goal'; cat: 'edu' | 'retire'; key: 'target' | 'age'; to: number | null }
+/** Any change; card changes also carry display fields (label, fromText, toText) */
+export type Change = { op: string; [k: string]: unknown };
 
 /** Goals the user can set: education savings target (CAD) and retirement age */
 export const GOAL_KEYS = { 'cats.edu.target': ['edu', 'target'], 'cats.retire.age': ['retire', 'age'] } as const;
@@ -52,10 +52,10 @@ export function applyAll(s: State, changes: Change[]) {
   const engine: Change[] = [];
   for (const c of changes) {
     if (c.op === 'wish-add') {
-      const item = (c as { item: Purchase }).item;
+      const item = (c as unknown as WishAdd).item;
       if (!s.purchases.some(p => p.id === item.id)) { s.purchases.push({ ...item }); s.priority = [...s.priority.filter(x => x !== item.id), item.id]; }
     } else if (c.op === 'goal') {
-      const g = c as { cat: 'edu' | 'retire'; key: 'target' | 'age'; to: number | null };
+      const g = c as unknown as GoalChange;
       s.cats[g.cat] ??= {};
       if (g.to == null) delete s.cats[g.cat][g.key]; else s.cats[g.cat][g.key] = g.to;
     } else engine.push(c);
@@ -111,7 +111,7 @@ export function impactOf(s: State, changes: Change[]): string[] {
   const lines = Engine.diff(Engine.snapshot(s), Engine.snapshot(after), after);
   // Wishes added or changed: where they'd land with today's numbers (when there's no confirmed plan, the diff has no items)
   if (!after.plan) {
-    const ids = new Set(changes.flatMap(c => (c.op === 'wish-add' ? [(c as { item: Purchase }).item.id] : c.op === 'purchase' ? [String((c as { id: unknown }).id)] : [])));
+    const ids = new Set(changes.flatMap(c => (c.op === 'wish-add' ? [(c as unknown as WishAdd).item.id] : c.op === 'purchase' ? [String(c.id)] : [])));
     if (ids.size) {
       const sc = Engine.schedule(after, { mode: 'queue' });
       for (const x of sc.items.filter(i => ids.has(i.id))) {
@@ -121,7 +121,7 @@ export function impactOf(s: State, changes: Change[]): string[] {
   }
   for (const c of changes) {
     if (c.op !== 'goal') continue;
-    const g = c as { cat: string; to: number | null };
+    const g = c as unknown as GoalChange;
     if (g.cat === 'edu' && g.to) {
       const e = Engine.eduPlan(after, g.to);
       lines.push($t('wish.impact.edu', { target: U.money(g.to), need: U.money(e.need), now: U.money(after.profile.alloc.edu), enough: e.need <= after.profile.alloc.edu }));

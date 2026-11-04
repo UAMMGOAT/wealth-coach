@@ -32,7 +32,7 @@ export function makeWishFlow({ post, existing }: Deps) {
 
   /** After the user confirmed the card */
   function saved(t: Thread, c: { changes: Change[] }) {
-    const added = c.changes.find(x => x.op === 'wish-add') as { item: Purchase } | undefined;
+    const added = c.changes.find(x => x.op === 'wish-add') as unknown as { item: Purchase } | undefined;
     return post(t.id, {
       text: $t('wish.saved', { name: added?.item.name ?? '' }),
       chips: [{ label: $t('wish.compare'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }],
