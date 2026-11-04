@@ -632,6 +632,14 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .skip:focus, .skip:focus-visible { top: 8px; }
 #planCol:focus { outline: none; }
 
+/* GOV-01: what a confirmation changes */
+.gov { margin-top: 10px; border-top: 1px dashed var(--line, #eadfce); padding-top: 8px; }
+.gov-lv { font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+.gov-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.gov-cols h5 { margin: 0 0 4px; font-size: 12px; }
+.gov-cols ul { margin: 0; padding-left: 16px; font-size: 12.5px; }
+@media (max-width: 640px) { .gov-cols { grid-template-columns: 1fr; } }
+.tag-you { background: var(--sunk); color: var(--ink-2, inherit); font-size: 11px; }
 /* MEM-01: remembered rules */
 .tag-muted { background: var(--sunk); color: var(--ink-3); }
 .rules-line { margin-top: 6px; font-size: 12.5px; color: var(--ink-2, inherit); }

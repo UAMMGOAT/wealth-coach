@@ -648,23 +648,30 @@ export const Coach = (() => {
   function recText(sc) {
     const by = id => sc.list.find(x => x.id === id);
     const r = by(sc.rec.id), alt = sc.rec.alt && by(sc.rec.alt), A = by('A');
-    let s = $t('coach.pu.rec', { id: r.id, name: r.name, why: sc.rec.why });
+    // #92: nothing to recommend — either nothing fits the budget, or everything that fits breaks one of the user's rules
+    let s = !r ? $t(sc.list.some(x => x.feasible && x.excludedBy) ? 'coach.pu.recNoneRule' : 'coach.pu.recNone')
+      : $t('coach.pu.rec', { id: r.id, name: r.name, why: sc.rec.why });
     // COACH-01: short explanations stop at the suggestion; detailed ones add the alternatives and why
     if (coachOf(S()).depth === 'short') {
       sc.list.filter(x => x.excludedBy).forEach(x => { s += '\n' + $t('coach.mem.leftShort', { id: x.id }); });
-      return s + '\n' + $t('coach.pu.yourCall');
+      return r ? s + '\n' + $t('coach.pu.yourCall') : s;
     }
     // the preference changed the suggestion: say what it would have been without it
-    if (sc.rec.instead) { const o = by(sc.rec.instead); s += '\n' + $t('coach.prefs.instead', { id: o.id, name: o.name }); }
+    if (r && sc.rec.instead) { const o = by(sc.rec.instead); s += '\n' + $t('coach.prefs.instead', { id: o.id, name: o.name }); }
     if (alt) s += '\n' + $t('coach.pu.alt', { reason: ALT_REASON[alt.id] || $t('coach.pu.altDefault'), id: alt.id, name: alt.name, cost: costText(alt) });
-    if (A && !A.feasible && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.short), month: ML(A.shortMonth) });
+    if (r && A && !A.feasible && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.short), month: ML(A.shortMonth) });
     // MEM-01: say which option a remembered rule left out, and where the rule came from
     sc.list.filter(x => x.excludedBy).forEach(x => { s += '\n' + $t('coach.mem.left', { id: x.id, name: x.name, rule: $t(`memory.rule.${x.excludedBy.key}`), topic: DATA.KINDS[x.excludedBy.thread]?.title ?? x.excludedBy.thread }); });
-    return s + '\n' + $t('coach.pu.yourCall');
+    return r ? s + '\n' + $t('coach.pu.yourCall') : s;
+  }
+  // Why an option can't be picked: money short by a month, or purchases that never get a date (#92)
+  function cantPick(x) {
+    if (x.short > 0) return $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) });
+    return $t('coach.pu.cantFit', { id: x.id, name: x.name, names: U.list(x.never.map(i => i.name)), n: x.never.length });
   }
   function chooseChips(sc) {
     return [
-      { label: $t('coach.pu.chooseRec', { id: sc.rec.id }), act: 'choose', arg: sc.rec.id },
+      sc.rec.id ? { label: $t('coach.pu.chooseRec', { id: sc.rec.id }), act: 'choose', arg: sc.rec.id } : null,
       sc.rec.alt ? { label: $t('coach.pu.chooseAlt', { id: sc.rec.alt }), act: 'choose', arg: sc.rec.alt } : null,
       { label: $t('coach.pu.unsure'), act: 'hesitate' },
       { label: $t('coach.pu.editBudget'), act: 'edit_budget' },
@@ -699,7 +706,7 @@ export const Coach = (() => {
         chips: [...chooseChips(sc).filter(c => c.arg !== id), { label: $t('coach.mem.retireChip'), act: 'mem_retire', arg: r.key }] });
     }
     // 原预算做不到的方案不能选，也不会悄悄动备用金去补
-    if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
+    if (!x.feasible) return post(t.id, { text: cantPick(x), chips: chooseChips(sc) });
     Store.set(() => {
       t.ctx.chosen = id;
       t.status = 'waiting';
@@ -717,7 +724,7 @@ export const Coach = (() => {
     if (m.card.done) return;
     // The option may have gone away or become infeasible after the card was posted: say why instead of doing nothing.
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id: m.card.sc }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
-    if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
+    if (!x.feasible) return post(t.id, { text: cantPick(x), chips: chooseChips(sc) });
     // the same tasks the confirmation card listed (UX-01); worked out before the plan is saved, as the card was
     const planned = purchasePlanTasks(s, x, m.card.remindAt);
     let first = false;
@@ -1056,9 +1063,16 @@ export const Coach = (() => {
     if (!d) return null;
     const r = reconcileDecision(s, d);
     Store.set(st => appendReconciliation(st, d.id, r));
-    const off = r.results.filter(x => x.status !== 'as_expected' && x.status !== 'done').length;
+    // #94: only a change in the forecast or a recorded difference counts as "moved"; purchases that are due but not
+    // recorded are asked about separately, and nothing is called "as expected" without a record
+    const STILL = ['as_expected', 'on_track', 'pending', 'done', 'not_recorded'];
+    const off = r.results.filter(x => !STILL.includes(x.status)).length;
+    const due = r.results.filter(x => x.status === 'not_recorded').length;
+    const text = (off ? $t('coach.rv.logOff', { n: off }) : $t('coach.rv.logOk')) 
+      + (r.results.some(x => x.source === 'recorded') ? '' : ' ' + $t('coach.rv.logForecast'))
+      + (due ? '\n' + $t('coach.rv.logDue', { n: due }) : '');
     return { trace: [{ k: 'recheck', label: TR.recheck, detail: $t('coach.rv.logDetail', { n: r.results.length }) }],
-      text: off ? $t('coach.rv.logOff', { n: off }) : $t('coach.rv.logOk'), card: { type: 'reconcile', decision: d.id, at: d.reconciliations.length - 1 } };
+      text, card: { type: 'reconcile', decision: d.id, at: d.reconciliations.length - 1 } };
   }
 
   const RV = {

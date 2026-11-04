@@ -43,10 +43,27 @@ describe('recording a decision', () => {
 });
 
 describe('reconciling', () => {
-  it('nothing changed: everything as expected, no reasons', () => {
+  it('nothing changed: forecasts on track, settings unchanged, no reasons', () => {
     const s = confirmD(confirmedFamily()), r = reconcileDecision(s, latestDecision(s));
-    expect(r.results.every(x => x.status === 'as_expected')).toBe(true);
+    expect(result(r, 'purchase.laptop.month')).toMatchObject({ status: 'on_track', source: 'forecast' });
+    expect(result(r, 'purchase.laptop.price')).toMatchObject({ status: 'pending', source: 'forecast' });
+    expect(result(r, 'ef.doneMonth')).toMatchObject({ status: 'on_track', source: 'forecast' });
+    expect(result(r, 'fund.monthly')).toMatchObject({ status: 'as_expected', source: 'setting' });
     expect(r.results.flatMap(x => x.reasons)).toEqual([]);
+  });
+  // #94: without a record, a forecast is never reported as something that happened
+  it('no purchase recorded: nothing about a purchase says it went as expected or was done', () => {
+    const s = confirmD(confirmedFamily()), r = reconcileDecision(s, latestDecision(s));
+    expect(s.purchases.every(p => !p.record)).toBe(true);
+    const purchases = r.results.filter(x => x.metric.startsWith('purchase.'));
+    expect(purchases.some(x => x.status === 'as_expected' || x.status === 'done')).toBe(false);
+    expect(purchases.every(x => x.source === 'forecast')).toBe(true);
+  });
+  it('a purchase whose month has passed without a record is "not recorded", not on track', () => {
+    const s = confirmD(confirmedFamily()), r = reconcileDecision(s, latestDecision(s), '2027-02');
+    expect(result(r, 'purchase.laptop.month')).toMatchObject({ status: 'not_recorded', actual: null });
+    expect(result(r, 'purchase.laptop.month').reasons.join(' ')).toContain('no purchase has been recorded');
+    expect(result(r, 'purchase.trip.month').status).toBe('on_track');
   });
   it('laptop bought a month late for $2,000: done, with the variance and the reason', () => {
     const s = confirmD(confirmedFamily());
@@ -54,7 +71,7 @@ describe('reconciling', () => {
     p.bought = true; p.status = 'bought'; p.record = { amount: 2000, date: '2027-02-10', monthly: 0, recordedAt: '2027-02-10T12:00:00Z' };
     s.profile.accounts.checking -= 2000;
     const r = reconcileDecision(s, latestDecision(s));
-    expect(result(r, 'purchase.laptop.month')).toMatchObject({ status: 'done', actual: '2027-02', variance: 1 });
+    expect(result(r, 'purchase.laptop.month')).toMatchObject({ status: 'done', source: 'recorded', actual: '2027-02', variance: 1 });
     expect(result(r, 'purchase.laptop.price')).toMatchObject({ status: 'done', actual: 2000, variance: 200 });
     expect(result(r, 'purchase.laptop.price').reasons.join(' ')).toContain('$2,000');
     // any purchase that moved is explained by the laptop costing more, not left without a reason
@@ -67,7 +84,7 @@ describe('reconciling', () => {
     expect(result(r, 'fund.monthly')).toMatchObject({ status: 'lower', expected: 700, actual: 400, variance: -300 });
     expect(result(r, 'fund.monthly').reasons).toContain($t('log.why.income', { a: '$6,000', b: '$5,700' }));
     expect(result(r, 'purchase.trip.month')).toMatchObject({ status: 'later', actual: '2027-07', variance: 3 });
-    expect(result(r, 'ef.doneMonth').status).toBe('as_expected');
+    expect(result(r, 'ef.doneMonth').status).toBe('on_track');
   });
   it('a purchase taken off the list is reported as dropped', () => {
     const s = confirmD(confirmedFamily());
@@ -124,10 +141,13 @@ describe('in the app', () => {
     await Coach.post('review', []);
     const msg = Store.s.threads.review.messages.find(m => m.card?.type === 'reconcile');
     // $300 less a month: $300 less into the purchase fund, so the laptop, trip and robot each move later
-    expect(msg.text).toBe($t('coach.rv.logOff', { n: 4 }));
+    expect(msg.text).toContain($t('coach.rv.logOff', { n: 4 }));
+    // nothing was bought, so the message says it compares forecasts (#94)
+    expect(msg.text).toContain($t('coach.rv.logForecast'));
     expect(Store.s.decisions[0].reconciliations).toHaveLength(1);
     const html = Cards.render(msg.card, { id: 'review' }, msg);
     expect(html).toContain($t('card.reconcile.title'));
+    expect(html).not.toContain('Did the plan happen');
     // the subtitle shows the day the plan was confirmed (#70: a full timestamp used to come out as "Nov NaN")
     expect(html).toContain($t('card.reconcile.sub', { date: U.fmtDate(Store.s.decisions[0].recordedAt), id: 'D' }));
     expect(html).not.toContain('NaN');
