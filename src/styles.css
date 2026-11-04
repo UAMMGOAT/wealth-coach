@@ -77,6 +77,12 @@ b, strong { font-weight: 600; }
 .topbar-r { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .pill { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
 .pill-muted { background: transparent; }
+/* #98: the mode pill keeps a short label on narrow screens; the footer matches the coach that is on */
+.pill-mode { font-family: inherit; cursor: help; }
+.pill-mode .pl-short { display: none; }
+.foot-ai { display: none; }
+body[data-coach="ai"] .foot-ai { display: block; }
+body[data-coach="ai"] .foot-rules { display: none; }
 .points { font-size: 13px; padding: 4px 12px; border-radius: 999px; background: var(--gold-soft); border: 1px solid #f0d79a; color: #6e4b00; }
 .points.pop { animation: pop .6s ease; }
 @keyframes pop { 30% { transform: scale(1.18); } 100% { transform: scale(1); } }
@@ -227,6 +233,8 @@ b, strong { font-weight: 600; }
 .card-wide { max-width: 100%; }
 .card-h { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; }
 .card-i { font-size: 16px; }
+.card-i:empty { display: none; }
+.card-collapsed { padding-top: 10px; padding-bottom: 10px; }
 .card-h b { font-size: 14px; }
 .card-x { margin-left: auto; font-size: 11.5px; color: var(--ink-3); }
 .kv3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
@@ -442,6 +450,9 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .ed-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; padding: 2px 0; }
 .ed-row input { width: 96px; border: 1px solid var(--line-2); border-radius: 7px; padding: 3px 7px; text-align: right; }
 .ed-row.ed-changed input { border-color: var(--warn); background: var(--warn-soft); }
+/* #84: wishes and goals editor */
+.wish-editor { margin-bottom: 8px; }
+.ed-row input[type="month"] { width: 150px; text-align: left; }
 .sec-draft { position: sticky; top: 0; z-index: 3; border-color: var(--warn); background: var(--warn-soft); box-shadow: 0 4px 12px rgba(80, 55, 25, .08); }
 .sec-draft .impact { background: #fff; }
 .stack { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; background: var(--surface); }
@@ -455,6 +466,10 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .lg-l { color: var(--ink-2); white-space: nowrap; }
 .lg-v { font-variant-numeric: tabular-nums; text-align: right; }
 .lg-note { font-size: 11px; color: var(--ink-3); }
+/* #98: this month's amount under the plan, the base setting under it */
+.lg-base { display: block; font-style: normal; font-weight: 400; font-size: 10.5px; color: var(--ink-3); }
+.lg-changed .lg-v { font-size: 14px; }
+.lg-now { margin: 0 0 6px; }
 .alert { margin-top: 10px; font-size: 12.5px; border-radius: var(--r-sm); padding: 7px 10px; display: flex; gap: 7px; align-items: flex-start; }
 .alert-risk { background: var(--risk-soft); color: var(--risk-ink); }
 .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 12.5px; }
@@ -560,7 +575,8 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 /* ---------- 响应式 ---------- */
 @media (max-width: 1320px) {
   .layout { grid-template-columns: 310px minmax(400px, 1fr) 340px; }
-  .pill-muted { display: none; }
+  .pill-mode .pl-long { display: none; }
+  .pill-mode .pl-short { display: inline; }
 }
 @media (max-width: 1060px) {
   body { overflow: auto; }
@@ -573,7 +589,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
   .topbar { padding: 8px 14px; }
   .brand-mark { width: 28px; height: 28px; }
   .brand-sub { display: none; }
-  .topbar-r .pill { display: none; }
+  .topbar-r .pill:not(.pill-mode) { display: none; }
   .mtabs button { padding: 5px; }
   .ttabs { padding: 8px 10px 6px; }
   .thead { padding: 8px 14px 4px; }
@@ -631,3 +647,25 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .rules li { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-top: 1px dashed var(--line, #eadfce); font-size: 13px; }
 .rules li:first-child { border-top: 0; }
 .rules em { font-style: normal; font-size: 12px; color: var(--ink-3); }
+
+/* NUM-02: numbers to check first; the kind is written out, the colour only repeats it */
+.kc { margin: 0; padding-left: 20px; }
+.kc li { padding: 6px 0; border-top: 1px dashed var(--line); }
+.kc li:first-child { border-top: 0; }
+.kc-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.kc-v { font-weight: 700; }
+.kc-was { font-weight: 400; color: var(--ink-3); font-size: 12.5px; }
+.kc-kind { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: var(--sunk); color: var(--ink-2); }
+.kc-pending .kc-kind, .kc-unrecorded .kc-kind { background: var(--warn-soft); color: var(--warn-ink); }
+.kc li .fine { margin: 2px 0 0; }
+/* DOC-01: values read from a file */
+.imp td { vertical-align: top; }
+.imp-act { white-space: nowrap; text-align: right; }
+.imp-act .btn + .btn { margin-left: 4px; }
+.imp-flag td:first-child b { font-weight: 500; font-style: italic; }
+.imp-warn { color: var(--warn-ink); }
+.imp-st { font-size: 12px; color: var(--ink-3); }
+.imp-confirmed { color: var(--ok-ink, var(--ink-2)); }
+.imp-issues { margin-top: 8px; font-size: 12.5px; color: var(--ink-2); }
+.imp-waiting { display: block; margin: 2px 0 8px; color: var(--warn-ink); text-align: left; }
+
