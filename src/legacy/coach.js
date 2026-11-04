@@ -17,22 +17,25 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
 import { Cards } from './cards';
-import { App } from './app';
+import { App, UI } from './app';
 import { Agent } from '../agent';
 import { inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { markPlanHealth } from './plan-health';
+import { incomeReview } from './income-review';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
 import { canLoadSample, loadStarterSample } from './samples';
 import { activeRules, ruleFor, memoryContext } from './memory';
 import { makeMemoryFlow } from './memory-flow';
+import { coachOf, setCoach } from './coach-profile';
 import { purchasePlanTasks } from './plan-tasks';
 import { keyChecks } from './key-checks';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
 import { applyAll } from './wishes';
+import { suggestions } from './suggestions';
 
 export const Coach = (() => {
   const S = () => Store.s;
@@ -42,6 +45,7 @@ export const Coach = (() => {
   const TR = $t('coach.tr');   // 步骤标签
   const queues = {};
   let lastSnap = null;
+  let lastIncome = null;
   const promptPending = {};
   function needsInfo(tid = S().active) {
     if (inspectFinancialData(S()).status === 'ready') return false;
@@ -83,6 +87,8 @@ export const Coach = (() => {
           const t = s.threads[tid];
           const { after, stage, status, ...rest } = m;
           t.typing = false;
+          // Deliver the event and its card together so a reload cannot retain one without the other.
+          if (rest.card?.type === 'income-review' && !claimOnce(s, rest.card.key, 'income-review', { basis: rest.card.basis })) return;
           if (rest.card) stampCard(rest.card, s);   // STATE-01: remember which inputs this card was worked out from
           t.messages.push({ id: U.uid('m'), role, ...rest });
           if (stage != null) t.stage = stage;
@@ -107,9 +113,9 @@ export const Coach = (() => {
     const t = T(kind), f = flowOf(t);
     if (o.userText) say(kind, o.userText);
     if (needsInfo(kind)) return;
-    if (created) f.start(t, o);
+    if (o.then && f.act) f.act(t, o.then, o.arg); // Honor an explicit action even when creating the topic.
+    else if (created) f.start(t, o);
     else if (o.focus && f.focus) f.focus(t, o);
-    else if (o.then && f.act) f.act(t, o.then, o.arg);   // 直接交给该事项自己的流程，避免绕回全局动作
     else if (o.userText) (f.resume || resume)(t, o.userText);
   }
   function switchTo(id) {
@@ -155,6 +161,33 @@ export const Coach = (() => {
     if (o.ai && Agent.enabled()) return askAI(t, txt);
     rules(t, txt);
   }
+  function suggest(id) {
+    // Resolve against the latest state: an old button cannot act on a removed task or obsolete plan.
+    const x = suggestions(S()).find(x => x.id === id);
+    if (!x) return;
+    const t = T(S().active);
+    say(t.id, x.label);
+    if (x.data === 'profile') {
+      UI.profileEdit = true;
+      App.showTab('plan');
+      Store.emit();
+      return post(t.id, { text: $t('coach.next.profileHelp') });
+    }
+    if (x.data === 'purchases') return post(t.id, { text: $t('dataQuality.incomplete'), card: { type: 'purchases', editable: true } });
+    if (x.task) return discussTask(x.task);
+    if (x.topic) {
+      // Explicit follow-ups must also run when opening a topic for the first time.
+      if (x.act) {
+        ensure(x.topic);
+        Store.set(s => { s.active = x.topic; s.threads[x.topic].unread = 0; });
+        App.showTab('coach');
+        if (x.act === 'begin') return flowOf(T(x.topic)).start(T(x.topic));
+        return act(x.topic, x.act, x.arg);
+      }
+      return open(x.topic, { userText: x.label });
+    }
+    return act(t.id, x.act, x.arg);
+  }
   // 模型没开（没配 key）就直接按规则回答
   function askAI(t, txt) {
     if (!Agent.enabled()) return rules(t, txt);
@@ -195,6 +228,15 @@ export const Coach = (() => {
     const t = T(el.dataset.t), m = t && t.messages.find(x => x.id === el.dataset.m);
     if (!m) return;
     const op = el.dataset.op, arg = el.dataset.arg;
+    if (m.card?.type === 'income-review') {
+      if (m.card.done || !['income-compare', 'income-review', 'income-later'].includes(op)) return;
+      if (op !== 'income-later' && needsInfo(t.id)) return;
+      Store.set(() => { m.card.done = op === 'income-later' ? 'later' : 'opened'; });
+      if (op === 'income-later') return post(t.id, { text: $t('coach.incomeReview.later') });
+      const kind = op === 'income-compare' ? 'purchase' : 'review';
+      ensure(kind);
+      return open(kind, { then: op === 'income-compare' ? 'compare' : 'restart' });
+    }
     // a card that fills in missing data (#51) is exactly what incomplete data needs, so it isn't blocked
     if ((['pick', 'confirm'].includes(op) || (op === 'adjust-ok' && !m.card.fills)) && needsInfo(t.id)) return;
     if (op === 'stale-refresh' || (['confirm', 'adjust-ok'].includes(op) && isStaleCard(m.card, S()))) return staleCard(t, m);
@@ -219,6 +261,7 @@ export const Coach = (() => {
     if (c.type === 'confirm' && c.what === 'ef') return EF;
     if (c.type === 'segments') return SEG;
     if (c.type === 'memory' || c.type === 'memory-list') return MEM;
+    if (c.type === 'prefs') return PREFS;
     if (c.type === 'import') return IMP;
     return flowOf(t);
   }
@@ -252,18 +295,19 @@ export const Coach = (() => {
     mem_offer: (t, key) => MEM.offer(t, key),
     mem_retire: (t, key) => MEM.offer(t, key, 'disable'),
     mem_manage: t => MEM.manage(t),
+    prefs: t => post(t.id, { text: $t('coach.prefs.text'), card: { type: 'prefs' } }),
     profile: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.profile.detail') }],
       text: $t('coach.profile.text'), card: { type: 'profile' } }),
     strategy: t => post(t.id, { trace: [{ k: 'read', label: TR.readGoals, detail: $t('coach.strategy.detail') }],
       text: $t('coach.strategy.text'), card: { type: 'strategy' } }),
-    compare: () => open('purchase', { then: 'compare' }),
+    compare: () => App.runAction('compare_scenarios', {}, 'coach'),
     remind: (t, o) => {
       App.addTask({ title: o.title, due: o.due, kind: 'reminder', thread: t.id, group: o.group || null });
       post(t.id, { text: $t('coach.remindSet', { when: U.fmtDT(o.due), title: o.title }) });
     },
     task_now: (t, id) => taskNow(t, id),
-    task_snooze: (t, id) => { App.snoozeTask(id); post(t.id, { text: $t('coach.task.snoozed') }); },
-    task_done: (t, id) => { if (App.completeTask(id)) post(t.id, { text: $t('coach.task.done') }); },
+    task_snooze: (t, id) => { App.runAction('snooze_proposal', { id }, 'coach'); post(t.id, { text: $t('coach.task.snoozed') }); },
+    task_done: (t, id) => { if (App.runAction('record_task_event', { id, event: 'complete' }, 'coach').value) post(t.id, { text: $t('coach.task.done') }); },
     task_block: (t, id) => post(t.id, { text: $t('coach.task.blockQ'), chips: [
       { label: $t('coach.task.time'), act: 'block', arg: { id, why: 'time' } },
       { label: $t('coach.task.how'), act: 'block', arg: { id, why: 'how' } },
@@ -272,7 +316,7 @@ export const Coach = (() => {
     block: (t, o) => {
       const k = S().tasks.find(x => x.id === o.id);
       if (!k) return;
-      if (o.why === 'time') { App.snoozeTask(k.id, 3); return post(t.id, { text: $t('coach.task.timeReply', { title: k.title }) }); }
+      if (o.why === 'time') { App.runAction('snooze_proposal', { id: k.id, days: 3 }, 'coach'); return post(t.id, { text: $t('coach.task.timeReply', { title: k.title }) }); }
       if (o.why === 'how') return post(t.id, { text: $t('coach.task.howReply'), chips: [{ label: $t('coach.task.together'), act: 'task_now', arg: k.id }, { label: $t('coach.task.notNow'), act: 'keep' }] });
       Store.set(s => { const kk = s.tasks.find(x => x.id === k.id); kk.status = 'done'; kk.history.push({ a: 'dropped', at: new Date().toISOString() }); });
       post(t.id, { text: $t('coach.task.dropReply', { title: k.title }) });
@@ -309,22 +353,29 @@ export const Coach = (() => {
   function taskNow(t, id) {
     const k = S().tasks.find(x => x.id === id);
     if (!k) return;
-    if (k.group === 'purchase-plan') return open('purchase', { then: 'compare' });
-    if (k.group === 'review') return open('review', { then: 'restart' });
-    if (k.group === 'tax') return open('tax', { then: 'show' });
-    if (k.group === 'ef') return open('emergency', { then: 'show' });
+    if (k.group === 'purchase-plan') return App.runAction('compare_scenarios', {}, 'task');
+    if (k.group === 'review') return App.runAction('request_review', {}, 'task');
+    if (k.group === 'tax') return App.runAction('open_matter', { kind: 'tax', then: 'show' }, 'task');
+    if (k.group === 'ef') return App.runAction('open_matter', { kind: 'emergency', then: 'show' }, 'task');
     post(t.id, { text: $t('coach.task.go') });
   }
 
   /* =================== 重新检查整个计划 =================== */
-  function resnap() { lastSnap = inspectFinancialData(S()).status === 'ready' ? Engine.snapshot(S()) : null; }
+  function resnap() {
+    const ready = inspectFinancialData(S()).status === 'ready';
+    lastSnap = ready ? Engine.snapshot(S()) : null;
+    lastIncome = ready ? Engine.cashflow(S().profile).income : null;
+  }
   function recheck(o = {}) {
-    if (inspectFinancialData(S()).status !== 'ready') { lastSnap = null; return; }
+    if (inspectFinancialData(S()).status !== 'ready') { lastSnap = null; lastIncome = null; return; }
     const s = S(), now = Engine.snapshot(s), prev = lastSnap;
+    const beforeIncome = lastIncome, afterIncome = Engine.cashflow(s.profile).income;
     lastSnap = now;
+    lastIncome = afterIncome;
     if (!prev) return;
     const lines = Engine.diff(prev, now, s);
-    if (!lines.length && !o.force) return;
+    const incomeChanged = beforeIncome != null && beforeIncome !== afterIncome;
+    if (!lines.length && !o.force && !incomeChanged) return;
     if (now.edu === prev.edu && s.profile.alloc.edu > 0) lines.push($t('coach.recheck.edu'));
     const moved = Object.keys(now.items).some(id => prev.items[id] !== now.items[id]);
     const tid = o.tid || s.active;
@@ -343,6 +394,10 @@ export const Coach = (() => {
     if (became) {
       post(tid, { text: $t('coach.replan.text', { id: s.plan.scenario, reasons: health.reasons.map(r => '· ' + r).join('\n') }),
         chips: [{ label: $t('coach.replan.go'), act: 'compare' }, { label: $t('coach.replan.later'), act: 'noop' }], status: 'waiting' });
+    }
+    if (incomeChanged) {
+      const card = incomeReview(s, beforeIncome, afterIncome, lines);
+      if (card) post(tid, { card });
     }
   }
   const recheckSoon = U.debounce(o => recheck(o), 900);
@@ -573,6 +628,30 @@ export const Coach = (() => {
 
   const MEM = makeMemoryFlow({ post, recheckSoon });
 
+  /* =================== COACH-01: the "My coach" card =================== */
+  // Every change on the card is the user's own choice, so it's saved as they make it; the purchase comparison
+  // is redone if it's open, so they see the effect straight away
+  const PREFS = {
+    card(t, m, op, arg) {
+      if (op === 'rule-on' || op === 'rule-off') return MEM.offer(t, arg, op === 'rule-on' ? 'enable' : 'disable');
+    },
+    input(t, m, op, arg, value) {
+      let changed = false;
+      if (op === 'pref-tradeoff') Store.set(s => { changed = setCoach(s, { tradeoff: value === 'postpone' || value === 'cheaper' ? value : null }); });
+      if (op === 'pref-depth') Store.set(s => { changed = setCoach(s, { depth: value === 'short' ? 'short' : 'detailed' }); });
+      if (changed) PREFS.changed(t);
+    },
+    changed(t) {
+      Agent.event(t.id, 'prefs', { summary: prefsSummary() });
+      const pu = T('purchase');
+      post(t.id, { text: $t('coach.prefs.saved'), chips: pu && pu.ctx.compared && !pu.ctx.confirmed ? [{ label: $t('coach.compareAgain'), act: 'compare' }] : undefined });
+    },
+  };
+  const prefsSummary = () => {
+    const c = coachOf(S());
+    return $t('coach.prefs.summary', { tradeoff: $t(`coach.prefs.tradeoff.${c.tradeoff ?? 'none'}`), depth: $t(`coach.prefs.depth.${c.depth}`) });
+  };
+
   /* =================== 多项购买 =================== */
   function focusLine(it) {
     const price = it.plannedPrice ?? it.price;
@@ -602,16 +681,30 @@ export const Coach = (() => {
   function recText(sc) {
     const by = id => sc.list.find(x => x.id === id);
     const r = by(sc.rec.id), alt = sc.rec.alt && by(sc.rec.alt), A = by('A');
-    let s = $t('coach.pu.rec', { id: r.id, name: r.name, why: sc.rec.why });
+    // #92: nothing to recommend — either nothing fits the budget, or everything that fits breaks one of the user's rules
+    let s = !r ? $t(sc.list.some(x => x.feasible && x.excludedBy) ? 'coach.pu.recNoneRule' : 'coach.pu.recNone')
+      : $t('coach.pu.rec', { id: r.id, name: r.name, why: sc.rec.why });
+    // COACH-01: short explanations stop at the suggestion; detailed ones add the alternatives and why
+    if (coachOf(S()).depth === 'short') {
+      sc.list.filter(x => x.excludedBy).forEach(x => { s += '\n' + $t('coach.mem.leftShort', { id: x.id }); });
+      return r ? s + '\n' + $t('coach.pu.yourCall') : s;
+    }
+    // the preference changed the suggestion: say what it would have been without it
+    if (r && sc.rec.instead) { const o = by(sc.rec.instead); s += '\n' + $t('coach.prefs.instead', { id: o.id, name: o.name }); }
     if (alt) s += '\n' + $t('coach.pu.alt', { reason: ALT_REASON[alt.id] || $t('coach.pu.altDefault'), id: alt.id, name: alt.name, cost: costText(alt) });
-    if (A && !A.feasible && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.short), month: ML(A.shortMonth) });
+    if (r && A && !A.feasible && r.id !== 'A') s += '\n' + $t('coach.pu.notA', { amt: M(A.short), month: ML(A.shortMonth) });
     // MEM-01: say which option a remembered rule left out, and where the rule came from
     sc.list.filter(x => x.excludedBy).forEach(x => { s += '\n' + $t('coach.mem.left', { id: x.id, name: x.name, rule: $t(`memory.rule.${x.excludedBy.key}`), topic: DATA.KINDS[x.excludedBy.thread]?.title ?? x.excludedBy.thread }); });
-    return s + '\n' + $t('coach.pu.yourCall');
+    return r ? s + '\n' + $t('coach.pu.yourCall') : s;
+  }
+  // Why an option can't be picked: money short by a month, or purchases that never get a date (#92)
+  function cantPick(x) {
+    if (x.short > 0) return $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) });
+    return $t('coach.pu.cantFit', { id: x.id, name: x.name, names: U.list(x.never.map(i => i.name)), n: x.never.length });
   }
   function chooseChips(sc) {
     return [
-      { label: $t('coach.pu.chooseRec', { id: sc.rec.id }), act: 'choose', arg: sc.rec.id },
+      sc.rec.id ? { label: $t('coach.pu.chooseRec', { id: sc.rec.id }), act: 'choose', arg: sc.rec.id } : null,
       sc.rec.alt ? { label: $t('coach.pu.chooseAlt', { id: sc.rec.alt }), act: 'choose', arg: sc.rec.alt } : null,
       { label: $t('coach.pu.unsure'), act: 'hesitate' },
       { label: $t('coach.pu.editBudget'), act: 'edit_budget' },
@@ -646,7 +739,7 @@ export const Coach = (() => {
         chips: [...chooseChips(sc).filter(c => c.arg !== id), { label: $t('coach.mem.retireChip'), act: 'mem_retire', arg: r.key }] });
     }
     // 原预算做不到的方案不能选，也不会悄悄动备用金去补
-    if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
+    if (!x.feasible) return post(t.id, { text: cantPick(x), chips: chooseChips(sc) });
     Store.set(() => {
       t.ctx.chosen = id;
       t.status = 'waiting';
@@ -664,7 +757,7 @@ export const Coach = (() => {
     if (m.card.done) return;
     // The option may have gone away or become infeasible after the card was posted: say why instead of doing nothing.
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id: m.card.sc }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
-    if (!x.feasible) return post(t.id, { text: $t('coach.pu.cantPick', { id: x.id, name: x.name, amt: M(x.short), month: ML(x.shortMonth) }), chips: chooseChips(sc) });
+    if (!x.feasible) return post(t.id, { text: cantPick(x), chips: chooseChips(sc) });
     // the same tasks the confirmation card listed (UX-01); worked out before the plan is saved, as the card was
     const planned = purchasePlanTasks(s, x, m.card.remindAt);
     let first = false;
@@ -815,6 +908,8 @@ export const Coach = (() => {
     },
     card(t, m, op, arg, el) {
       if (op === 'pick') return choose(t, arg, m.card.assume);
+      // TRUST-01: show what this option is based on (read-only)
+      if (op === 'basis') return post(t.id, { text: $t('coach.basis.text', { id: arg }), card: { type: 'basis', sc: arg, assume: m.card.assume ?? null } });
       if (op === 'recalc') return compare(t, { reason: 'edit' });
       if (op === 'p-drop') return drop(t, arg);
       if (op === 'p-add') return addItem(t, el);
@@ -981,13 +1076,15 @@ export const Coach = (() => {
     busy:    { ...OBT.busy, changes: [['d1', 1250], ['d3', 250]] },
     social:  { ...OBT.social, changes: [['d3', 250], ['+party', 150, OBT.social.party]] },
     unaware: { ...OBT.unaware, changes: [], weekly: true },
-    tight:   { ...OBT.tight, changes: [['d1', 1380]] },
+    tight:   { ...OBT.tight, changes: [] },
     special: { ...OBT.special, changes: [] },
   };
   function obstacle(t, k) {
     const s = S(), o = OBST[k];
     if (!o) return;
-    const changes = o.changes.map(([id, to, name]) => {
+    const top = k === 'tight' ? Engine.review(s, null, s.profile.alloc).top : null;
+    const proposed = top && top.over > 0 ? [[top.id, top.actual]] : o.changes;
+    const changes = proposed.map(([id, to, name]) => {
       if (id.startsWith('+')) return { op: 'daily-add', id: id.slice(1), name, to, label: $t('coach.rv.newBudget', { name }), from: null };
       const d = s.profile.daily.find(x => x.id === id);
       return { op: 'daily', id, to, label: $t('coach.rv.budgetOf', { name: d.name }), from: d.amount };
@@ -1324,7 +1421,6 @@ export const Coach = (() => {
       ${m.chips && m.chips.length ? chipsHTML(t, m, live) : ''}
     </div></div>`;
   }
-  const SUGGEST = { overview: HUB, ...$t('coach.suggest') };
   // 只有“刚到的”消息做入场动画；切换事项时已有的消息直接显示
   const staticIds = new Set(), animIds = new Set();
   function render(s) {
@@ -1359,8 +1455,7 @@ export const Coach = (() => {
         if (top > box.scrollTop) box.scrollTo({ top, behavior: 'smooth' });
       }
     }
-    const sug = !s.onboarded && t.kind === 'overview' ? [] : SUGGEST[t.kind.startsWith('cat-') ? 'category' : t.kind] || [];
-    U.morph(document.getElementById('suggest'), sug.map(x => `<button type="button" class="sug" data-action="suggest" data-text="${U.esc(x)}">${U.esc(x)}</button>`).join(''));
+    U.morph(document.getElementById('suggest'), suggestions(s).map(x => `<button type="button" class="sug" data-action="suggest" data-id="${U.esc(x.id)}">${U.esc(x.label)}</button>`).join(''));
   }
 
   function init() {
@@ -1370,5 +1465,5 @@ export const Coach = (() => {
     if (!ov.messages.length) OV.start(ov);
   }
 
-  return { init, render, open, switchTo, text, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
+  return { init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
 })();

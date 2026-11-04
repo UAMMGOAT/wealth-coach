@@ -31,7 +31,7 @@ const user = (text: string) => [{ type: 'text' as const, text }];
 
 describe('数字校验', () => {
   it('认得各种写法', () => {
-    expect(amountsIn('Save $1,800, about $5.1k, or 600 dollars; CA$11,100; −$600').map(a => a.value)).toEqual([1800, 5100, 600, 11100, 600]);
+    expect(amountsIn('Save $1,800, about $5.1k, or 600 dollars; CA$11,100; −$600').map(a => a.value)).toEqual([1800, 5100, 600, 11100, -600]);
     expect(amountsIn('3 months, 2027-04, 20%')).toEqual([]);
   });
 
@@ -40,6 +40,24 @@ describe('数字校验', () => {
     expect(unverified(['You have $1,500 free and are short $600.'], src)).toEqual([]);
     expect(unverified(['About $5.1k to go.'], src)).toEqual([]);
     expect(unverified(['You could save $350.'], src)).toEqual(['$350']);
+  });
+
+  it('reads amounts with the currency first; one without a source fails', () => {
+    expect(amountsIn('CAD 999, CAD999 or C$999').map(a => a.value)).toEqual([999, 999, 999]);
+    expect(unverified(['You have CAD 999 available.'], new Set())).toEqual(['CAD 999']);
+  });
+
+  it('keeps the sign: a negative amount needs a negative source; a list dash or a range is not a minus', () => {
+    expect(unverified(['Your surplus is −$700.'], numbersIn({ remainder: 700 }))).toEqual(['−$700']);
+    expect(unverified(['Your surplus is −$700.', 'You are $700 over budget.'], numbersIn({ remainder: -700 }))).toEqual([]);
+    expect(amountsIn('- $500 for the trip; $300–$500; $300-$500').map(a => a.value)).toEqual([500, 300, 500, 300, 500]);
+    expect(amountsIn('$-30, -700 CAD, (−$700)').map(a => a.value)).toEqual([-30, -700, -700]);
+  });
+
+  it('ages, counts, months and dates in tool results can’t vouch for an amount', () => {
+    const src = numbersIn({ child_age: 999, months_late: 999, months_compared: 36, n: 5, month: '2027-04', note: 'Short $600 by Apr 2027', less_per_month: 400 });
+    expect([...src].sort((a, b) => a - b)).toEqual([400, 600]);
+    expect(unverified(['$999', '$2,027', '$36'], src)).toEqual(['$999', '$2,027', '$36']);
   });
 });
 
@@ -95,6 +113,13 @@ describe('工具循环', () => {
     const end = r.messages[r.messages.length - 1];
     expect(end.role).toBe('user');
     expect(JSON.stringify(end)).toMatch(/wasn’t shown/);
+  });
+
+  it('a CAD-first amount with no tool behind it is held back (#91)', async () => {
+    const m = script(say('You have CAD 999 available.'), say('You have CAD 999 available.'));
+    const r = await runTurn([], user('How much can I spend?'), { call: m.call, exec });
+    expect(r.verdict).toBe('withheld');
+    expect(r.unknown).toEqual(['CAD 999']);
   });
 
   it('选项按钮里对不上的金额不显示', async () => {

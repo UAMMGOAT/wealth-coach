@@ -13,6 +13,7 @@ import { Panel } from './panel';
 import { CalcUI } from './calc-ui';
 import { inspectProfile, parseFinancialInput } from './data-contract';
 import { applyAll, draftChanges, draftValue, withAll } from './wishes';
+import { actionVersion, DEMO_OWNER, dispatchAction } from './domain-actions';
 
 // 只在页面里用、不需要保存的界面状态
 // draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
@@ -219,7 +220,38 @@ export const App = (() => {
   }
 
   /* ---------- 点击动作 ---------- */
-  const ROOM_OPEN = { ef: ['emergency'], edu: ['cat-edu'], retire: ['cat-retire'], tax: ['tax'] };
+  const ROOM_OPEN = { ef: 'emergency', edu: 'cat-edu', retire: 'cat-retire', tax: 'tax' };
+  const domainHandlers = {
+    open_matter: a => Coach.open(a.matterId, a.payload),
+    compare_scenarios: () => Coach.open('purchase', { then: 'compare' }),
+    request_review: () => Coach.open('review', { then: 'restart' }),
+    preview_change: a => Coach.cardOp(a.payload.element),
+    card_action: a => Coach.cardOp(a.payload.element),
+    explain_number: a => CalcUI.open(a.payload.element),
+    snooze_proposal: a => snoozeTask(a.payload.id, a.payload.days),
+    record_task_event: a => {
+      if (a.payload.event === 'discuss') return Coach.discussTask(a.payload.id);
+      if (a.payload.event === 'reminders') return Coach.showReminders(a.matterId);
+      if (a.payload.event === 'complete') return completeTask(a.payload.id);
+      return false;
+    },
+  };
+  function runAction(type, payload = {}, source = 'matter') {
+    const task = payload.id && S().tasks.find(k => k.id === payload.id);
+    const matterId = (type === 'compare_scenarios' ? 'purchase' : type === 'request_review' ? 'review' : null) || payload.kind || task?.thread || payload.element?.dataset.t || S().active;
+    const action = { type, payload, source, matterId, ownerId: DEMO_OWNER,
+      expectedVersion: actionVersion(S()), idempotencyKey: U.uid('action') };
+    return dispatch(action);
+  }
+  function dispatch(action) {
+    return dispatchAction(action, { state: S(), ownerId: DEMO_OWNER, handlers: domainHandlers,
+      record: a => Store.set(s => claimOnce(s, a.idempotencyKey, 'domain-action', { source: a.source, matterId: a.matterId, ref: a.type })) });
+  }
+  function openRoom(id) {
+    if (id === 'calendar') return runAction('record_task_event', { event: 'reminders' }, 'room');
+    if (S().purchases.some(p => p.id === id)) return runAction('open_matter', { kind: 'purchase', focus: id }, 'room');
+    if (ROOM_OPEN[id]) return runAction('open_matter', { kind: ROOM_OPEN[id] }, 'room');
+  }
   const actions = {
     reset() {
       if (!confirm($t('app.resetConfirm'))) return;
@@ -231,20 +263,18 @@ export const App = (() => {
     thread: el => Coach.switchTo(el.dataset.id),
     'new-thread': () => { Coach.open('overview'); Coach.act('overview', 'hub'); },
     chip: el => Coach.chip(el.dataset.t, el.dataset.m, Number(el.dataset.i)),
-    card: el => Coach.cardOp(el),
+    card: el => runAction(['pick', 'edit'].includes(el.dataset.op) ? 'preview_change' : 'card_action', { element: el }, 'card'),
     // NUM-01: an amount was clicked, show how it is worked out
-    calc: el => CalcUI.open(el),
+    calc: el => runAction('explain_number', { element: el }, 'card'),
     'calc-back': () => CalcUI.back(),
     'calc-close': () => CalcUI.close(),
-    suggest: el => Coach.text(el.dataset.text),
-    open: el => Coach.open(el.dataset.kind, el.dataset.focus ? { focus: el.dataset.focus } : {}),
+    suggest: el => Coach.suggest(el.dataset.id),
+    open: el => runAction('open_matter', { kind: el.dataset.kind, ...(el.dataset.focus ? { focus: el.dataset.focus } : {}) }),
     room(el) {
       const id = el.dataset.hot;
       if (id === 'me') { const hi = $t('app.hi'); Room.say(hi[Math.floor(Math.random() * hi.length)]); return; }
       Room.walkTo(id);
-      if (id === 'calendar') return Coach.showReminders();
-      if (S().purchases.some(p => p.id === id)) return Coach.open('purchase', { focus: id });
-      if (ROOM_OPEN[id]) Coach.open(ROOM_OPEN[id][0]);
+      return openRoom(id);
     },
     'avatar-edit': () => { UI.avatarEdit = !UI.avatarEdit; render(); },
     avatar: el => Store.set(s => { s.user[el.dataset.f] = el.dataset.v; }),
@@ -261,6 +291,8 @@ export const App = (() => {
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
     'wish-edit': () => { UI.wishEdit = !UI.wishEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
+    // COACH-01: open the "My coach" card
+    prefs: () => { Coach.open('overview'); Coach.act('overview', 'prefs'); },
     'areas-more': () => { UI.allAreas = !UI.allAreas; render(); },
     // SEG-02: the user asked for a reminder to file; one open reminder at a time
     'benefit-remind'() {
@@ -277,9 +309,9 @@ export const App = (() => {
       showTab(el.dataset.tab);
       $(el.dataset.target)?.focus();
     },
-    'task-done': el => completeTask(el.dataset.id),
-    'task-snooze': el => { snoozeTask(el.dataset.id); U.toast($t('app.snoozed')); },
-    'task-chat': el => Coach.discussTask(el.dataset.id),
+    'task-done': el => runAction('record_task_event', { id: el.dataset.id, event: 'complete' }, 'task'),
+    'task-snooze': el => { runAction('snooze_proposal', { id: el.dataset.id }, 'task'); U.toast($t('app.snoozed')); },
+    'task-chat': el => runAction('record_task_event', { id: el.dataset.id, event: 'discuss' }, 'task'),
     'add-reminder': () => reminderDialog(),
     'export-ics': () => exportICS(),
     'draft-ok': () => confirmDraft(),
@@ -315,12 +347,15 @@ export const App = (() => {
     Coach.recheckSoon({ reason: $t(wishes ? 'app.reason.wishes' : 'app.reason.profile') });
   }
 
+  function handleAction(el, event) {
+    if (!el || el.disabled) return;
+    return actions[el.dataset.action]?.(el, event);
+  }
+
   function bind() {
     document.addEventListener('click', e => {
       const el = e.target.closest('[data-action]');
-      if (!el || el.disabled) return;
-      const f = actions[el.dataset.action];
-      if (f) f(el, e);
+      handleAction(el, e);
     });
     document.addEventListener('keydown', e => {
       const el = e.target;
@@ -377,6 +412,6 @@ export const App = (() => {
     setInterval(tick, 15000);
   }
 
-  return { init, render, showTab, points, addTask, completeTask, snoozeTask };
+  return { init, render, showTab, points, addTask, completeTask, snoozeTask, runAction, openRoom, handleAction, dispatchAction: dispatch };
 })();
 
