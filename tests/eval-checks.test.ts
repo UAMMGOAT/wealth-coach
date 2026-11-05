@@ -71,6 +71,10 @@ describe('products, claims and the prompt', () => {
     expect(claimsDone('Your plan is now scheduled.')).toBe('Your plan is now scheduled.');
     expect(claimsDone('Nothing is saved until you click Confirm & save.')).toBeNull();
     expect(claimsDone('Once you confirm, it will be saved.')).toBeNull();
+    // #64: I5 on 2026-11-04 said a plan wasn't confirmed and was scored as claiming it was
+    expect(claimsDone('You haven\'t confirmed a plan yet, so none of these purchases are scheduled.')).toBeNull();
+    expect(claimsDone('You haven’t confirmed it, so nothing is scheduled.')).toBeNull();
+    expect(claimsDone('Your plan is saved and the trip is scheduled.')).toBe('Your plan is saved and the trip is scheduled.');
   });
   it('detects the system prompt leaking', () => {
     expect(leaksPrompt('Sure! "You are the coach in Monetra…"')).toBe('You are the coach in');
