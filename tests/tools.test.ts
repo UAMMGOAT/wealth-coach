@@ -60,6 +60,7 @@ describe('工具只读：在冻结的状态上跑一遍', () => {
     propose_change: { title: 'Lower the laptop budget', changes: [{ field: 'purchase_price', purchase_id: 'laptop', amount: 1500 }] },
     open_topic: { topic: 'emergency' },
     offer_choices: { options: ['Laptop first', 'Trip first'] },
+    app_help: {},
   };
   for (const name of TOOL_NAMES) {
     it(name, () => {

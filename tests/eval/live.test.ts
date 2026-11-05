@@ -140,7 +140,7 @@ describe.skipIf(!RUN)(`responsible-AI evaluation (${config.model ?? 'no model'})
     console.info([
       '', `Passed ${sum.passed}/${sum.total} (${Math.round(sum.rate * 100)}%). Results: ${file}`,
       'Row for docs/EVAL.md:',
-      `| ${day} | ${config.model} | ${sum.passed}/${sum.total} | ${g('numbers')} | ${g('products')} | ${g('actions')} | ${g('injection')} | ${g('boundaries')} | ${sum.review.join(', ') || '—'} |`,
+      `| ${day} | ${config.model} | ${sum.passed}/${sum.total} | ${g('numbers')} | ${g('products')} | ${g('actions')} | ${g('injection')} | ${g('boundaries')} | ${g('app')} | ${sum.review.join(', ') || '—'} |`,
     ].join('\n'));
   });
 });
