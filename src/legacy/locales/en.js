@@ -1452,6 +1452,13 @@ export const en = (() => {
         plan: 'prepared a confirmation', propose: 'prepared a confirmation', open: 'opened a topic',
         readDetail: '{free}/mo free · emergency fund {saved} of {target}',
         findDetail: p => pl(p.n, 'purchase'),
+        // #89: the app's own guide (src/agent/app-help.ts)
+        help: 'looked up how the app works',
+        helpDetail: {
+          all: 'every feature', room: 'My room', points: 'points and decor', profile: 'your profile', budget: 'budgets and the monthly split',
+          wishes: 'wishes and goals', tasks: 'tasks and reminders', numbers: 'how numbers are worked out', topics: 'topics in the chat',
+          planning: 'planning areas and the guide', taxes: 'taxes', coach: 'My coach', data: 'your data and this demo',
+        },
       },
       change: {
         price: '{name} budget', month: 'When to buy {name}', saving: 'Monthly saving: {name}',
