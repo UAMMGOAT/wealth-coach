@@ -4,6 +4,8 @@
  */
 'use strict';
 
+import { extraFunding, goalBalance } from './assets';
+
 import { $t } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
@@ -55,7 +57,7 @@ export const Engine = (() => {
     const months = p.ef.months ?? recommended;
     const necessary = p.ef.necessary ?? cf.necessaryCalc;
     const target = Math.round((necessary * months) / 100) * 100;
-    const current = p.accounts.ef;
+    const current = goalBalance(p, 'ef');
     const gap = Math.max(0, target - current);
     let doneIdx = gap === 0 ? -1 : null;
     for (let m = 0, bal = current; m < 120 && doneIdx == null; m++) {
@@ -104,7 +106,7 @@ export const Engine = (() => {
   const wantIdx = it => U.monthDiff(DATA.START, it.wantBy);
   const earliest = it => (it.flexible ? 0 : Math.max(0, wantIdx(it)));
   // 支票账户里超出周转底线的部分；低于底线时为负，后面的结余要先补上
-  const potStart = p => { requireReady(inspectProfile(p)); return p.accounts.checking - p.bufferMin; };
+  const potStart = p => { requireReady(inspectProfile(p)); return p.accounts.checking - p.bufferMin + extraFunding(p).fund; };
 
   // 按月推演：购买基金（活期里可动用的钱 + 每月没分配的结余）与备用金余额。备用金从不自动挪去买东西
   function simulate(s: State, o: SimOptions = {}) {
@@ -112,7 +114,7 @@ export const Engine = (() => {
     const p = s.profile, cf = cashflow(p), target = ef(p).target;
     const items = ordered(s);
     const sched = o.sched || {}, prices = o.prices || {};
-    let pot = potStart(p), efBal = p.accounts.ef;
+    let pot = potStart(p), efBal = goalBalance(p, 'ef');
     let subs = 0, paused = 0;
     let efTargetIdx = efBal >= target ? -1 : null;
     let minPot = pot, efMin = efBal;
@@ -375,7 +377,7 @@ export const Engine = (() => {
     let doneIdx = plan.efTargetIdx;
     if (doneIdx == null) {
       const p = s.profile, last = plan.series[plan.series.length - 1];
-      for (let m = H, bal = last ? last.ef : p.accounts.ef; m < 120 && doneIdx == null; m++) {
+      for (let m = H, bal = last ? last.ef : goalBalance(p, 'ef'); m < 120 && doneIdx == null; m++) {
         bal += efContribution(p, m);
         if (bal >= baseline.target) doneIdx = m;
       }
@@ -499,9 +501,9 @@ export const Engine = (() => {
     const list = [
       { id: 'ef', icon: '🛟', name: $t('engine.goal.ef'), saved: e.current, target: e.target, monthly: p.alloc.ef, color: 'var(--s1)', purpose: 'emergency', open: 'emergency',
         sub: $t('engine.goal.efSub', { amt: M(p.alloc.ef), done: doneText(e.doneMonth) }) },
-      { id: 'edu', icon: '🎒', name: $t('engine.goal.edu'), saved: p.accounts.edu, target: eduTarget, monthly: p.alloc.edu, color: 'var(--s2)', purpose: 'education', open: 'cat-edu',
+      { id: 'edu', icon: '🎒', name: $t('engine.goal.edu'), saved: goalBalance(p, 'edu'), target: eduTarget, monthly: p.alloc.edu, color: 'var(--s2)', purpose: 'education', open: 'cat-edu',
         sub: $t('engine.goal.eduSub', { amt: M(p.alloc.edu), age: p.kidAge, target: !!eduTarget }) },
-      { id: 'retire', icon: '🌅', name: $t('engine.goal.retire'), saved: p.accounts.retire, target: null, monthly: p.alloc.retire, color: 'var(--s3)', purpose: 'retirement', open: 'cat-retire',
+      { id: 'retire', icon: '🌅', name: $t('engine.goal.retire'), saved: goalBalance(p, 'retire'), target: null, monthly: p.alloc.retire, color: 'var(--s3)', purpose: 'retirement', open: 'cat-retire',
         sub: $t('engine.goal.retireSub', { amt: M(p.alloc.retire), age: retireAge }) },
     ];
     return p.kidAge == null ? list.filter(g => g.id !== 'edu') : list;
@@ -513,13 +515,13 @@ export const Engine = (() => {
     const p = s.profile, years = Math.max(1, 18 - p.kidAge), months = years * 12;
     const grantLeft = Math.max(0, 7200 - 500 * p.kidAge);
     const grantFor = monthly => Math.min(grantLeft, Math.min(500, monthly * 12 * 0.2) * years);
-    const proj = p.accounts.edu + p.alloc.edu * months + grantFor(p.alloc.edu);
+    const proj = goalBalance(p, 'edu') + p.alloc.edu * months + grantFor(p.alloc.edu);
     let need = null;
     if (target) {
       let lo = 0, hi = 20000;
       for (let k = 0; k < 40; k++) {
         const mid = (lo + hi) / 2;
-        if (p.accounts.edu + mid * months + grantFor(mid) >= target) hi = mid; else lo = mid;
+        if (goalBalance(p, 'edu') + mid * months + grantFor(mid) >= target) hi = mid; else lo = mid;
       }
       need = Math.ceil(hi / 10) * 10;
     }
@@ -528,19 +530,19 @@ export const Engine = (() => {
   function retirePlan(s, age) {
     requireReady(inspectProfile(s.profile));
     const p = s.profile, years = Math.max(1, age - s.user.age);
-    return { years, proj: p.accounts.retire + p.alloc.retire * 12 * years };
+    return { years, proj: goalBalance(p, 'retire') + p.alloc.retire * 12 * years };
   }
   function strategyRows(s) {
     const p = s.profile, rows = [];
-    rows.push({ name: $t('engine.names.ef'), amount: p.accounts.ef, purpose: DATA.PURPOSE.emergency, when: $t('engine.strat.anytime') });
+    rows.push({ name: $t('engine.names.ef'), amount: goalBalance(p, 'ef'), purpose: DATA.PURPOSE.emergency, when: $t('engine.strat.anytime') });
     const act = ordered(s);
     if (act.length) {
       const last = s.plan ? Math.max(...replan(s).items.map(x => x.m ?? 0)) : Math.max(...act.map(earliest));
       rows.push({ name: $t('engine.names.fund'), amount: null, purpose: DATA.PURPOSE.short, when: $t('engine.strat.within', { n: last + 1 }) });
     }
-    if (p.kidAge != null) rows.push({ name: $t('engine.names.edu'), amount: p.accounts.edu, purpose: DATA.PURPOSE.education, when: $t('engine.strat.inYears', { n: 18 - p.kidAge }) });
+    if (p.kidAge != null) rows.push({ name: $t('engine.names.edu'), amount: goalBalance(p, 'edu'), purpose: DATA.PURPOSE.education, when: $t('engine.strat.inYears', { n: 18 - p.kidAge }) });
     const age = s.cats.retire.age;
-    rows.push({ name: $t('engine.names.retire'), amount: p.accounts.retire, purpose: DATA.PURPOSE.retirement, when: age == null ? $t('dataQuality.retireDateUnknown') : $t('engine.strat.inYears', { n: age - s.user.age }) });
+    rows.push({ name: $t('engine.names.retire'), amount: goalBalance(p, 'retire'), purpose: DATA.PURPOSE.retirement, when: age == null ? $t('dataQuality.retireDateUnknown') : $t('engine.strat.inYears', { n: age - s.user.age }) });
     return rows;
   }
 

@@ -1,3 +1,4 @@
+import { extraFunding } from './assets';
 /* Number explanation (#19, for NUM-01): calcRef → value, formula and the inputs it used.
  * Read-only: recomputes with the engine from the state it is given, never stores anything.
  * If the inputs changed since the ref was made, the answer is "stale" rather than a new number under an old label.
@@ -143,7 +144,7 @@ function efKey(key: string, s: State, mk: Mk): Body | null {
     };
     case 'ef.current': return {
       label: C('label.ef.current'), value: e.current, unit: 'CAD', formula: C('formula.balance'),
-      terms: [money(p.accountNames?.ef ?? C('label.ef.current'), p.accounts.ef, 'fact', { source: 'profile.accounts.ef' })],
+      terms: [money(p.accountNames?.ef ?? C('label.ef.current'), p.accounts.ef, 'fact', { source: 'profile.accounts.ef' }), ...(extraFunding(p).ef ? [money($t('assets.additionalFunding'), extraFunding(p).ef, 'fact', { source: 'profile.assetBook' })] : [])],
     };
     case 'ef.gap': return {
       label: C('label.ef.gap'), value: e.gap, unit: 'CAD', formula: C('formula.gap'),
@@ -210,6 +211,7 @@ function purchaseKey(key: string, s: State, mk: Mk): Body | null {
     terms: [
       money(p.accountNames?.checking ?? 'Chequing', p.accounts.checking, 'fact', { source: 'profile.accounts.checking' }),
       money(C('term.buffer'), p.bufferMin, 'setting', { source: 'profile.bufferMin' }),
+      ...(extraFunding(p).fund ? [money($t('assets.additionalFunding'), extraFunding(p).fund, 'fact', { source: 'profile.assetBook' })] : []),
     ],
   };
   if (key === 'sc.fund') return {

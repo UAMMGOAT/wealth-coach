@@ -72,6 +72,11 @@ const change = z.object({
 const changes = z.array(change).min(1).max(5);
 
 export const TOOLS = {
+  get_asset_analysis: tool({
+    level: 'auto',
+    description: 'Read user-recorded savings, investment accounts and holdings, physical assets, actual debt principal, CAD net worth, goal funding and latest update. Available even when unrelated purchase details are incomplete. Returns partial-data warnings and existing no-growth goal calculations. No live market feed, return attribution or automatic transfers. Use this for any asset update or investment/net-worth review.',
+    input: z.object({}),
+  }),
   get_financial_snapshot: tool({
     level: 'auto',
     description: 'Read the household’s finances from the app’s calculator: monthly income and spending, free cash flow, '

@@ -1,3 +1,4 @@
+import { AssetsUI } from './asset-ui';
 /* 小小的我 · Demo —— 入口：渲染、事件、任务与提醒、积分 */
 'use strict';
 
@@ -368,6 +369,7 @@ export const App = (() => {
 
   function handleAction(el, event) {
     if (!el || el.disabled) return;
+    if (AssetsUI.handle(el.dataset.action, el)) return;
     return actions[el.dataset.action]?.(el, event);
   }
 
@@ -430,6 +432,7 @@ export const App = (() => {
     CalcUI.bind();
     bind();
     AttachmentComposer.init();
+    AssetsUI.init();
     render();
     Coach.init();
     const recovery = Store.recovery;

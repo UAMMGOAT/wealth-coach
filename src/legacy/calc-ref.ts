@@ -13,7 +13,7 @@ import { ruleKeys } from './memory';
 import { coachOf } from './coach-profile';
 
 /** Bump when a formula changes: every existing ref then reads as stale. */
-export const ENGINE_VERSION = 'engine-2026.11.1';
+export const ENGINE_VERSION = 'engine-2026.11.5-assets';
 
 export type CalcRef = string;
 /** cf: profile only (cash flow, allocation). sc: profile + purchases + priority. ef: sc + the confirmed plan. */

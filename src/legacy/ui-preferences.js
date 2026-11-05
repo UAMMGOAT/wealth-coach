@@ -1,10 +1,11 @@
 // Presentation preferences stay separate from financial data and conversation history.
 const KEY = 'monetra-ui-preferences-v1';
-export const PANEL_IDS = ['foryou', 'profile', 'alloc', 'checks', 'goals', 'rules', 'tasks', 'six'];
+export const PANEL_IDS = ['foryou', 'profile', 'assets', 'alloc', 'checks', 'goals', 'rules', 'tasks', 'six'];
 function read() {
   try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; }
 }
 const saved = read();
+if (Array.isArray(saved.order) && !saved.order.includes('assets')) saved.order.splice(Math.max(0, saved.order.indexOf('profile') + 1), 0, 'assets');
 const list = (value, allowed) => Array.isArray(value) ? [...new Set(value.filter(x => typeof x === 'string' && (!allowed || allowed.includes(x))))] : [];
 export const ViewPrefs = {
   order: [...list(saved.order, PANEL_IDS), ...PANEL_IDS.filter(x => !list(saved.order, PANEL_IDS).includes(x))],

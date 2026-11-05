@@ -1,3 +1,4 @@
+import { assetPanel } from './asset-ui';
 /* 小小的我 · Demo —— 右栏：当前计划与任务 */
 'use strict';
 
@@ -41,7 +42,7 @@ export const Panel = (() => {
       </div>
       <div class="breakdown">${$t('panel.profile.breakdown', { fixed: amt(cf.fixed, 'cf.fixed'), daily: amt(cf.daily, 'cf.daily'), debt: amt(cf.debt, 'cf.debt'), ccb: p.kidAge != null })}</div>
       <div class="accts">${Object.keys(a).map(k => `<span><em>${N[k]}</em><b>${acct(k)}</b></span>`).join('')}
-        ${p.debts.filter(d => d.months > 0 || d.months == null).map(d => `<span><em>${$t('card.profile.debt', { name: d.name, n: d.months ?? '—' })}</em><b>${d.monthly == null || d.months == null ? '—' : `−${M(d.monthly * d.months)}`}</b></span>`).join('')}</div>
+        ${p.debts.filter(d => d.months > 0 || d.months == null).map(d => `<span><em>${$t('card.profile.debt', { name: d.name, n: d.months ?? '—' })}</em><b>${d.outstanding == null ? '—' : `−${M(d.outstanding)}`}</b></span>`).join('')}</div>
       ${UI.profileEdit || !ready ? editor(p) : ''}
     </section>`;
   }
@@ -55,7 +56,7 @@ export const Panel = (() => {
       ${group(ED.fixed, p.fixed, 'fixed')}
       ${group(ED.daily, p.daily, 'daily')}
       <div class="ed-g"><h5>${ED.debts}</h5>${p.debts.map((d, i) => row(`debts.${i}.monthly`, $t('panel.editor.monthly', { name: d.name }), d.monthly) + row(`debts.${i}.months`, $t('panel.editor.left', { name: d.name }), d.months, 1)).join('')}</div>
-      <div class="ed-g"><h5>${ED.accounts}</h5>${Object.keys(p.accounts).map(k => row(`accounts.${k}`, p.accountNames[k], p.accounts[k], 100)).join('')}</div>
+      <div class="ed-g"><button type="button" class="btn btn-sm btn-ghost" data-action="assets-open">${$t('assets.manage')}</button></div>
     </div>`;
   }
 
@@ -284,12 +285,13 @@ export const Panel = (() => {
     const changes = draftChanges(UI.draft), v = changes.length ? withAll(s, changes) : s;
     const ready = inspectFinancialData(v).status === 'ready', P = $t('panel.layout');
     const modules = {
+      assets: () => assetPanel(s),
       foryou: () => ready ? forYou(s) : '', profile: () => profile(v, !changes.length && ready),
       alloc: () => ready ? alloc(v, !changes.length) : '', checks: () => ready ? checks(v) : '',
       goals: () => ready ? goals(v) : '', rules: () => ready ? rules(s) : '',
       tasks: () => tasks(s), six: () => ready ? six(s) : '',
     };
-    const names = { foryou: $t('panel.forYou.title'), profile: $t('panel.profile.title'), alloc: $t('panel.alloc.title'), checks: $t('panel.checks.title'), goals: $t('panel.goals.title'), rules: $t('panel.rules.title'), tasks: $t('panel.tasks.title'), six: $t('card.six.title') };
+    const names = { assets: $t('assets.title'), foryou: $t('panel.forYou.title'), profile: $t('panel.profile.title'), alloc: $t('panel.alloc.title'), checks: $t('panel.checks.title'), goals: $t('panel.goals.title'), rules: $t('panel.rules.title'), tasks: $t('panel.tasks.title'), six: $t('card.six.title') };
     const customize = `<div class="panel-toolbar"><button type="button" class="link" data-action="panel-customize" aria-expanded="${UI.panelCustomize}">${UI.panelCustomize ? P.done : P.customize}</button></div>` + (UI.panelCustomize ? `<section class="panel-settings" aria-label="${P.customize}"><p class="fine">${P.hint}</p>${ViewPrefs.order.map((id, i) => `<div class="panel-setting" data-k="setting-${id}"><label><input type="checkbox" data-action="panel-visible" data-id="${id}"${ViewPrefs.hidden.includes(id) ? '' : ' checked'}> ${names[id]}</label><div><button type="button" class="icon-btn" data-action="panel-move" data-id="${id}" data-direction="-1" aria-label="${U.esc(P.up({ title: names[id] }))}"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" class="icon-btn" data-action="panel-move" data-id="${id}" data-direction="1" aria-label="${U.esc(P.down({ title: names[id] }))}"${i === ViewPrefs.order.length - 1 ? ' disabled' : ''}>↓</button></div></div>`).join('')}<button type="button" class="link small" data-action="panel-reset">${P.reset}</button></section>` : '');
     const banners = ViewPrefs.order.map(id => {
       const editing = id === 'profile' && UI.profileEdit || id === 'goals' && UI.wishEdit;
