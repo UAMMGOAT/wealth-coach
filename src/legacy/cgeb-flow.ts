@@ -19,16 +19,7 @@ export function makeCgebFlow({ post, resnap }: { post: Post; resnap: () => void 
   const open = (t: Thread) => post(t.id, { card: { type: 'cgeb', annual: '', quarterly: '', paymentDate: CGEB.paid[1], source: $t('cgeb.manual') } });
   function op(t: Thread, m: Message, op: string) {
     const c = m.card;
-    if (op === 'cgeb-file') {
-      const input = document.createElement('input'); input.type = 'file'; input.accept = '.csv,text/csv';
-      input.onchange = async () => {
-        const f = input.files?.[0]; if (!f) return;
-        if (f.size > 200000 || !/\.csv$/i.test(f.name)) return post(t.id, { text: $t('cgeb.invalid') });
-        const fields = readCgebNotice(await f.text());
-        if (!fields) return post(t.id, { text: $t('cgeb.invalid') });
-        Store.set(() => { Object.assign(c, fields, { source: f.name }); });
-      }; input.click(); return;
-    }
+    if (op === 'cgeb-file') return;
     if (op === 'cgeb-notice' && !c.check) {
       const notice = checkCgeb(Store.s, { annual: parseFinancialInput(String(c.annual)), quarterly: parseFinancialInput(String(c.quarterly)), paymentDate: String(c.paymentDate), source: String(c.source) }, U.uid('cgeb'));
       if (!notice || c.scope !== true) return post(t.id, { text: $t('cgeb.invalidScope') });
@@ -58,7 +49,7 @@ export function renderCgeb(c: Message['card'], action: (op: string) => string, i
     <p class="fine"><a href="${CGEB.amountsSource}" target="_blank" rel="noopener">${C.source}</a> · ${CGEB.checkedOn}</p><p>${C.scopeHelp}</p>`;
   if (s.tax.lastYear?.filed !== true) return `${header}<p>${C.backfile}</p><a href="${CGEB.guideSource}" target="_blank" rel="noopener">${C.fileHelp}</a><p>${C.notCash}</p></div>`;
   if (e.status !== 'estimate') return `${header}<p>${C.unsupported}</p><p>${C.notCash}</p></div>`;
-  if (!check) return `${header}<p>${$t('cgeb.estimate', { annual: U.money(e.annual), quarterly: U.money(e.quarterly, { cents: true }) })}</p><p>${C.noticeHelp}</p>${btn(C.upload, 'cgeb-file')}<p class="fine">${U.esc(c.source)}</p><div class="form-grid">${field('annual', C.annual)}${field('quarterly', C.quarterly)}<label>${C.paymentDate}<select ${input('cgeb-paymentDate')}>${CGEB.paid.map(d => `<option value="${d}"${c.paymentDate === d ? ' selected' : ''}>${d}</option>`).join('')}</select></label></div><label><input type="checkbox"${c.scope ? ' checked' : ''} ${input('cgeb-scope')}>${C.scopeConfirm}</label><p>${C.notCash}</p>${btn(C.confirmNotice, 'cgeb-notice')}</div>`;
+  if (!check) return `${header}<p>${$t('cgeb.estimate', { annual: U.money(e.annual), quarterly: U.money(e.quarterly, { cents: true }) })}</p><p>${C.noticeHelp}</p><p class="fine">${U.esc(c.source)}</p><div class="form-grid">${field('annual', C.annual)}${field('quarterly', C.quarterly)}<label>${C.paymentDate}<select ${input('cgeb-paymentDate')}>${CGEB.paid.map(d => `<option value="${d}"${c.paymentDate === d ? ' selected' : ''}>${d}</option>`).join('')}</select></label></div><label><input type="checkbox"${c.scope ? ' checked' : ''} ${input('cgeb-scope')}>${C.scopeConfirm}</label><p>${C.notCash}</p>${btn(C.confirmNotice, 'cgeb-notice')}</div>`;
   if (check.received) return `${header}<p>${$t('cgeb.received', { amount: U.money(check.received.amount, { cents: true }), date: check.received.date })}</p><p>${check.received.includedInBalance ? C.alreadyIncluded : C.credited}</p></div>`;
   const stale = check.basis !== cgebBasis(s);
   return `${header}<p>${check.status === 'consistent' ? C.consistent : $t('cgeb.different', { annual: U.money(check.annual - e.annual, { cents: true }), quarterly: U.money(check.quarterly - e.quarterly, { cents: true }) })}</p>${check.status === 'different' ? `<p>${C.reasons}</p>` : ''}<p>${$t('cgeb.notice', { annual: U.money(check.annual, { cents: true }), quarterly: U.money(check.quarterly, { cents: true }), date: check.paymentDate, source: U.esc(check.source) })}</p>

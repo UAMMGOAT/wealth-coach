@@ -3,6 +3,7 @@
  */
 'use strict';
 
+import { renderAttachmentReport } from './attachment-analysis';
 import { $t } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
@@ -260,33 +261,9 @@ export const Cards = (() => {
   };
 
   /* ---------- DOC-01: values read from a file, each waiting for the user's OK ---------- */
-  R.import = (c, t, m) => {
-    const b = (Store.s.imports || []).find(x => x.id === c.batch);
-    if (!b) return '';
-    const IC = $t('card.import'), live = !c.done;
-    const row = f => {
-      const was = f.current == null ? `<span class="muted">${IC.new}</span>` : M(f.current);
-      const act = f.status === 'pending' && live
-        ? `${btn(IC.ok, A(t, m, 'imp-ok', f.id), 'btn-sm btn-primary')}${btn(IC.no, A(t, m, 'imp-no', f.id), 'btn-sm btn-ghost')}`
-        : `<span class="imp-st imp-${f.status}">${IC.status[f.status]}</span>`;
-      return `<tr class="imp-row${f.flagged ? ' imp-flag' : ''}">
-        <td><b>${U.esc(f.name)}</b><br><small class="muted">${IC.group[f.group]} · ${$t('card.import.where', { row: f.source.row, col: f.source.column })}</small>
-          ${f.flagged ? `<br><small class="imp-warn" role="note">${IC.flag}</small>` : ''}</td>
-        <td class="num">${was}</td><td class="arrow">→</td><td class="num"><b>${M(f.value)}</b></td>
-        <td class="imp-act">${act}</td></tr>`;
-    };
-    const waiting = b.facts.filter(f => f.status === 'pending'), safe = waiting.filter(f => !f.flagged);
-    return `<div class="card card-confirm${c.done ? ' is-done' : ''}">${head('📄', $t('card.import.title', { file: U.esc(b.file) }), IC.note)}
-      <table class="tbl tbl-compact imp"><thead><tr><th></th><th class="num">${IC.now}</th><th></th><th class="num">${IC.file}</th><th></th></tr></thead>
-        <tbody>${b.facts.map(row).join('')}</tbody></table>
-      ${b.issues.length ? `<details class="imp-issues"><summary>${$t('card.import.skipped', { n: b.issues.length })}</summary><ul>${b.issues.map(i => `<li>${$t('card.import.issue', { row: i.row, col: i.column, why: IC.why[i.reason] })}</li>`).join('')}</ul></details>` : ''}
-      ${live && waiting.length ? `<div class="card-actions">${safe.length ? btn($t('card.import.all', { n: safe.length }), A(t, m, 'imp-all'), 'btn-sm btn-primary') : ''}${btn(IC.rest, A(t, m, 'imp-rest'), 'btn-sm btn-ghost')}</div>` : ''}
-      ${c.done ? `<div class="done-line">${IC.done}</div>` : ''}
-      <p class="card-note">${IC.fine}</p>
-    </div>`;
-  };
+  R.import = () => '';
+  R['attachment-analysis'] = c => renderAttachmentReport(c.report);
 
-  /* ---------- 整体现金流 ---------- */
   R.cashflow = (c, t, m) => {
     const s = Engine.withAssumptions(Store.s, c.assume), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === c.sc);
     if (!x) return '';

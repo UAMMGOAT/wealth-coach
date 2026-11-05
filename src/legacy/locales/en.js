@@ -83,9 +83,9 @@ export const en = (() => {
         done: p => `Exported ${pl(p.n, 'reminder')} (.ics) — import them into your phone or computer calendar`,
       },
       dlg: {
-        title: 'New reminder', what: 'What', default: 'Review this month’s plan', when: 'When', repeat: 'Repeat',
-        none: 'Doesn’t repeat', weekly: 'Weekly', monthly: 'Monthly', soon: 'Remind me in 1 minute (to test in-page reminders)',
-        cancel: 'Cancel', save: 'Save', fallback: 'Reminder', set: '⏰ Reminder set: {when}',
+        title: 'New Reminder', what: 'Title', options: 'Preview alert', default: 'Review this month’s plan', when: 'Date & time', repeat: 'Repeat',
+        none: 'Doesn’t repeat', weekly: 'Weekly', monthly: 'Monthly', soon: 'Show an alert in 1 minute',
+        cancel: 'Cancel', save: 'Add', fallback: 'Reminder', set: '⏰ Reminder set: {when}',
       },
       hi: ['You’ve got this!', 'Hi there~', 'Let’s sort out our money'],
       decor: {
@@ -97,6 +97,31 @@ export const en = (() => {
       snoozed: 'Snoozed 1 day — noted',
       reason: { profile: 'You confirmed profile changes', wishes: 'You changed your wishes or goals' },
       me: 'Me',
+    },
+
+    attachments: {
+      add: 'Attach a file or image', choose: 'Choose files to analyze',
+      formats: 'PDF, PNG, JPG, WebP or TXT · Up to 3 files · 10 MB each · PDFs up to 8 pages',
+      sharing: 'Files are sent to the AI coach when you press Send.', ready: 'Ready to analyze', read: 'Read successfully',
+      remove: 'Remove {name}', reading: 'Reading document {n} of {total}…', analyzing: 'Analyzing your finances…',
+      defaultQuestion: 'Analyze these documents. Summarize money coming in and going out, the main spending categories, and any financial concerns. Ask me for missing context before suggesting a budget.',
+      offline: 'AI document analysis is unavailable right now. Your files are still here; please try again when the coach is connected.',
+      failed: 'The documents could not be analyzed. Your files are still attached so you can try again.',
+      agentFailed: 'The documents were read, but the coach could not finish the analysis. Please try again; your financial profile has not changed.',
+      tooMany: 'Attach up to 3 files at a time.', tooLarge: 'Each file must be 10 MB or smaller.',
+      unsupported: 'Choose a PDF, PNG, JPG, WebP or TXT file.', emptyFile: 'This file is empty. Please choose another file.',
+      unreadable: 'This file could not be read. Try a clear image or a plain text file.',
+      longText: 'This text file is too long. Please upload a shorter extract (up to 40,000 characters).',
+      tooManyPages: 'Please upload a PDF with 8 pages or fewer. Split a longer statement into smaller documents.',
+      badPdf: 'This PDF could not be opened. Try an unlocked PDF or upload clear screenshots of its pages.',
+      complexImage: 'This document is too large after processing. Try fewer pages or smaller images.',
+      reportTitle: 'Document overview', extracted: 'AI extracted', unknownPeriod: 'Period not identified', unknownCurrency: 'Currency unknown',
+      partial: 'Some entries may be missing or unclear. Totals cover only the entries listed below.',
+      income: 'Listed income', spending: 'Listed spending', net: 'Net of listed entries', due: 'Amount due', transfers: 'Transfers (excluded from income and spending)',
+      categories: 'Spending breakdown', checkCurrency: 'Confirm the currency before these entries are added together.',
+      details: 'Review extracted entries ({n})', description: 'Description', type: 'Type', amount: 'Amount',
+      directions: { income: 'Income', expense: 'Expense', transfer: 'Transfer', amount_due: 'Amount due' },
+      review: 'Review the extracted figures for accuracy. This analysis is separate from your financial profile.',
     },
 
     /* ---------- Fictional data (data.js) ---------- */
@@ -167,7 +192,7 @@ export const en = (() => {
       init: {
         welcome: 'Welcome bonus',
         userName: 'Lin',
-        household: 'Me, my partner and our 6-year-old',
+        household: 'My partner, our 6-year-old child and me',
         names: {
           i1: 'My pay (after tax)', i2: 'Partner’s pay (after tax)', i3: 'Canada Child Benefit (CCB)',
           f1: 'Mortgage', f2: 'Property tax & utilities', f3: 'Home & auto insurance', f4: 'Phone & internet', f5: 'Kid’s activities', f6: 'Gas & parking',
@@ -446,11 +471,11 @@ export const en = (() => {
       title: '{name}’s room',
       household: '{household} · Canada',
       done: 'Done', dressUp: '🎨 Customize',
-      hint: 'Tap anything in the room and the coach will pick it up with its context.',
+      hint: 'Select an item to talk about its goal or plan.',
       things: 'Things in the room',
       decor: 'Decor', points: '· Points ⭐ {n}',
       rulesQ: 'How do I earn points?',
-      rulesNote: 'Points only decorate your room. They can’t be exchanged for cash and are never tied to how much you invest or earn. The final reward design is still to be decided.',
+      rulesNote: 'Use points to decorate your room. Points have no cash value and aren’t tied to investment amounts or returns.',
       editor: { name: 'Name', nameMax: 14, hair: 'Hair', hairColor: 'Hair colour', top: 'Top', skin: 'Skin' },
       list: {
         bought: 'Bought', planned: '{month}', intent: 'Wish',
@@ -550,7 +575,7 @@ export const en = (() => {
       fileHelp: 'CRA eligibility, filing and missing-payment guidance', unsupported: 'Your details fall outside this simple estimate or the required base-year income is unknown. Check the CRA notice or calculator; no amount is assumed.',
       notCash: 'An estimate or CRA notice is not cash received. Nothing is added to available money until you explicitly confirm an actual deposit. Monthly income is never changed by this check.',
       estimate: p => `Simple estimate: ${p.annual} annually, ${p.quarterly} per quarter. This is not a CRA decision.`,
-      noticeHelp: 'Enter amounts from a CRA notice for this benefit period, or upload a transcribed CSV: Field,Value with rows annual, quarterly and paymentDate. Values stay pending until you confirm them. Images are not parsed in this version.',
+      noticeHelp: 'Enter the amounts and payment date from your CRA notice for this benefit period. Review the details before confirming.',
       upload: 'Read notice CSV', manual: 'Manually transcribed CRA notice', annual: 'Notice annual amount', quarterly: 'Notice quarterly amount', paymentDate: 'Scheduled payment being checked',
       scopeConfirm: 'I confirm the notice period, amounts and date, and that the simple estimate eligibility assumptions above apply to me.', confirmNotice: 'Confirm these notice fields',
       invalid: 'Use a CSV under 200 KB with Field,Value columns and annual, quarterly, paymentDate rows.', invalidScope: 'Check the required notice fields and eligibility assumptions before confirming.',
@@ -565,7 +590,7 @@ export const en = (() => {
       received: p => `Actual deposit recorded: ${p.amount} on ${p.date}.`, alreadyIncluded: 'Balance unchanged because you said it already includes the deposit.', credited: 'Added once to chequing. This records money already received; it does not initiate a transfer.',
     },
     transactions: {
-      open: 'Reconcile statement', title: 'Statement reconciliation', intro: 'Review a fixed-format statement and proposed task matches before saving.',
+      open: 'Reconcile statement', title: 'Statement reconciliation', intro: 'Explore a fictional statement and review suggested task matches before saving.',
       format: 'CSV columns: Date,Description,Amount,Task. Use YYYY-MM-DD dates, signed CAD amounts (negative for outgoing), and an optional task ID. Links are proposals, not proof.',
       pick: 'Upload CSV', sample: 'Use fictional sample', source: 'File data · proposed classifications and matches',
       scope: 'Unknown or instruction-like descriptions stay pending; they are never executed. The sample is fictional and does not prove any real payment.',
@@ -630,7 +655,7 @@ export const en = (() => {
         kind: { pending: 'Waiting for your OK', unrecorded: 'Not recorded', forecast: 'Forecast', confirmed: 'You gave this', estimate: 'Planned price' },
         label: { pending: '{name} (from {file})', income: 'Monthly income after tax', price: '{name}: price' },
         why: {
-          pending: 'Read from a file and not confirmed yet, so it isn’t counted. Use it or skip it on the import card.',
+          pending: 'This value came from a file and hasn’t been confirmed, so it isn’t included.',
           unrecorded: 'Its month has passed and nothing was recorded. If it happened, record the real amount so the plan is based on it.',
           moved: 'Changed the most since you decided. {reason}',
           income: 'Every date in the plan rests on it. If it is off, all of them move.',
@@ -831,6 +856,12 @@ export const en = (() => {
       eduTarget: 'Education savings goal ($)', retireAge: 'Retirement age',
     },
     panel: {
+      layout: {
+        customize: 'Customize', done: 'Done', hint: 'Choose what to show. Move sections up to give them priority.',
+        up: p => `Move ${p.title} up`, down: p => `Move ${p.title} down`,
+        reset: 'Restore default layout', empty: 'All sections are hidden. Choose Customize to show a section.',
+        about: 'About this demo',
+      },
       lv: { ok: 'OK', info: 'Info', warn: 'Heads-up', risk: 'Conflict' },
       guide: { label: 'Guide: {guide}', change: 'Change', none: 'none' },
       // SEG-02: the starting-out guide's two home cards
@@ -861,7 +892,7 @@ export const en = (() => {
       },
       rules: {
         title: 'My coach', edit: 'Change', from: p => `From ${p.topic} · ${p.date}`,
-        tradeoff: 'When money is short:', depth: 'Explanations:', none: 'No rules yet. You can add them on the card, or when a topic offers one.',
+        tradeoff: 'When money is short:', depth: 'Explanations:', none: 'No rules saved yet. Choose Edit to set your preferences.',
       },
       profile: {
         title: 'Financial profile', done: 'Done', edit: 'Edit', import: 'Import CSV',
@@ -900,7 +931,7 @@ export const en = (() => {
         snoozed: 'snoozed {n}×', doneN: 'done {n}×', doneAria: 'Complete: {title}', snooze: 'Snooze 1 day', chat: 'Talk to the coach',
         empty: 'No tasks yet. Once you confirm a plan, the coach will break it into small steps here.',
         toggle: p => `${p.show ? 'Hide' : 'Show'} completed (${p.n})`,
-        fine: 'Reminders live in this browser: they pop up while the page is open, but not after it’s closed. You can export them to your calendar.',
+        fine: 'Alerts appear while this page is open. Export reminders to your calendar for alerts after you close it.',
       },
       foot: 'An interactive prototype with fictional data: the calculations and points are real, but the coach’s replies are rule-based — no real AI, bank or CRA connection. Timelines ignore interest, investment returns and inflation. Amounts are in Canadian dollars.',
       footAi: 'An interactive prototype with fictional data. What you type goes to an AI model; the calculations, every amount it states and the points come from the app’s calculator, and buttons and cards follow fixed rules. No bank or CRA connection. Timelines ignore interest, investment returns and inflation. Amounts are in Canadian dollars.',
@@ -954,7 +985,7 @@ export const en = (() => {
       },
       face: 'X',
       status: { active: 'In progress', waiting: 'Awaiting OK', saved: 'Saved', paused: 'Paused' },
-      newTopic: 'Start a new topic',
+      newTopic: 'Start a new topic', closeTopic: 'Close {title}',
       stepsAria: 'Where you are',
       did: 'What I just did:',
       ctx: {
@@ -1067,7 +1098,7 @@ export const en = (() => {
         text: 'Putting money where it belongs means matching “when you’ll need it” with “how much ups and downs it can take”:',
       },
       remindSet: 'OK, I’ll remind you on {when}: “{title}”. You’ll see it in the task list on the right, and you can export it to your calendar.',
-      greet: 'Hi! I’m {coach}. What would you like to talk about today?',
+      greet: 'Hi! What would you like to work on today?',
       thanks: 'You’re welcome~ Call me anytime.',
       hes: { ask: 'Which decision is making you hesitate? Let’s unpack it together.', buy: 'Whether to buy things', ef: 'How much to keep for emergencies', other: 'Something else' },
       remindersText: 'Here are your current reminders and to-dos. You can change any of the times, and I’ll keep track of what gets done or snoozed.',
@@ -1091,7 +1122,7 @@ export const en = (() => {
 
       // The 3 starter questions
       ob: {
-        hello: 'Hi, I’m {coach}, your financial coach 👋\nFirst, **4 quick questions** — it takes a minute. No scores; I’ll just help you see where the gap is.',
+        hello: 'Welcome! Let’s start with **4 quick questions** about your finances and priorities. Then we’ll work out your next steps together.',
         q0: 'Before we start: **which sounds more like you?** It decides which questions and areas I show first. It doesn’t change any numbers, and you can switch anytime.',
         segBoth: 'A bit of both', segSkip: 'Skip',
         segSet: p => (p.n ? 'Got it. You can change this anytime from **Guide** in the right panel.' : 'OK, I’ll show everything. You can pick a guide later from the right panel.'),

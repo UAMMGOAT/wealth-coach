@@ -3,6 +3,7 @@
  * 每个事项各自保留和模型的对话（thread.llm），跟着状态存在 localStorage 里，刷新后还在。
  * 回答标 “AI”；工具贴的卡片由 engine 画，用户点了卡片才写入（coach.js），点了什么也告诉模型。
  */
+import { attachmentContext, type AttachmentReport } from '../../shared/attachments';
 import { $t } from '../legacy/i18n';
 import { U } from '../legacy/util';
 import { Store } from '../legacy/store';
@@ -127,16 +128,17 @@ export const Agent = (() => {
   }
 
   /** 交给模型回答；返回 false 表示失败了，调用方退回规则流程 */
-  function ask(tid: string, text: string): Promise<boolean> {
+  function ask(tid: string, text: string, reports: AttachmentReport[] = []): Promise<boolean> {
     return enqueue(tid, async () => {
       const t = Store.s.threads[tid];
       if (!t) return true;
+      const documents = reports.length ? reports : (t.ctx.attachmentReports as AttachmentReport[] || []);
       const ctx: TurnCtx = { assume: (t.ctx.aiAssume as Assumptions | undefined) ?? null, snap: structuredClone(Store.s) };
       Store.set(s => { s.threads[tid].typing = true; });
       try {
         // 给这一轮留出余地：最多十几条消息、几十 KB 的工具结果
         const history = trimHistory(t.llm || [], LIMITS.messages - 16, LIMITS.bodyBytes * 0.6);
-        const r = await runTurn(history, [contextLine(t), { type: 'text', text }], {
+        const r = await runTurn(history, [contextLine(t), ...documents.map(report => ({ type: 'text' as const, text: attachmentContext([report]) })), { type: 'text', text }], {
           call: msgs => callCoach(msgs),
           exec: (name, input) => execute(name, input, ctx),
         }, status.maxToolRounds);
@@ -149,7 +151,7 @@ export const Agent = (() => {
         Store.set(s => { s.threads[tid].typing = false; });
         const why = e instanceof CoachApiError ? e.reason : e instanceof LoopError ? 'loop' : 'upstream';
         console.warn('[agent] falling back to the rule-based coach:', e);
-        await Coach.post(tid, { role: 'note', text: $t('agent.fallback', { why: $t(`agent.why.${why}`) }) });
+        await Coach.post(tid, { role: 'note', text: documents.length ? $t('attachments.agentFailed') : $t('agent.fallback', { why: $t(`agent.why.${why}`) }) });
         return false;
       }
     });
@@ -169,5 +171,19 @@ export const Agent = (() => {
     return ask(tid, `[app] ${EVENTS.filled({ title })}`);
   }
 
-  return { init, ask, event, resume, enabled: () => status.enabled, status: () => status };
+  async function analyzeAttachments(tid: string, text: string, reports: AttachmentReport[], submission = ''): Promise<boolean> {
+    if (!status.enabled || status.replay === 'replay') return false;
+    // Only compact extracted facts are saved. Original files and image payloads stay out of localStorage.
+    Store.set(s => {
+      const t = s.threads[tid];
+      t.ctx.attachmentReports = reports;
+      if (submission && t.ctx.lastAttachmentSubmission === `${submission}:${text}`) return;
+      t.ctx.lastAttachmentSubmission = `${submission}:${text}`;
+      t.messages.push({ id: U.uid('m'), role: 'user', text, attachments: reports.map(r => ({ name: r.name, kind: r.kind })) });
+      for (const report of reports) t.messages.push({ id: U.uid('m'), role: 'coach', card: { type: 'attachment-analysis', report } });
+    });
+    return ask(tid, text, reports);
+  }
+
+  return { init, ask, analyzeAttachments, event, resume, enabled: () => status.enabled, status: () => status };
 })();

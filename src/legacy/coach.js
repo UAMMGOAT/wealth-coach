@@ -37,6 +37,7 @@ import { makeReconciliationFlow } from './reconciliation-flow';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
 import { applyAll, dropWish } from './wishes';
+import { ViewPrefs } from './ui-preferences';
 import { suggestions } from './suggestions';
 
 export const Coach = (() => {
@@ -105,6 +106,8 @@ export const Coach = (() => {
   function open(kind, o = {}) {
     if (kind === 'cat-tax') kind = 'tax';
     if (!DATA.KINDS[kind]) return;
+    ViewPrefs.closedTopics = ViewPrefs.closedTopics.filter(id => id !== kind);
+    ViewPrefs.save();
     const created = ensure(kind);
     Store.set(s => { s.active = kind; s.threads[kind].unread = 0; });
     App.showTab('coach');
@@ -119,6 +122,14 @@ export const Coach = (() => {
   function switchTo(id) {
     if (!T(id)) return;
     Store.set(s => { s.active = id; s.threads[id].unread = 0; });
+  }
+  function closeTopic(id) {
+    if (id === 'overview' || !T(id)) return;
+    ViewPrefs.closedTopics = [...new Set([...ViewPrefs.closedTopics, id])];
+    ViewPrefs.save();
+    Store.set(s => {
+      if (s.active === id) s.active = s.threadOrder.filter(k => !ViewPrefs.closedTopics.includes(k)).at(-1) || 'overview';
+    });
   }
   function resume(t) {
     const last = [...t.messages].reverse().find(m => m.role === 'coach' && m.chips && m.chips.length);
@@ -154,6 +165,7 @@ export const Coach = (() => {
     if (!txt) return;
     const t = T(S().active), f = flowOf(t);
     if (o.echo !== false) say(t.id, txt);
+    if (o.ai && Agent.enabled() && t.ctx.attachmentReports?.length) return askAI(t, txt);
     if (t.ctx.awaiting && f.awaiting && f.awaiting(t, txt)) return;
     // #51: with incomplete data the model asks for what's missing; the rule-based flow shows the data prompt instead
     if (o.ai && Agent.enabled()) return askAI(t, txt);
@@ -167,6 +179,7 @@ export const Coach = (() => {
     say(t.id, x.label);
     if (x.data === 'profile') {
       UI.profileEdit = true;
+      ViewPrefs.reveal('profile');
       App.showTab('plan');
       Store.emit();
       return post(t.id, { text: $t('coach.next.profileHelp') });
@@ -189,7 +202,7 @@ export const Coach = (() => {
   // 模型没开（没配 key）就直接按规则回答
   function askAI(t, txt) {
     if (!Agent.enabled()) return rules(t, txt);
-    Agent.ask(t.id, txt).then(ok => { if (!ok) rules(T(t.id), txt); });
+    Agent.ask(t.id, txt).then(ok => { if (!ok && !T(t.id).ctx.attachmentReports?.length) rules(T(t.id), txt); });
   }
   // 规则流程：先交给当前事项，再按关键词识别意图
   function rules(t, txt) {
@@ -280,10 +293,8 @@ export const Coach = (() => {
     six: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.six.detail') }],
       text: $t('coach.six.text'), card: { type: 'six' } }),
     reminders: t => showReminders(t.id),
-    // DOC-01: read a spreadsheet; every value waits on the card until the user confirms it
-    import: t => IMP.intro(t),
-    import_pick: t => IMP.pick(t),
-    import_sample: t => IMP.sample(t),
+    // Old import links now open manual entry; no file picker is exposed.
+    import: () => { UI.profileEdit = true; ViewPrefs.reveal('profile'); App.showTab('plan'); App.render(); },
     guide: t => post(t.id, { text: $t('coach.seg.text'), card: { type: 'segments' } }),
     seg_keep: t => { Store.set(() => { t.ctx.segOffer = null; }); GLOBAL.keep(t); },
     // The user confirmed what their guide suggested (SEG-01): only now does it reach the profile
@@ -1408,10 +1419,10 @@ export const Coach = (() => {
     return $t('card.cat.known', { k: cat.need.filter(([, f]) => f(s)).length, n: cat.need.length });
   }
   function tabsHTML(s) {
-    return s.threadOrder.map(id => {
+    return s.threadOrder.filter(id => !ViewPrefs.closedTopics.includes(id)).map(id => {
       const t = s.threads[id];
-      return `<button type="button" class="ttab${id === s.active ? ' on' : ''}" data-k="${id}" data-action="thread" data-id="${id}" title="${STATUS[t.status]}">
-        <span class="ttab-i">${t.icon}</span><span class="ttab-t">${U.esc(titleOf(t))}</span><i class="dot dot-${t.status}"></i>${t.unread ? `<b class="unread">${t.unread}</b>` : ''}</button>`;
+      return `<div class="topic-tab${id === s.active ? ' on' : ''}" data-k="${id}"><button type="button" role="tab" aria-selected="${id === s.active}" class="ttab${id === s.active ? ' on' : ''}" data-action="thread" data-id="${id}" title="${STATUS[t.status]}">
+        <span class="ttab-i">${t.icon}</span><span class="ttab-t">${U.esc(titleOf(t))}</span><i class="dot dot-${t.status}"></i>${t.unread ? `<b class="unread">${t.unread}</b>` : ''}</button>${id !== 'overview' ? `<button type="button" class="topic-close" data-action="close-thread" data-id="${id}" aria-label="${U.esc($t('coach.closeTopic', { title: titleOf(t) }))}">×</button>` : ''}</div>`;
     }).join('') + `<button type="button" class="ttab ttab-new" data-action="new-thread" title="${U.esc($t('coach.newTopic'))}">＋</button>`;
   }
   function headHTML(t, s) {
@@ -1426,19 +1437,20 @@ export const Coach = (() => {
   }
   function chipsHTML(t, m, live) {
     return `<div class="chips">${m.chips.map((c, i) => {
+      if (['import', 'import_pick', 'import_sample'].includes(c.act)) return '';
       const chosen = m.chipsDone === i, dead = !live || m.chipsDone != null;
       return `<button type="button" class="chip${chosen ? ' chosen' : ''}" data-action="chip" data-t="${t.id}" data-m="${m.id}" data-i="${i}"${dead ? ' disabled' : ''}>${U.esc(c.label)}</button>`;
     }).join('')}</div>`;
   }
   function msgHTML(t, m, live, anim) {
     const cls = anim ? ' msg-new' : '';
-    if (m.role === 'user') return `<div class="msg msg-user${cls}" data-k="${m.id}"><div class="bubble">${U.esc(m.text)}</div></div>`;
+    if (m.role === 'user') return `<div class="msg msg-user${cls}" data-k="${m.id}"><div class="bubble">${m.attachments?.length ? `<div class="message-attachments">${m.attachments.map(file => `<span>▧ ${U.esc(file.name)}</span>`).join('')}</div>` : ''}${U.esc(m.text)}</div></div>`;
     if (m.role === 'note') return `<div class="msg msg-note${cls}" data-k="${m.id}">${U.md(m.text)}</div>`;
     // 模型写的文字标 “AI”
     const ai = m.ai ? `<span class="ai-tag" data-tip="${U.esc($t(m.replay ? 'agent.tagReplayTip' : 'agent.tagTip'))}" tabindex="0">${$t(m.replay ? 'agent.tagReplay' : 'agent.tag')}</span>` : '';
     return `<div class="msg msg-coach${cls}" data-k="${m.id}"><div class="coach-face" aria-hidden="true">${FACE}</div><div class="msg-body">
       ${m.trace && m.trace.length ? traceHTML(m.trace) : ''}
-      ${m.text ? `<div class="bubble">${ai}${U.md(m.text)}</div>` : ''}
+      ${m.text ? `<div class="bubble">${ai}${U.md(m.text.startsWith('Hi, I’m ') && m.text.includes('4 quick questions') ? $t('coach.ob.hello') : m.text)}</div>` : ''}
       ${m.card ? Cards.render(m.card, t, m) : ''}
       ${m.chips && m.chips.length ? chipsHTML(t, m, live) : ''}
     </div></div>`;
@@ -1487,5 +1499,5 @@ export const Coach = (() => {
     if (!ov.messages.length) OV.start(ov);
   }
 
-  return { payday, transactions, cgeb, init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
+  return { payday, transactions, cgeb, init, render, open, switchTo, closeTopic, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
 })();

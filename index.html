@@ -50,8 +50,15 @@
       <div class="composer">
         <div class="suggest" id="suggest"></div>
         <form class="composer-row" id="composer" autocomplete="off">
+          <div class="attachment-drafts" id="attachmentDrafts"></div>
+          <div class="composer-input-row">
+          <button type="button" class="attach-button" data-action="attachment-pick" aria-label="Attach a file or image" title="Attach a file or image" data-i18n-attr="aria-label:attachments.add;title:attachments.add"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 12 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" transform="translate(2 2) scale(.85)"/><path d="m8 12 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>
           <input id="input" placeholder="Just ask, e.g. “Can I buy all of these together?”" aria-label="Message the coach" data-i18n-attr="placeholder:app.inputPh;aria-label:app.inputAria">
           <button class="btn btn-primary" type="submit" data-i18n="app.send">Send</button>
+          </div>
+          <input id="attachmentInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" multiple hidden aria-label="Choose files to analyze" data-i18n-attr="aria-label:attachments.choose">
+          <p class="attachment-status" id="attachmentStatus" role="status" aria-live="polite"></p>
+          <p class="attachment-help" id="attachmentHelp" hidden data-i18n="attachments.formats">PDF, PNG, JPG, WebP or TXT · 3 files · 10 MB each · PDF up to 8 pages</p>
         </form>
       </div>
     </section>

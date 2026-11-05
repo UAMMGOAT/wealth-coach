@@ -3,7 +3,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Connect, Plugin } from 'vite';
-import { LIMITS } from '../shared/coach-api.ts';
+import { ATTACHMENT_LIMITS } from '../shared/attachments.ts';
 import { handleCoach } from './coach.ts';
 import { readConfig } from './config.ts';
 import { ACCESS_HEADER, clientOf } from './guard.ts';
@@ -15,9 +15,9 @@ function readBody(req: IncomingMessage): Promise<string> {
     let size = 0;
     req.on('data', (c: Buffer) => {
       size += c.length;
-      if (size <= LIMITS.bodyBytes + 1) chunks.push(c);
+      if (size <= ATTACHMENT_LIMITS.bodyBytes + 1) chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('end', () => resolve(size > ATTACHMENT_LIMITS.bodyBytes ? 'x'.repeat(ATTACHMENT_LIMITS.bodyBytes + 1) : Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
 }

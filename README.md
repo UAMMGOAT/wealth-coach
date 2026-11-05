@@ -23,6 +23,12 @@ To turn on the AI coach, copy `.env.example` to `.env.local`, fill in one provid
 | `npm test` | Engine checks against the acceptance fixture; tool, tool-loop and server tests with a fake model |
 | `npm run check` | Typecheck, lint, test and build (the same steps as CI) |
 
+## Analyze uploaded documents
+
+Use the paperclip in the chat composer, drag files onto it, or paste an image. Attachments stay local until Send. Supported formats: PDF, PNG/JPG/WebP and TXT; up to 3 files, 10 MB each, and 8 pages per PDF. PDF pages are rendered locally with a bundled PDF.js worker before being sent to the configured vision-capable AI model.
+
+The agent extracts entries and displays income, spending, category totals and amounts due. Transfers are excluded from income/spending. Unknown currencies are not aggregated, and partial results are labelled. Original files and image payloads are not stored in conversation history; extracted facts and analysis are saved in the browser. Uploading never applies changes to the financial profile automatically. This requires a live model with image support; recorded replays cannot analyze uploads.
+
 ## Layout
 
 ```

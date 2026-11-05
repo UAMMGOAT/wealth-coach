@@ -154,6 +154,7 @@ export interface Message {
   id: string;
   role: 'coach' | 'user' | 'note';
   text?: string;
+  attachments?: { name: string; kind: string }[];
   /** basis: fingerprint of the inputs the card was worked out from (STATE-01) */
   card?: { type: string; done?: string; basis?: string } & Record<string, unknown>;
   chips?: { label: string; act: string; arg?: unknown }[];
