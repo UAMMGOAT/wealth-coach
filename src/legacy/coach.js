@@ -396,19 +396,19 @@ export const Coach = (() => {
       const d = became && latestDecision(st, 'purchase-plan');
       if (d) appendReconciliation(st, d.id, reconcileDecision(st, d));
     });
+    const incomeCard = incomeChanged ? incomeReview(s, beforeIncome, afterIncome, lines) : null;
+    const planWarning = became ? $t('coach.replan.text', { id: s.plan.scenario, reasons: health.reasons.map(r => '· ' + r).join('\n') }) : null;
+    if (incomeCard && planWarning) incomeCard.planWarning = planWarning;
     post(tid, {
       trace: [{ k: 'recheck', label: TR.recheckAll, detail: o.reason || $t('coach.recheck.reason') }],
       text: (o.intro ? o.intro + '\n' : '') + lines.map(l => '· ' + l).join('\n'),
-      chips: moved && !became ? [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] : undefined,
+      chips: moved && !became && !incomeCard ? [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] : undefined,
     });
-    if (became) {
-      post(tid, { text: $t('coach.replan.text', { id: s.plan.scenario, reasons: health.reasons.map(r => '· ' + r).join('\n') }),
+    if (became && !incomeCard) {
+      post(tid, { text: planWarning,
         chips: [{ label: $t('coach.replan.go'), act: 'compare' }, { label: $t('coach.replan.later'), act: 'noop' }], status: 'waiting' });
     }
-    if (incomeChanged) {
-      const card = incomeReview(s, beforeIncome, afterIncome, lines);
-      if (card) post(tid, { card });
-    }
+    if (incomeCard) post(tid, { card: incomeCard, ...(became ? { status: 'waiting' } : {}) });
   }
   const recheckSoon = U.debounce(o => recheck(o), 900);
 
