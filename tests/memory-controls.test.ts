@@ -9,7 +9,7 @@ import { $t } from '../src/legacy/i18n';
 import { Engine } from '../src/legacy/engine';
 import { markPlanHealth } from '../src/legacy/plan-health';
 import { restoreState } from '../src/legacy/state-restore';
-import { activeRules, confirmRuleChange, latestRule, memoryRevision, rememberRule,
+import { activeRules, confirmRuleChange, latestRule, memoryRevision, rememberRule, retireRule,
   MemoryAccessError, MemoryConflictError } from '../src/legacy/memory';
 import { confirmedFamily } from './fixtures/family';
 
@@ -48,6 +48,40 @@ describe('memory lifecycle and ownership', () => {
     expect(activeRules(b)).toEqual([]);
     expect(activeRules(restoreState(JSON.stringify(b)).state)).toEqual([]);
     expect(activeRules(a)).toHaveLength(1);
+  });
+
+  it('legacy states without ownership metadata are read-only empty, while writes and explicit foreign reads remain refused', () => {
+    const s = confirmedFamily(); delete s.memoryOwnerId; delete s.memoryRevision; delete s.memories;
+    expect(activeRules(s)).toEqual([]);
+    expect(Engine.scenarios(s).rec.id).toBe('D');
+    expect(() => activeRules(s, 'foreign-owner')).toThrow(MemoryAccessError);
+    expect(() => rememberRule(s, 'no-ef-cut', source)).toThrow(MemoryAccessError);
+    expect(() => retireRule(s, 'no-ef-cut')).toThrow(MemoryAccessError);
+    expect(() => confirmRuleChange(s, 'no-ef-cut', 'enable', source, 0)).toThrow(MemoryAccessError);
+  });
+
+  it('enable and pause expire old answers while retaining every topic history and planning assumptions', () => {
+    const s = confirmedFamily(); s.threads.purchase = DATA.newThread('purchase');
+    for (const t of Object.values(s.threads)) {
+      t.llm = [{ role: 'assistant', content: [{ type: 'text', text: 'Earlier conversation about a trip' }] }];
+      t.ctx.aiAssume = { urgency: 'wait' };
+    }
+    const before = JSON.stringify(s.threads);
+    rememberRule(s, 'no-ef-cut', source); expect(memoryRevision(s)).toBe(1);
+    confirmRuleChange(s, 'no-ef-cut', 'disable', source, memoryRevision(s)); expect(memoryRevision(s)).toBe(2);
+    confirmRuleChange(s, 'no-ef-cut', 'enable', source, memoryRevision(s)); expect(memoryRevision(s)).toBe(3);
+    retireRule(s, 'no-ef-cut'); expect(memoryRevision(s)).toBe(4);
+    expect(JSON.stringify(s.threads)).toBe(before);
+  });
+
+  it('initialization and legacy restore work without secure-context randomUUID support', () => {
+    vi.stubGlobal('crypto', {});
+    const a = DATA.initialState(), b = DATA.initialState();
+    expect(a.memoryOwnerId).toMatch(/^owner-/); expect(a.memoryOwnerId).not.toBe(b.memoryOwnerId);
+    delete a.memoryOwnerId; delete a.memoryRevision;
+    const restored = restoreState(JSON.stringify(a));
+    expect(restored.notice).not.toBe('corrupt'); expect(restored.state.memoryOwnerId).toMatch(/^owner-/);
+    expect(restoreState(JSON.stringify(restored.state)).state.memoryOwnerId).toBe(restored.state.memoryOwnerId);
   });
 
   it('legacy local memories receive one stable owner on restore without adopting foreign entries', () => {
@@ -126,6 +160,24 @@ describe('memory UI confirmations', () => {
     expect(activeRules(Store.s).map(m => m.key)).toContain('no-ef-cut');
   });
 
+  it('notifies every AI topic when enabling or pausing, and restores the saved-plan conflict prompt', async () => {
+    setup();
+    const event = vi.spyOn(Agent, 'event').mockImplementation(() => {});
+    Store.set(s => {
+      s.threads.purchase = DATA.newThread('purchase');
+      const d = Engine.scenarios(s).list.find(x => x.id === 'D');
+      s.plan = { scenario: d.id, name: d.name, mode: d.mode, prices: d.prices, efCut: d.efCut, sched: d.sched, confirmedAt: '2026-11-04' };
+      s.threads.purchase.llm = [{ role: 'assistant', content: [{ type: 'text', text: 'Trip priority' }] }];
+    });
+    Coach.act('overview', 'mem_offer', 'no-ef-cut'); await flush(); click(latest('memory'), 'mem-ok'); await flush();
+    expect(event).toHaveBeenCalledWith('overview', 'remembered', { rule: $t('memory.rule.no-ef-cut') });
+    expect(event).toHaveBeenCalledWith('purchase', 'remembered', { rule: $t('memory.rule.no-ef-cut') });
+    expect(Store.s.threads.overview.messages.some(m => m.text === $t('coach.mem.planBreaks', { id: 'D' }) && m.chips?.some(c => c.act === 'compare'))).toBe(true);
+    Coach.act('overview', 'mem_retire', 'no-ef-cut'); await flush(); click(latest('memory'), 'mem-ok'); await flush();
+    expect(event).toHaveBeenCalledWith('purchase', 'rulePaused', { rule: $t('memory.rule.no-ef-cut') });
+    expect(JSON.stringify(Store.s.threads.purchase.llm)).toContain('Trip priority');
+  });
+
   it('deletion needs a confirmation and old proposals cannot restore the rule', async () => {
     setup();
     Store.set(s => rememberRule(s, 'no-ef-cut', source));
@@ -183,13 +235,38 @@ it('deleting during an AI answer prevents old replies and queued events from res
   Store.set(s => { s.threads.overview.llm = [{ role: 'assistant', content: [{ type: 'text', text: 'Old summary of the emergency rule' }] }]; });
   const pending = Agent.ask('overview', 'Discuss my old rule');
   await vi.waitFor(() => expect(sent).toHaveLength(1));
+  const queued = Agent.ask('overview', 'Old queued question');
   Agent.event('overview', 'remembered', { rule: 'Old remembered event' });
   Store.set(s => confirmRuleChange(s, 'no-ef-cut', 'delete', source, memoryRevision(s)));
   release(Response.json({ content: [{ type: 'text', text: 'Old answer that must be discarded.' }], stop_reason: 'end_turn', model: 'fake' }));
-  await pending;
+  await Promise.all([pending, queued]);
+  expect(Store.s.threads.overview.messages.filter(m => m.role === 'note' && m.text === $t('agent.rulesChangedDuring'))).toHaveLength(2);
   await Agent.ask('overview', 'Start fresh');
-  expect(sent[1]).not.toMatch(/Old summary|Old remembered event|Discuss my old rule|Old answer/);
+  expect(sent[1]).not.toMatch(/Old summary|Old remembered event|Discuss my old rule|Old queued question|Old answer/);
   expect(JSON.stringify(Store.s.threads.overview.llm)).not.toMatch(/Old summary|Old remembered event|Old answer/);
   expect(Store.s.threads.overview.messages.some(m => m.text?.includes('Old answer'))).toBe(false);
   expect(activeRules(Store.s)).toEqual([]);
+});
+
+
+it.each(['enable', 'disable'] as const)('a rule %s during an AI tool call keeps history but refuses old results with a visible note', async operation => {
+  setup();
+  vi.stubGlobal('document', { getElementById: () => null });
+  Store.set(s => rememberRule(s, 'no-ef-cut', source));
+  let release: (r: Response) => void;
+  const response = new Promise<Response>(resolve => { release = resolve; });
+  vi.stubGlobal('fetch', async (_url: string, init?: { method?: string }) => !init || init.method !== 'POST'
+    ? Response.json({ enabled: true, model: 'fake', maxToolRounds: 6 }) : response);
+  await Agent.init();
+  const history = [{ role: 'assistant' as const, content: [{ type: 'text' as const, text: 'Trip priority retained' }] }];
+  Store.set(s => { s.threads.overview.llm = history; s.threads.overview.ctx.aiAssume = { urgency: 'wait' }; });
+  const pending = Agent.ask('overview', 'Compare my options');
+  await vi.waitFor(() => expect(Store.s.threads.overview.typing).toBe(true));
+  Store.set(s => confirmRuleChange(s, operation === 'enable' ? 'keep-edu' : 'no-ef-cut', operation, source, memoryRevision(s)));
+  release(Response.json({ content: [{ type: 'tool_use', id: 'old-tool', name: 'get_financial_snapshot', input: {} }], stop_reason: 'tool_use', model: 'fake' }));
+  expect(await pending).toBe(true);
+  expect(Store.s.threads.overview.llm).toEqual(history);
+  expect(Store.s.threads.overview.ctx.aiAssume).toEqual({ urgency: 'wait' });
+  expect(Store.s.threads.overview.messages.some(m => m.role === 'note' && m.text === $t('agent.rulesChangedDuring'))).toBe(true);
+  expect(Store.s.threads.overview.typing).toBe(false);
 });

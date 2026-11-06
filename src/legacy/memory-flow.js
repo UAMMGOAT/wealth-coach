@@ -2,7 +2,7 @@ import { Store } from './store';
 import { $t } from './i18n';
 import { isRuleKey, latestRule, memoryRevision, memoryContext, confirmRuleChange, MemoryConflictError, MemoryAccessError } from './memory';
 
-export function makeMemoryFlow({ post, recheckSoon }) {
+export function makeMemoryFlow({ post, recheckSoon, onChange }) {
   const send = (tid, message) => post(tid, { ...message, memoryContext: memoryContext(Store.s) });
   function offer(t, key, operation = 'enable') {
     if (!isRuleKey(key)) return;
@@ -38,6 +38,7 @@ export function makeMemoryFlow({ post, recheckSoon }) {
       return send(t.id, { text: $t('coach.mem.conflict'), card: { type: 'memory-list' } });
     }
     send(t.id, { text: $t(`coach.mem.${c.operation === 'delete' ? 'deleted' : c.operation === 'disable' ? 'paused' : 'saved'}`, { rule: $t(`memory.rule.${c.key}`) }), card: { type: 'memory-list' } });
+    onChange?.(t, c);
     recheckSoon({ reason: $t('coach.mem.changed'), force: true });
   }
   return { offer, manage, card };

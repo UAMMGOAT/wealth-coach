@@ -22,6 +22,7 @@ import { ToolError, needsInfoResult, runTool, type Card } from './tools';
 const EVENTS = {
   applied: (p: { title: string }) => `The user applied the changes on the card "${p.title}".`,
   filled: (p: { title: string }) => `The user applied "${p.title}" and the data is complete now. Answer the question they asked before.`,
+  rulePaused: (p: { rule: string }) => `The user paused the rule "${p.rule}". It no longer constrains recommendations; keep the rest of the conversation.`,
   remembered: (p: { rule: string }) => `The user confirmed a rule for every topic: "${p.rule}".`,
   prefs: (p: { summary: string }) => `The user changed their coach settings: ${p.summary}.`,
   declined: (p: { title: string }) => `The user kept things as they were instead of applying "${p.title}".`,
@@ -132,12 +133,24 @@ export const Agent = (() => {
     });
   }
 
+  /** Explain a discarded turn without restoring old content or leaking into a different profile. */
+  function stoppedForRules(tid: string, ownerId: State['memoryOwnerId']) {
+    if (Store.s.memoryOwnerId !== ownerId || !Store.s.threads[tid]) return;
+    Store.set(s => {
+      const t = s.threads[tid];
+      t.typing = false;
+      t.messages.push({ id: U.uid('m'), role: 'note', text: $t('agent.rulesChangedDuring') });
+      if (s.active !== tid) t.unread = (t.unread || 0) + 1;
+    });
+  }
+
   /** 交给模型回答；返回 false 表示失败了，调用方退回规则流程 */
   function ask(tid: string, text: string): Promise<boolean> {
-    const requestedContext = memoryContext(Store.s);
+    const requestedContext = memoryContext(Store.s), requestedOwner = Store.s.memoryOwnerId;
     return enqueue(tid, async () => {
       const t = Store.s.threads[tid];
-      if (!t || requestedContext !== memoryContext(Store.s)) return true;
+      if (!t) return true;
+      if (requestedContext !== memoryContext(Store.s)) { stoppedForRules(tid, requestedOwner); return true; }
       const ctx: TurnCtx = { assume: (t.ctx.aiAssume as Assumptions | undefined) ?? null, snap: structuredClone(Store.s) };
       Store.set(s => { s.threads[tid].typing = true; });
       try {
@@ -151,14 +164,14 @@ export const Agent = (() => {
           exec: (name, input) => execute(name, input, ctx),
         }, status.maxToolRounds);
         if (r.verdict !== 'ok') console.warn(`[agent] number check: ${r.verdict}`, r.unknown);
-        if (!memoryCurrent(ctx.snap)) { Store.set(s => { s.threads[tid].typing = false; }); return true; }
+        if (!memoryCurrent(ctx.snap)) { stoppedForRules(tid, requestedOwner); return true; }
         present(tid, r, ctx.assume, ctx.snap);
         const open = [...r.outcomes].reverse().find(o => o.open)?.open;
         if (open) { await U.wait(400); if (memoryCurrent(ctx.snap)) Coach.open(open); }
         return true;
       } catch (e) {
         Store.set(s => { s.threads[tid].typing = false; });
-        if (!memoryCurrent(ctx.snap) || e instanceof ExpiredMemoryContext) return true;
+        if (!memoryCurrent(ctx.snap) || e instanceof ExpiredMemoryContext) { stoppedForRules(tid, requestedOwner); return true; }
         const why = e instanceof CoachApiError ? e.reason : e instanceof LoopError ? 'loop' : 'upstream';
         console.warn('[agent] falling back to the rule-based coach:', e);
         await Coach.post(tid, { role: 'note', text: $t('agent.fallback', { why: $t(`agent.why.${why}`) }) });

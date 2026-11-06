@@ -67,6 +67,55 @@ describe('income-triggered review', () => {
     expect(html).toContain($t('card.incomeReview.confirm'));
   });
 
+  it('income making a plan stale has one combined card and one primary compare action', async () => {
+    setup(true);
+    const start = Store.s.threads.overview.messages.length;
+    await changeIncome(3000);
+    const messages = Store.s.threads.overview.messages.slice(start);
+    expect(messages.filter(m => m.chips?.some(c => c.act === 'compare'))).toHaveLength(0);
+    const reviews = messages.filter(m => m.card?.type === 'income-review');
+    expect(reviews).toHaveLength(1);
+    expect(reviews[0].card.planWarning).toContain('Plan D no longer works');
+    const html = Cards.render(reviews[0].card, Store.s.threads.overview, reviews[0]);
+    expect(html.match(/data-op="income-compare"/g)).toHaveLength(1);
+    expect(html).toContain('$6,000 → $5,700');
+  });
+
+  it('a spending-only change still posts the original stale-plan prompt', async () => {
+    setup(true);
+    Store.set(s => { s.profile.daily[0].amount += 300; });
+    Coach.recheck(); await flush();
+    const messages = Store.s.threads.overview.messages;
+    expect(cards()).toHaveLength(0);
+    expect(messages.filter(m => m.chips?.some(c => c.act === 'compare'))).toHaveLength(1);
+    expect(messages.at(-1).text).toContain('Plan D no longer works');
+  });
+
+  it.each(['purchase', 'plan'])('%s-only changes stale an old card without redelivering income', async kind => {
+    setup(true);
+    await changeIncome(3000);
+    const m = cards()[0];
+    Store.set(s => {
+      if (kind === 'purchase') s.purchases[0].price += 100;
+      else s.plan.efCut.amount += 50;
+    });
+    Coach.recheck({ force: true }); await flush();
+    expect(cards()).toHaveLength(1);
+    expect(events()).toHaveLength(1);
+    expect(Cards.render(m.card, Store.s.threads.overview, m)).toContain($t('card.incomeReview.stale'));
+  });
+
+  it('returning to an already delivered cash-flow transition deduplicates it and retains one fallback prompt', async () => {
+    setup(true);
+    await changeIncome(3000);
+    await changeIncome(3300);
+    const start = Store.s.threads.overview.messages.length;
+    await changeIncome(3000);
+    expect(events()).toHaveLength(2);
+    expect(cards()).toHaveLength(2);
+    expect(Store.s.threads.overview.messages.slice(start).filter(m => m.chips?.some(c => c.act === 'compare'))).toHaveLength(1);
+  });
+
   it('does not create a review for an unconfirmed preview', async () => {
     setup();
     const draft = withAll(Store.s, [{ op: 'path', path: 'income.0.amount', to: 3000 }]);

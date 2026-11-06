@@ -3,6 +3,8 @@
  * 金额目前是整数元。技术契约要求改用最小货币单位（分），见 docs/ARCHITECTURE.md 3.2。
  */
 
+import type { CgebCheck } from './cgeb-check';
+import type { TransactionBatch } from './transaction-reconciliation';
 import type { CoachMessage } from '../../shared/coach-api';
 import type { DecisionEntry } from './decision-log';
 import type { ImportBatch } from './doc-import';
@@ -112,7 +114,7 @@ export interface Plan {
 /** One-time write, keyed for idempotency (STATE-01). Append-only. */
 export interface StateEvent {
   key: string;
-  type: 'confirm-purchase' | 'confirm-ef' | 'apply-changes' | 'record-purchase' | 'income-review' | 'domain-action';
+  type: 'confirm-purchase' | 'confirm-ef' | 'apply-changes' | 'record-purchase' | 'income-review' | 'domain-action' | 'transaction-reconciliation' | 'payday' | 'cgeb';
   at: string;
   /** fingerprint of the inputs the decision was made on */
   basis?: string;
@@ -135,6 +137,8 @@ export interface Task {
   /** GOV-01: user_only for steps the app can't do for the user (moving money); missing for ordinary tasks */
   level?: 'user_only' | null;
   history: { a: string; at?: string; why?: string }[];
+  verificationExpected?: { amount: number; category: 'transfer' };
+  reconciliation?: { status: 'verified' | 'missing' | 'pending'; batch: string; due: string; reviewDate: string | null; confirmedAt: string };
   notified: boolean;
   created: string;
 }
@@ -226,6 +230,10 @@ export interface State {
   coach?: CoachProfile;
   /** Values read from files, pending until the user confirms each one (DOC-01). Never used in calculations. */
   imports?: ImportBatch[];
+  cgebChecks?: CgebCheck[];
+  transactionBatches?: TransactionBatch[];
+  /** User-reported paydays and confirmed monthly allocation intents; never bank transactions. */
+  paydays?: { date: string; recordedAt: string; confirmedAt?: string; allocation?: { key: string; amount: number }[] }[];
 }
 
 /** Engine.simulate 的选项 */

@@ -40,6 +40,7 @@ function authorize(s: State, actorId = s.memoryOwnerId) {
   if (!actorId || actorId !== s.memoryOwnerId) throw new MemoryAccessError('Memory belongs to another owner');
 }
 const list = (s: State, actorId = s.memoryOwnerId): Memory[] => {
+  if (s.memoryOwnerId == null && actorId == null) return [];
   authorize(s, actorId);
   return (s.memories ?? []).filter(m => m && m.ownerId === actorId && m.scope === 'personal' && m.type === 'rule' && isRuleKey(m.key));
 };
@@ -48,10 +49,10 @@ export const memoryContext = (s: State) => `${s.memoryOwnerId ?? ''}:${memoryRev
 export const ownedMemories = (s: State, actorId = s.memoryOwnerId) => list(s, actorId);
 export const latestRule = (s: State, key: RuleKey, actorId = s.memoryOwnerId): Memory | null => list(s, actorId).filter(m => m.key === key).at(-1) ?? null;
 
-/** Retire all model context, including queued events and replies based on an earlier revision. */
-function invalidateContext(s: State) {
+/** Expire old turns on every change; only deletion erases retained model history. */
+function invalidateContext(s: State, eraseHistory = false) {
   s.memoryRevision = memoryRevision(s) + 1;
-  Object.values(s.threads).forEach(t => { delete t.llm; delete t.ctx.aiAssume; });
+  if (eraseHistory) Object.values(s.threads).forEach(t => { delete t.llm; delete t.ctx.aiAssume; });
 }
 
 /** The rules in force, one per key */
@@ -86,6 +87,7 @@ export function rememberRule(s: State, key: RuleKey, source: Memory['source'], n
 
 /** Stop using a rule (call inside Store.set, only from a click). The entry stays in the history as superseded. */
 export function retireRule(s: State, key: RuleKey, now = new Date().toISOString()): boolean {
+  authorize(s);
   const cur = ruleFor(s, key);
   if (!cur) return false;
   cur.status = 'superseded';
@@ -111,7 +113,7 @@ export function confirmRuleChange(s: State, key: RuleKey, operation: MemoryOpera
     Object.values(s.threads).forEach(t => t.messages.forEach(m => {
       if (m.card?.type === 'memory' && m.card.key === key) m.card.done = 'deleted';
     }));
-    invalidateContext(s);
+    invalidateContext(s, true);
     return previous;
   }
   if (operation === 'enable' && previous?.status === 'confirmed') return previous;

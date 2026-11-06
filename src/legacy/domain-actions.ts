@@ -3,7 +3,7 @@ import { fingerprint } from './calc-ref';
 
 export type ActionSource = 'matter' | 'room' | 'card' | 'task' | 'reminder' | 'coach';
 export type DomainActionType = 'open_matter' | 'preview_change' | 'compare_scenarios' | 'record_task_event'
-  | 'request_review' | 'explain_number' | 'snooze_proposal' | 'card_action';
+  | 'request_review' | 'follow_suggestion' | 'explain_number' | 'snooze_proposal' | 'card_action';
 export interface DomainAction {
   type: DomainActionType;
   ownerId: string;

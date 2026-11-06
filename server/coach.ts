@@ -9,6 +9,7 @@ import { isConfigured, type CoachConfig } from './config.ts';
 import { SYSTEM_PROMPT } from './prompt.ts';
 import { Player, Recorder, readRecording } from './replay.ts';
 import { RequestError, cleanReply, parseCoachRequest } from './validate.ts';
+import { RateLimiter, accessOk } from './guard.ts';
 
 const MAX_TOKENS = 8192;        // 回答很短；部分模型把思考也算在里面，留足余量
 const THINKING_BUDGET = 4096;   // LLM_THINKING=on 时；DeepSeek 忽略这个值
@@ -55,6 +56,18 @@ export function resetReplay() { recorder = null; player = null; }
 
 const fail = (status: number, type: CoachErrorType, message: string): CoachResponse => ({ status, body: { error: { type, message } } });
 
+/** Who is asking (#29): the client address for the rate limit, and the access code they sent */
+export interface RequestMeta { client?: string; access?: string | null; now?: number }
+
+// One limiter per limit setting for the life of the server instance (#29)
+let limiter: RateLimiter | null = null;
+function getLimiter(c: CoachConfig) {
+  if (limiter?.perMinute !== c.ratePerMinute || limiter?.perDay !== c.ratePerDay) limiter = new RateLimiter(c.ratePerMinute, c.ratePerDay);
+  return limiter;
+}
+/** Tests start each case with fresh counts */
+export function resetLimits() { limiter = null; }
+
 // 先具体后笼统；返回给页面的说明里不带 key
 function upstreamError(e: unknown): CoachResponse {
   if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return fail(502, 'auth', 'The model provider rejected the API key');
@@ -68,8 +81,11 @@ function upstreamError(e: unknown): CoachResponse {
 }
 
 /** GET 返回是否已配置；POST 转发一轮对话。create 只在测试里替换 */
-export async function handleCoach(method: string, rawBody: string | undefined, c: CoachConfig, create?: CreateMessage): Promise<CoachResponse> {
+export async function handleCoach(method: string, rawBody: string | undefined, c: CoachConfig, create?: CreateMessage, meta: RequestMeta = {}): Promise<CoachResponse> {
+  const allowed = accessOk(c.accessCode, meta.access);
   if (method === 'GET') {
+    // #29: without the access code the page uses the rule-based coach, and nothing about the model is shown
+    if (!allowed) return { status: 200, body: { enabled: false, model: null, maxToolRounds: c.maxToolRounds, replay: null, access: 'required' } };
     if (c.replay === 'replay') {
       // without a readable recording there is nothing to play: the page uses the rule-based coach
       const rec = recordingOf(c);
@@ -78,6 +94,7 @@ export async function handleCoach(method: string, rawBody: string | undefined, c
     return { status: 200, body: { enabled: isConfigured(c), model: isConfigured(c) ? c.model ?? null : null, maxToolRounds: c.maxToolRounds, replay: c.replay ?? null } };
   }
   if (method !== 'POST') return fail(405, 'bad_request', 'Use GET or POST');
+  if (!allowed) return fail(401, 'forbidden', 'The access code is missing or wrong');
   if (!isConfigured(c)) return fail(503, 'not_configured', 'Set LLM_API_KEY and LLM_MODEL to turn on the AI coach');
   if (!rawBody) return fail(400, 'bad_request', 'Empty body');
   if (new TextEncoder().encode(rawBody).length > LIMITS.bodyBytes) return fail(413, 'bad_request', `Body is larger than ${LIMITS.bodyBytes} bytes`);
@@ -91,6 +108,16 @@ export async function handleCoach(method: string, rawBody: string | undefined, c
   }
 
   if (c.replay === 'replay') return playBack(messages, c);
+
+  // #29: count only requests that would reach the provider; a replay costs nothing. Both entry points (api/coach.ts,
+  // vite-plugin.ts) always say who the client is; direct calls without one (tests, evaluation) aren't counted.
+  const lim = meta.client ? getLimiter(c).take(meta.client, meta.now) : null;
+  if (lim && 'scope' in lim) {
+    console.warn(`[coach] rate limited (${lim.scope}), retry in ${lim.retryAfter}s`);
+    return fail(429, 'rate_limited', lim.scope === 'day'
+      ? 'The AI coach has reached today’s limit; the rule-based coach still works'
+      : `Too many requests; try again in ${lim.retryAfter} seconds`);
+  }
 
   const t0 = Date.now();
   try {
