@@ -477,7 +477,7 @@ export const en = (() => {
         others: 'Your other goals and saved plan',
       },
       adjust: {
-        values: p => (p.n === 1 ? 'The value above' : `The ${p.n} values above`),
+        values: p => (p.n === 0 ? 'No amounts change' : p.n === 1 ? 'The value above' : `The ${p.n} values above`),
         plan: 'Your chosen plan isn’t switched; I recheck it afterwards',
       },
       wont_: {
@@ -1300,7 +1300,11 @@ export const en = (() => {
         newBudget: 'New “{name}” budget',
         budgetOf: '{name} budget',
         next: 'Next steps',
-        okThis: 'OK, let’s do that',
+        okThis: 'Keep amounts & set check-ins',
+        reminders: 'Review reminders',
+        reviewSet: 'Check-ins scheduled; amounts unchanged',
+        kept: 'All set ✅ Nothing changes this time. I’ll check in at the next review:',
+        taskKept: 'November review: check this month’s spending',
         task: 'November review: did the changes help?',
         weekly: '1-minute spending summary',
         points: 'Completed the October review',
