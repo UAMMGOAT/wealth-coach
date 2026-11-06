@@ -438,13 +438,14 @@ export const Coach = (() => {
     });
     if (!first) return;
     if (c.group === 'review') {
+      const kept = !c.changes.length && !c.weekly;
       // Replace the open review reminders instead of adding a second set
       Store.set(s => { s.tasks = s.tasks.filter(k => k.group !== 'review' || k.status === 'done'); });
-      const ids = [App.addTask({ title: $t('coach.rv.task'), due: U.dateAt('2026-11', 28, 20), repeat: 'monthly', kind: 'reminder', thread: 'review', group: 'review' })];
+      const ids = [App.addTask({ title: $t(kept ? 'coach.rv.taskKept' : 'coach.rv.task'), due: U.dateAt('2026-11', 28, 20), repeat: 'monthly', kind: 'reminder', thread: 'review', group: 'review' })];
       if (c.weekly) ids.push(App.addTask({ title: $t('coach.rv.weekly'), due: U.dateAt('2026-11', 1, 20), repeat: 'weekly', kind: 'reminder', thread: 'review', group: 'review' }));
       Store.set(s => { s.review.done = true; });
       App.points(20, $t('coach.rv.points'), 'review-oct');
-      post(t.id, { text: $t('coach.rv.adjusted'), card: { type: 'steps', ids }, stage: 6, status: 'saved' });
+      post(t.id, { text: $t(kept ? 'coach.rv.kept' : 'coach.rv.adjusted'), card: { type: 'steps', ids }, stage: 6, status: 'saved' });
     } else if (c.group === 'ef') {
       App.points(30, $t('coach.ef.pointsPlan'), 'confirm-ef');
       post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
@@ -1112,7 +1113,7 @@ export const Coach = (() => {
       return { op: 'daily', id, to, label: $t('coach.rv.budgetOf', { name: d.name }), from: d.amount };
     });
     post(t.id, [
-      { text: o.reply, stage: 4 },
+      { text: k === 'tight' && (!top || top.over <= 0) ? $t('coach.rv.noIncrease') : o.reply, stage: 4 },
       { card: { type: 'adjust', title: changes.length ? $t('card.adjust.title') : $t('coach.rv.next'), changes, impact: changes.length ? Engine.preview(s, changes) : [], extra: o.steps, group: 'review', weekly: !!o.weekly, okLabel: changes.length ? $t('card.adjust.ok') : $t('coach.rv.okThis') }, stage: 5, status: 'waiting' },
     ]);
   }
