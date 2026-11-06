@@ -148,9 +148,10 @@ describe('in the app', () => {
     await Coach.post('purchase', []);
 
     expect(Store.s.plan.stale.reasons).toHaveLength(3);
-    const msg = [...Store.s.threads.purchase.messages].reverse().find(m => m.text?.includes('Plan D no longer works as you confirmed it'));
-    expect(msg.text).toContain('Plan D no longer works as you confirmed it');
-    expect(msg.chips.map(c => c.act)).toEqual(['compare', 'noop']);
+    const msg = Store.s.threads.purchase.messages.at(-1);
+    expect(msg.card.type).toBe('income-review');
+    expect(msg.card.planWarning).toContain('Plan D no longer works as you confirmed it');
+    expect(Store.s.threads.purchase.messages.filter(m => m.chips?.some(c => c.act === 'compare'))).toHaveLength(0);
     expect(Store.s.decisions[0].reconciliations).toHaveLength(1);   // the moment it went out of date is in the log
 
     // the options on today's numbers; confirm one again

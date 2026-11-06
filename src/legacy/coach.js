@@ -23,6 +23,7 @@ import { inspectFinancialData, inspectProfile, parseFinancialInput } from './dat
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { markPlanHealth } from './plan-health';
+import { makePaydayFlow } from './payday-flow';
 import { incomeReview } from './income-review';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
@@ -31,9 +32,11 @@ import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory'
 import { coachOf, setCoach } from './coach-profile';
 import { purchasePlanTasks } from './plan-tasks';
 import { keyChecks } from './key-checks';
+import { makeCgebFlow } from './cgeb-flow';
+import { makeReconciliationFlow } from './reconciliation-flow';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
-import { applyAll } from './wishes';
+import { applyAll, dropWish } from './wishes';
 import { suggestions } from './suggestions';
 
 export const Coach = (() => {
@@ -223,6 +226,9 @@ export const Coach = (() => {
     const t = T(el.dataset.t), m = t && t.messages.find(x => x.id === el.dataset.m);
     if (!m) return;
     const op = el.dataset.op, arg = el.dataset.arg;
+    if (m.card?.type === 'cgeb') return CGEB_FLOW.op(t, m, op);
+    if (m.card?.type === 'transactions') return TRANSACTIONS.op(t, m, op);
+    if (m.card?.type === 'payday') return PAYDAY.op(t, m, op);
     if (m.card?.type === 'income-review') {
       if (m.card.done || !['income-compare', 'income-review', 'income-later'].includes(op)) return;
       if (op !== 'income-later' && needsInfo(t.id)) return;
@@ -258,6 +264,8 @@ export const Coach = (() => {
     if (c.type === 'memory') return MEM;
     if (c.type === 'prefs') return PREFS;
     if (c.type === 'import') return IMP;
+    if (c.type === 'cgeb') return CGEB_FLOW;
+    if (c.type === 'payday') return PAYDAY;
     return flowOf(t);
   }
 
@@ -388,19 +396,19 @@ export const Coach = (() => {
       const d = became && latestDecision(st, 'purchase-plan');
       if (d) appendReconciliation(st, d.id, reconcileDecision(st, d));
     });
+    const incomeCard = incomeChanged ? incomeReview(s, beforeIncome, afterIncome, lines) : null;
+    const planWarning = became ? $t('coach.replan.text', { id: s.plan.scenario, reasons: health.reasons.map(r => '· ' + r).join('\n') }) : null;
+    if (incomeCard && planWarning) incomeCard.planWarning = planWarning;
     post(tid, {
       trace: [{ k: 'recheck', label: TR.recheckAll, detail: o.reason || $t('coach.recheck.reason') }],
       text: (o.intro ? o.intro + '\n' : '') + lines.map(l => '· ' + l).join('\n'),
-      chips: moved && !became ? [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] : undefined,
+      chips: moved && !became && !incomeCard ? [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] : undefined,
     });
-    if (became) {
-      post(tid, { text: $t('coach.replan.text', { id: s.plan.scenario, reasons: health.reasons.map(r => '· ' + r).join('\n') }),
+    if (became && !incomeCard) {
+      post(tid, { text: planWarning,
         chips: [{ label: $t('coach.replan.go'), act: 'compare' }, { label: $t('coach.replan.later'), act: 'noop' }], status: 'waiting' });
     }
-    if (incomeChanged) {
-      const card = incomeReview(s, beforeIncome, afterIncome, lines);
-      if (card) post(tid, { card });
-    }
+    if (incomeCard) post(tid, { card: incomeCard, ...(became ? { status: 'waiting' } : {}) });
   }
   const recheckSoon = U.debounce(o => recheck(o), 900);
 
@@ -625,6 +633,12 @@ export const Coach = (() => {
   /* =================== MEM-01: remembered rules =================== */
   // A chip offering to remember a rule, unless it's already on
   const memChip = key => (ruleFor(S(), key) ? null : { label: $t(`coach.mem.chip.${key}`), act: 'mem_offer', arg: key });
+  const CGEB_FLOW = makeCgebFlow({ post, resnap });
+  function cgeb() { ensure('tax'); Store.set(s => { s.active = 'tax'; }); App.showTab('coach'); return CGEB_FLOW.open(T('tax')); }
+  const TRANSACTIONS = makeReconciliationFlow({ post });
+  function transactions() { ensure('review'); Store.set(s => { s.active = 'review'; }); App.showTab('coach'); return TRANSACTIONS.intro(T('review')); }
+  const PAYDAY = makePaydayFlow({ post });
+  function payday() { ensure('overview'); Store.set(s => { s.active = 'overview'; }); App.showTab('coach'); return PAYDAY.offer(T('overview')); }
   const IMP = makeImportFlow({ post, recheckSoon });
   const WISH = makeWishFlow({ post, existing: txt => matchItem(S(), txt) });
 
@@ -844,21 +858,10 @@ export const Coach = (() => {
     const it = S().purchases.find(p => p.id === id);
     if (!it || it.status === 'dropped') return;
     let closed = 0;
-    Store.set(s => {
-      it.status = 'dropped'; s.priority = s.priority.filter(x => x !== id); if (s.plan) delete s.plan.sched[id];
-      closed = cancelPurchaseTasks(s, id);
-    });
+    Store.set(s => { closed = dropWish(s, id); });
     post(t.id, { text: $t('coach.pu.dropped', { name: it.name }) + (closed ? '\n' + $t('coach.pu.droppedTasks', { n: closed }) : ''),
       chips: [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.pu.addBack', { name: it.name }), act: 'restore', arg: id }] });
     recheck({ tid: t.id, reason: $t('coach.pu.droppedReason', { name: it.name }) });
-  }
-  // #93: a removed purchase takes its open buy/compare tasks with it. They are closed, not deleted, so the history
-  // stays; adding the purchase back needs a new comparison and confirmation before it gets tasks again.
-  function cancelPurchaseTasks(s, id) {
-    const at = new Date().toISOString();
-    const open = s.tasks.filter(k => k.status === 'todo' && k.link && (k.link.purchase === id || k.link.compareFor === id));
-    open.forEach(k => { k.status = 'cancelled'; k.history.push({ a: 'cancel', at, why: 'purchase-dropped' }); });
-    return open.length;
   }
   function restore(t, id) {
     Store.set(s => { const it = s.purchases.find(p => p.id === id); it.status = 'intent'; if (!s.priority.includes(id)) s.priority.push(id); });
@@ -1484,5 +1487,5 @@ export const Coach = (() => {
     if (!ov.messages.length) OV.start(ov);
   }
 
-  return { init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
+  return { payday, transactions, cgeb, init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
 })();

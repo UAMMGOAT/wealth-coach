@@ -8,12 +8,31 @@ export class CoachApiError extends Error {
 }
 
 const ENDPOINT = '/api/coach';
+const ACCESS_HEADER = 'x-coach-access';
+const ACCESS_KEY = 'monetra-access-code';
+
+/** #29: the access code from a shared link (?access=…), kept for this browser and taken out of the address bar */
+function accessCode(): string | null {
+  try {
+    const url = new URL(location.href), given = url.searchParams.get('access');
+    if (given) {
+      localStorage.setItem(ACCESS_KEY, given);
+      url.searchParams.delete('access');
+      history.replaceState(history.state, '', url);
+      return given;
+    }
+    return localStorage.getItem(ACCESS_KEY);
+  } catch {
+    return null;
+  }
+}
+const accessHeaders = (): Record<string, string> => { const c = accessCode(); return c ? { [ACCESS_HEADER]: c } : {}; };
 const OFF: CoachStatus = { enabled: false, model: null, maxToolRounds: 6 };
 
 /** 页面打开时问一次：接口不在、没配 key，都按“没开”处理 */
 export async function getStatus(): Promise<CoachStatus> {
   try {
-    const r = await fetch(ENDPOINT, { signal: AbortSignal.timeout(5_000) });
+    const r = await fetch(ENDPOINT, { headers: accessHeaders(), signal: AbortSignal.timeout(5_000) });
     if (!r.ok) return OFF;
     const s = await r.json() as CoachStatus;
     return { ...OFF, ...s };
@@ -28,7 +47,7 @@ export async function callCoach(messages: CoachMessage[], timeoutMs = 60_000): P
   try {
     r = await fetch(ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...accessHeaders() },
       body: JSON.stringify({ messages }),
       signal: AbortSignal.timeout(timeoutMs),
     });

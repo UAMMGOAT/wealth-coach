@@ -17,6 +17,8 @@ export interface WishInput { name: string; price: number; wantBy: YearMonth | nu
 /** Changes the engine applies itself ('path', 'purchase', …) plus the ones added here */
 export interface WishAdd { op: 'wish-add'; item: Purchase }
 export interface GoalChange { op: 'goal'; cat: 'edu' | 'retire'; key: 'target' | 'age'; to: number | null }
+/** Remove a wish: it stays in the data as dropped, and its open tasks are closed (#93) */
+export interface WishDrop { op: 'wish-drop'; id: string }
 /** Any change; card changes also carry display fields (label, fromText, toText) */
 export type Change = { op: string; [k: string]: unknown };
 
@@ -47,6 +49,26 @@ export function newWish(s: State, w: WishInput): Purchase {
   };
 }
 
+/** What a new wish is, in one line: price, when, and any monthly cost after buying */
+export function wishSummary(item: Purchase): string {
+  const W = $t('wish');
+  return [U.money(item.price), item.flexible ? W.flexible : $t('wish.by', { month: U.monthLabel(item.wantBy) }), item.monthly ? $t('wish.then', { amt: U.money(item.monthly) }) : ''].filter(Boolean).join(' · ');
+}
+
+/** Drop a wish (#93): it leaves the priority list and the confirmed plan, and its open buy/compare tasks are closed,
+ * not deleted, so the history stays. Adding it back needs a new comparison and confirmation before it gets tasks. */
+export function dropWish(s: State, id: string): number {
+  const it = s.purchases.find(p => p.id === id);
+  if (!it || it.status === 'dropped') return 0;
+  it.status = 'dropped';
+  s.priority = s.priority.filter(x => x !== id);
+  if (s.plan) delete s.plan.sched[id];
+  const at = new Date().toISOString();
+  const open = s.tasks.filter(k => k.status === 'todo' && k.link && (k.link.purchase === id || k.link.compareFor === id));
+  open.forEach(k => { k.status = 'cancelled'; k.history.push({ a: 'cancel', at, why: 'purchase-dropped' }); });
+  return open.length;
+}
+
 /** Apply changes to a state (call inside Store.set, or on a copy) */
 export function applyAll(s: State, changes: Change[]) {
   const engine: Change[] = [];
@@ -54,6 +76,8 @@ export function applyAll(s: State, changes: Change[]) {
     if (c.op === 'wish-add') {
       const item = (c as unknown as WishAdd).item;
       if (!s.purchases.some(p => p.id === item.id)) { s.purchases.push({ ...item }); s.priority = [...s.priority.filter(x => x !== item.id), item.id]; }
+    } else if (c.op === 'wish-drop') {
+      dropWish(s, (c as unknown as WishDrop).id);
     } else if (c.op === 'goal') {
       const g = c as unknown as GoalChange;
       s.cats[g.cat] ??= {};

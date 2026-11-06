@@ -23,11 +23,21 @@ const priority = {
 };
 
 // 改动：一个扁平的对象，用 field 区分。模型对扁平结构比 oneOf 更稳
-const CHANGE_FIELDS = ['purchase_price', 'purchase_month', 'purchase_monthly_cost', 'monthly_saving', 'spending', 'debt_payment', 'emergency_fund_months'] as const;
+const CHANGE_FIELDS = [
+  'purchase_price', 'purchase_month', 'purchase_monthly_cost', 'purchase_name', 'purchase_flexible', 'add_purchase', 'remove_purchase',
+  'education_target', 'retirement_age', 'monthly_saving', 'spending', 'debt_payment', 'emergency_fund_months',
+] as const;
 const NEEDS: Record<(typeof CHANGE_FIELDS)[number], string[]> = {
   purchase_price: ['purchase_id', 'amount'],
   purchase_month: ['purchase_id', 'month'],
   purchase_monthly_cost: ['purchase_id', 'amount'],
+  // #84: purchase wishes and long-term goals
+  purchase_name: ['purchase_id', 'name'],
+  purchase_flexible: ['purchase_id', 'flexible'],
+  add_purchase: ['name', 'amount'],
+  remove_purchase: ['purchase_id'],
+  education_target: ['amount'],
+  retirement_age: ['age'],
   monthly_saving: ['goal', 'amount'],
   spending: ['spending_id', 'amount'],
   debt_payment: ['debt_id', 'amount'],
@@ -36,7 +46,11 @@ const NEEDS: Record<(typeof CHANGE_FIELDS)[number], string[]> = {
 const change = z.object({
   field: z.enum(CHANGE_FIELDS).describe(
     'What to change: purchase_price (purchase_id, amount), purchase_month (purchase_id, month), '
-    + 'purchase_monthly_cost (purchase_id, amount), monthly_saving (goal, amount), spending (spending_id, amount), '
+    + 'purchase_monthly_cost (purchase_id, amount), purchase_name (purchase_id, name), '
+    + 'purchase_flexible (purchase_id, flexible: true if the date can move), '
+    + 'add_purchase (name, amount = price; optional month, monthly_cost; no month means any time is fine), '
+    + 'remove_purchase (purchase_id), education_target (amount; 0 clears the goal), retirement_age (age), '
+    + 'monthly_saving (goal, amount), spending (spending_id, amount), '
     + 'debt_payment (debt_id, amount), emergency_fund_months (months)',
   ),
   purchase_id: purchaseId.optional(),
@@ -46,6 +60,10 @@ const change = z.object({
   amount: z.number().min(0).max(1_000_000).optional().describe('New amount in whole Canadian dollars'),
   month: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/).optional().describe('New month as YYYY-MM'),
   months: z.number().int().min(1).max(12).optional().describe('New emergency fund size in months of essential spending'),
+  name: z.string().trim().min(1).max(40).optional().describe('Name of the purchase, in the user’s words, e.g. "Bike"'),
+  flexible: z.boolean().optional().describe('True if the purchase date can move (any time is fine)'),
+  monthly_cost: z.number().min(0).max(100_000).optional().describe('For add_purchase: monthly cost after buying, if any'),
+  age: z.number().int().min(19).max(80).optional().describe('Retirement age'),
 }).superRefine((c, ctx) => {
   for (const k of NEEDS[c.field]) {
     if ((c as Record<string, unknown>)[k] === undefined) ctx.addIssue({ code: 'custom', path: [k], message: `${c.field} needs ${k}` });
@@ -93,7 +111,8 @@ export const TOOLS = {
   propose_change: tool({
     level: 'propose',
     description: 'Show the user a card with up to 5 changes and their impact on the whole plan, with buttons to apply them '
-      + 'or keep things as they are. Nothing changes until the user clicks.',
+      + 'or keep things as they are. Nothing changes until the user clicks. Also adds, removes or edits purchase wishes '
+      + 'and sets the education goal or retirement age.',
     input: z.object({ title: z.string().min(1).max(60).describe('Short card title, e.g. "Lower the laptop budget"'), changes }),
   }),
   open_topic: tool({
