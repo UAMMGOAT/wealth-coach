@@ -478,7 +478,7 @@ export const en = (() => {
         others: 'Your other goals and saved plan',
       },
       adjust: {
-        values: p => (p.n === 1 ? 'The value above' : `The ${p.n} values above`),
+        values: p => (p.n === 0 ? 'No amounts change' : p.n === 1 ? 'The value above' : `The ${p.n} values above`),
         plan: 'Your chosen plan isn’t switched; I recheck it afterwards',
       },
       wont_: {
@@ -1292,6 +1292,7 @@ export const en = (() => {
         special: { label: 'Thanksgiving was a one-off', reply: 'Got it — Thanksgiving comes once a year, so there’s no need to change the plan for it. I’ll keep an eye on next month.', steps: [] },
       },
       rv: {
+        noIncrease: 'No category is over its budget in this review, so there is no budget to raise. Keep the current amounts and check again at the next review.',
         checks: p => `Before anything else, ${p.n === 1 ? 'one number is' : `${p.n} numbers are`} worth a quick check:`,
         logDetail: p => `${pl(p.n, 'expectation')} from your last confirmed plan, checked against today’s numbers`,
         logOk: 'First, the plan you confirmed: today’s numbers still give the same forecast as when you decided.',
@@ -1306,7 +1307,11 @@ export const en = (() => {
         newBudget: 'New “{name}” budget',
         budgetOf: '{name} budget',
         next: 'Next steps',
-        okThis: 'OK, let’s do that',
+        okThis: 'Keep amounts & set check-ins',
+        reminders: 'Review reminders',
+        reviewSet: 'Check-ins scheduled; amounts unchanged',
+        kept: 'All set ✅ Nothing changes this time. I’ll check in at the next review:',
+        taskKept: 'November review: check this month’s spending',
         task: 'November review: did the changes help?',
         weekly: '1-minute spending summary',
         points: 'Completed the October review',
