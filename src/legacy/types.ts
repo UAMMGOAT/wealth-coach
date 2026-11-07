@@ -224,6 +224,8 @@ export interface State {
   segments?: SegmentChoice | null;
   /** Confirmed memories (MEM-01): rules the user confirmed in one topic, read by every topic. Missing in older saves. */
   memories?: Memory[];
+  memoryOwnerId?: string;
+  memoryRevision?: number;
   /** The user's coach profile (COACH-01): trade-off preference and explanation depth. Missing means the defaults. */
   coach?: CoachProfile;
   /** Values read from files, pending until the user confirms each one (DOC-01). Never used in calculations. */

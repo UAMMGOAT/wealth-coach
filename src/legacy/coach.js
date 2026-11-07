@@ -27,7 +27,8 @@ import { makePaydayFlow } from './payday-flow';
 import { incomeReview } from './income-review';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
-import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory';
+import { RULES, activeRules, ruleFor, memoryContext } from './memory';
+import { makeMemoryFlow } from './memory-flow';
 import { coachOf, setCoach } from './coach-profile';
 import { purchasePlanTasks } from './plan-tasks';
 import { keyChecks } from './key-checks';
@@ -80,6 +81,10 @@ export const Coach = (() => {
         if (role === 'coach') {
           Store.set(s => { s.threads[tid].typing = true; });
           await U.wait(delay(m));
+        }
+        if (m.memoryContext && m.memoryContext !== memoryContext(S())) {
+          Store.set(s => { s.threads[tid].typing = false; });
+          continue;
         }
         Store.set(s => {
           const t = s.threads[tid];
@@ -220,7 +225,7 @@ export const Coach = (() => {
     const t = T(tid);
     // the model's answer buttons go back to the model, which can ask for missing data (#51); everything else waits for it.
     // The opening questions run on incomplete data on purpose: a blank start asks for exactly what is missing (#86)
-    if (!(a === 'ai' && Agent.enabled()) && !String(a).startsWith('ob_') && needsInfo(tid)) return;
+    if (!String(a).startsWith('mem_') && !(a === 'ai' && Agent.enabled()) && !String(a).startsWith('ob_') && needsInfo(tid)) return;
     if (GLOBAL[a]) return GLOBAL[a](t, arg);
     const f = flowOf(t);
     if (f.act) f.act(t, a, arg);
@@ -264,7 +269,7 @@ export const Coach = (() => {
     if (c.type === 'scenarios' || c.type === 'purchases' || (c.type === 'confirm' && c.what === 'purchase')) return PU;
     if (c.type === 'confirm' && c.what === 'ef') return EF;
     if (c.type === 'segments') return SEG;
-    if (c.type === 'memory') return MEM;
+    if (c.type === 'memory' || c.type === 'memory-list') return MEM;
     if (c.type === 'prefs') return PREFS;
     if (c.type === 'import') return IMP;
     if (c.type === 'cgeb') return CGEB_FLOW;
@@ -298,17 +303,10 @@ export const Coach = (() => {
       recheckSoon({ reason: $t('coach.seg.reason') });
     },
     // MEM-01: offer to remember a rule for every topic; it's only kept if the user confirms the card
-    mem_offer: (t, key) => {
-      if (ruleFor(S(), key)) return post(t.id, { text: $t('coach.mem.already', { rule: $t(`memory.rule.${key}`) }) });
-      post(t.id, { text: $t('coach.mem.offer'), card: { type: 'memory', key } });
-    },
-    // COACH-01: the "My coach" card
+    mem_offer: (t, key) => MEM.offer(t, key),
+    mem_retire: (t, key) => MEM.offer(t, key, 'disable'),
+    mem_manage: t => MEM.manage(t),
     prefs: t => post(t.id, { text: $t('coach.prefs.text'), card: { type: 'prefs' } }),
-    mem_retire: (t, key) => {
-      let done = false;
-      Store.set(s => { done = retireRule(s, key); });
-      if (done) post(t.id, { text: $t('coach.mem.retired', { rule: $t(`memory.rule.${key}`) }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
-    },
     profile: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.profile.detail') }],
       text: $t('coach.profile.text'), card: { type: 'profile' } }),
     strategy: t => post(t.id, { trace: [{ k: 'read', label: TR.readGoals, detail: $t('coach.strategy.detail') }],
@@ -654,31 +652,22 @@ export const Coach = (() => {
   const WISH = makeWishFlow({ post, existing: txt => matchItem(S(), txt) });
   const START = makeStartFlow({ post, next: t => OB.afterSeg(t) });
 
-  const MEM = {
-    card(t, m, op) {
-      const c = m.card;
-      if (c.done || !RULES[c.key]) return;
-      if (op === 'mem-no') { Store.set(() => { c.done = 'skipped'; }); return post(t.id, { text: $t('coach.mem.skipped') }); }
-      if (op !== 'mem-ok') return;
-      Store.set(s => { rememberRule(s, c.key, { thread: t.kind, message: m.id }); c.done = 'confirmed'; });
-      Agent.event(t.id, 'remembered', { rule: $t(`memory.rule.${c.key}`) });
-      post(t.id, { text: $t('coach.mem.saved', { rule: $t(`memory.rule.${c.key}`) }) });
-      // a saved plan that now breaks the rule: say so, the user decides (nothing is changed for them)
-      const s = S(), x = s.plan && inspectFinancialData(s).status === 'ready' ? Engine.scenarios(s)?.list.find(v => v.id === s.plan.scenario) : null;
-      if (x?.excludedBy) post(t.id, { text: $t('coach.mem.planBreaks', { id: s.plan.scenario }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] });
-    },
-  };
+  const MEM = makeMemoryFlow({ post, recheckSoon, onChange(t, c) {
+    if (c.operation !== 'delete') {
+      for (const thread of Object.values(S().threads)) Agent.event(thread.id, c.operation === 'disable' ? 'rulePaused' : 'remembered', { rule: $t(`memory.rule.${c.key}`) });
+    }
+    if (c.operation !== 'disable' && c.operation !== 'delete' && S().plan && RULES[c.key]?.excludes === S().plan.scenario) {
+      post(t.id, { memoryContext: memoryContext(S()), text: $t('coach.mem.planBreaks', { id: S().plan.scenario }),
+        chips: [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] });
+    }
+  } });
 
   /* =================== COACH-01: the "My coach" card =================== */
   // Every change on the card is the user's own choice, so it's saved as they make it; the purchase comparison
   // is redone if it's open, so they see the effect straight away
   const PREFS = {
     card(t, m, op, arg) {
-      if (op === 'rule-on' || op === 'rule-off') {
-        if (!RULES[arg]) return;
-        Store.set(s => { if (op === 'rule-on') rememberRule(s, arg, { thread: t.kind, message: m.id }); else retireRule(s, arg); });
-        return PREFS.changed(t);
-      }
+      if (op === 'rule-on' || op === 'rule-off') return MEM.offer(t, arg, op === 'rule-on' ? 'enable' : 'disable');
     },
     input(t, m, op, arg, value) {
       let changed = false;

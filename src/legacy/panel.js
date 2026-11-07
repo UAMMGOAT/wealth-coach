@@ -47,6 +47,7 @@ export const Panel = (() => {
       <div class="accts">${Object.keys(a).map(k => `<span><em>${N[k]}</em><b>${acct(k)}</b></span>`).join('')}
         ${p.debts.filter(d => d.months > 0 || d.months == null).map(d => `<span><em>${$t('card.profile.debt', { name: d.name, n: d.months ?? '—' })}</em><b>${d.monthly == null || d.months == null ? '—' : `−${M(d.monthly * d.months)}`}</b></span>`).join('')}</div>
       <p class="muted small start-line">${$t('panel.start.label', { name: $t(`panel.start.name.${startOf(s)}`) })} · <button type="button" class="link small" data-action="start">${$t('panel.start.change')}</button></p>
+      <button type="button" class="link" data-action="memory-manage">${$t('card.memory.manage')}</button>
       ${UI.profileEdit || !ready ? editor(p, s) : ''}
     </section>`;
   }

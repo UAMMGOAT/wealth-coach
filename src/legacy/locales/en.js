@@ -199,6 +199,7 @@ export const en = (() => {
     /* ---------- Decision log (decision-log.ts, LOG-01): expectations and why they changed ---------- */
     plan: {
       why: {
+        rule: 'The confirmed plan conflicts with your rule: {rule}.',
         later: '{name} moves from {a} to {b}.',
         cant: '{name} no longer fits within the plan’s 3 years.',
         added: '{name} is on your list but not in the plan.',
@@ -658,7 +659,12 @@ export const en = (() => {
         done: '✅ All lines handled',
         fine: 'Each value you use goes into your profile with this file and row as its source; tap an amount in the profile to see it. No money moves.',
       },
-      memory: { title: 'Remember this for every topic?', note: 'Only kept if you confirm', ok: 'Remember', no: 'Not now', done: '✅ Remembered', skipped: '↩︎ Not remembered' },
+      memory: { title: 'Confirm this rule change?', note: 'Only applied if you confirm', ok: 'Remember', no: 'Not now', done: '✅ Rule updated', skipped: '↩︎ Kept as is',
+        listTitle: 'Your remembered rules', listNote: 'Personal to this demo profile. Changes need your confirmation.',
+        active: 'In use in every topic', paused: 'Paused', off: 'Not remembered', pause: 'Pause this rule', enable: 'Remember this rule', remove: 'Delete this rule',
+        pauseNote: 'Stop using this rule in comparisons. Keep it so you can enable it again later.',
+        deleteNote: 'Remove this rule from every comparison and clear AI conversation context. Older proposals cannot bring it back; remembering it again needs a new confirmation.',
+        replaceNote: 'This changes a previously recorded rule. Review it before confirming.', stale: 'This proposal is out of date. Review your current rules.', deleted: 'Rule deleted', manage: 'Your rules' },
       stress: {
         title: 'If investments drop {n}%',
         sub: 'A scenario to see what changes, not a forecast',
@@ -947,14 +953,15 @@ export const en = (() => {
         done: p => `Done: ${p.ok} used, ${p.no} skipped. I’ve rechecked the plan with the values you used.`,
       },
       mem: {
+        conflict: 'Your rules changed while this proposal was open. Please review the current rules and confirm a new proposal.',
+        deleted: 'The rule is deleted. AI context was cleared, and old proposals cannot restore it.',
+        paused: 'This rule is paused. It no longer filters your options.', changed: 'Remembered rules changed',
         chip: { 'no-ef-cut': 'Remember: don’t cut the emergency fund', 'keep-edu': 'Remember: never reduce education saving' },
-        offer: 'Want me to remember this for every topic? I’ll only keep it if you confirm.',
-        already: 'I already remember that: “{rule}”.',
+        offer: 'Review this rule change. Nothing changes until you confirm.',
         saved: 'Remembered: “{rule}”. Every topic follows it from now on, and I’ll say where it came from when it matters.',
         skipped: 'OK, I won’t remember it.',
         blocked: p => `Option ${p.id} breaks your rule “${p.rule}” (you confirmed it in ${p.topic} on ${p.date}), so I can’t pick it. Choose another option, or stop using the rule.`,
         retireChip: 'Stop using this rule',
-        retired: 'OK, I’ve stopped using “{rule}”. It stays in the history. Compare again?',
         planBreaks: 'Heads-up: your saved plan (option {id}) breaks this rule. Nothing has changed; compare again when you’re ready.',
         trace: 'read your rules',
         traceDetail: '“{rule}” — from {topic}, {date}',
@@ -1500,6 +1507,7 @@ export const en = (() => {
       tagReplay: 'AI · replay',
       tagReplayTip: 'Played back from a recorded run of the language model, not written live. Every amount in it was checked against the calculator.',
       fallback: 'The AI coach isn’t available right now ({why}), so the rule-based coach will answer.',
+      rulesChangedDuring: 'Your rules changed while I was answering, so I stopped. Ask again and I’ll use your current rules.',
       changedDuring: 'Your numbers changed while I was answering, so the result above uses the earlier ones and can’t be confirmed. Ask again and I’ll work it out with the latest.',
       why: {
         not_configured: 'it isn’t set up', forbidden: 'the access code is missing or wrong', auth: 'the API key was rejected', rate_limited: 'too many requests',

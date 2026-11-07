@@ -9,7 +9,7 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
 import { isStaleCard } from './state-guard';
-import { RULES, activeRules, ruleFor } from './memory';
+import { activeRules, latestRule, RULES, ruleFor } from './memory';
 import { coachOf } from './coach-profile';
 import { basisOf } from './basis';
 import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
@@ -233,13 +233,24 @@ export const Cards = (() => {
   };
 
   // A rule offered for remembering: confirmed only by the click
+  R['memory-list'] = (c, t, m) => {
+    const MC = $t('card.memory');
+    return `<div class="card">${head('🧷', MC.listTitle, MC.listNote)}${Object.keys(RULES).map(key => {
+      const current = latestRule(Store.s, key), on = current?.status === 'confirmed', exists = current && current.status !== 'deleted';
+      return `<div class="memory-rule"><p><b>${$t(`memory.rule.${key}`)}</b></p><p class="fine">${on ? MC.active : exists ? MC.paused : MC.off}</p>
+        <div class="card-actions">${btn(on ? MC.pause : MC.enable, A(t, m, on ? 'mem-disable' : 'mem-enable', key), 'btn-sm btn-ghost')}
+        ${exists ? btn(MC.remove, A(t, m, 'mem-delete', key), 'btn-sm btn-ghost') : ''}</div></div>`;
+    }).join('')}</div>`;
+  };
   R.memory = (c, t, m) => {
-    const MC = $t('card.memory'), done = c.done;
+    const MC = $t('card.memory'), done = c.done, operation = c.operation || 'enable';
+    if (done === 'deleted') return `<div class="card is-done">${head('🧷', MC.deleted, '')}</div>`;
     return `<div class="card card-confirm${done ? ' is-done' : ''}">${head('🧷', MC.title, MC.note)}
       <p><b>${$t(`memory.rule.${c.key}`)}</b></p>
-      <p class="fine">${$t(`memory.why.${c.key}`)}</p>
-      ${done ? `<div class="done-line">${done === 'confirmed' ? MC.done : MC.skipped}</div>`
-        : `<div class="card-actions">${btn(MC.ok, A(t, m, 'mem-ok'), 'btn-sm btn-primary')}${btn(MC.no, A(t, m, 'mem-no'), 'btn-sm btn-ghost')}</div>`}
+      <p class="fine">${operation === 'enable' ? $t(`memory.why.${c.key}`) : operation === 'disable' ? MC.pauseNote : MC.deleteNote}</p>
+      ${c.previous ? `<p class="fine">${MC.replaceNote}</p>` : ''}
+      ${done ? `<div class="done-line">${done === 'confirmed' ? MC.done : done === 'stale' ? MC.stale : MC.skipped}</div>`
+        : `<div class="card-actions">${btn(operation === 'enable' ? MC.ok : operation === 'disable' ? MC.pause : MC.remove, A(t, m, 'mem-ok'), 'btn-sm btn-primary')}${btn(MC.no, A(t, m, 'mem-no'), 'btn-sm btn-ghost')}</div>`}
     </div>`;
   };
 

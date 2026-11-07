@@ -9,6 +9,7 @@ import { U } from './util';
 import { DATA } from './data';
 import { Engine } from './engine';
 import { inspectFinancialData } from './data-contract';
+import { ruleExcluding } from './memory';
 import type { State } from './types';
 
 export interface PlanHealth {
@@ -24,6 +25,8 @@ export function planHealth(s: State): PlanHealth {
   if (!s.plan) return { status: 'none', reasons: [] };
   if (inspectFinancialData(s).status !== 'ready') return { status: 'unknown', reasons: [] };
   const re = Engine.replan(s), reasons: string[] = [];
+  const conflict = ruleExcluding(s, s.plan.scenario);
+  if (conflict) reasons.push(L('rule', { rule: $t(`memory.rule.${conflict.key}`) }));
   for (const x of re.items) {
     const was = s.plan.sched[x.id];
     if (was === undefined) reasons.push(L('added', { name: x.name }));
