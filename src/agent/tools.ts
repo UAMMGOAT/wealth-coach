@@ -15,6 +15,7 @@ import { coachOf } from '../legacy/coach-profile';
 import { basisOf } from '../legacy/basis';
 import { impactOf, newWish, wishSummary, withAll } from '../legacy/wishes';
 import type { ChangeInput, ToolInput, ToolName } from '../../shared/tools';
+import { appHelp } from './app-help';
 
 export interface Card { type: string; [k: string]: unknown }
 
@@ -459,6 +460,14 @@ export const handlers: ToolHandlers = {
     return {
       result: { shown: input.options.length, next: 'End your turn now with your question; the user’s pick comes back as their next message.' },
       choices: input.options,
+    };
+  },
+
+  // #89: questions about the app itself are answered from the app's own description, not the model's guesses
+  app_help(input, { state }) {
+    return {
+      result: appHelp(state, input.topic),
+      trace: { k: 'read', label: TR().help, detail: $t(`agent.tr.helpDetail.${input.topic ?? 'all'}`) },
     };
   },
 };

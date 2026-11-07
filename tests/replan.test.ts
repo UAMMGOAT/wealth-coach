@@ -5,6 +5,8 @@ import { Engine } from '../src/legacy/engine';
 import { Store } from '../src/legacy/store';
 import { Coach } from '../src/legacy/coach';
 import { App } from '../src/legacy/app';
+import { Cards } from '../src/legacy/cards';
+import { U } from '../src/legacy/util';
 import { DATA } from '../src/legacy/data';
 import { $t } from '../src/legacy/i18n';
 import { restoreState } from '../src/legacy/state-restore';
@@ -79,6 +81,7 @@ describe('in the app', () => {
     const values = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => { values.set(k, v); }, removeItem: (k: string) => values.delete(k) });
     vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.spyOn(U, 'wait').mockResolvedValue(undefined);
     vi.spyOn(App, 'points').mockImplementation(() => true);
     Store.init();
     const s = confirmedFamily();
@@ -118,6 +121,49 @@ describe('in the app', () => {
     expect(Engine.cashflow(Store.s.profile).free).toBe(after);
   });
 
+  it('with no overspending, the tight-plan reply proposes no budget increase', async () => {
+    setup();
+    Store.set(s => {
+      s.threads.review = DATA.newThread('review');
+      s.threadOrder.push('review');
+      s.active = 'review';
+      s.profile.daily.forEach(d => { d.amount = DATA.REVIEW.actual[d.id] ?? d.amount; });
+    });
+    const before = structuredClone(Store.s.profile);
+    Coach.act('review', 'obst', 'tight');
+    await Coach.post('review', []);
+    const messages = Store.s.threads.review.messages;
+    expect(messages.at(-2).text).toBe($t('coach.rv.noIncrease'));
+    const proposal = messages.at(-1);
+    expect(proposal.card.changes).toEqual([]);
+    expect(proposal.card.impact).toEqual([]);
+    const html = Cards.render(proposal.card, Store.s.threads.review, proposal);
+    expect(html).toContain($t('coach.rv.reminders'));
+    expect(html).toContain($t('gov.adjust.values', { n: 0 }));
+    expect(html).toContain($t('coach.rv.okThis'));
+    expect(html).not.toContain('The 0 values above');
+    Coach.cardOp({ dataset: { t: 'review', m: proposal.id, op: 'adjust-ok' } });
+    await Coach.post('review', []);
+    expect(Store.s.profile).toEqual(before);
+    expect(messages.filter(m => m.card?.type === 'steps').at(-1).text).toBe($t('coach.rv.kept'));
+    expect(Store.s.tasks.filter(k => k.group === 'review').map(k => k.title)).toEqual([$t('coach.rv.taskKept')]);
+    expect(Cards.render(proposal.card, Store.s.threads.review, proposal)).toContain($t('coach.rv.reviewSet'));
+  });
+
+  it.each(['special', 'unaware'])('review without amount changes keeps reminders accurate: %s', async obstacle => {
+    setup();
+    Store.set(s => { s.threads.review = DATA.newThread('review'); s.threadOrder.push('review'); });
+    const before = structuredClone(Store.s.profile);
+    Coach.act('review', 'obst', obstacle); await Coach.post('review', []);
+    const proposal = Store.s.threads.review.messages.at(-1);
+    Coach.cardOp({ dataset: { t: 'review', m: proposal.id, op: 'adjust-ok' } }); await Coach.post('review', []);
+    expect(Store.s.profile).toEqual(before);
+    const weekly = obstacle === 'unaware';
+    expect(Store.s.threads.review.messages.filter(m => m.card?.type === 'steps').at(-1).text).toBe($t(weekly ? 'coach.rv.adjusted' : 'coach.rv.kept'));
+    expect(Store.s.tasks.filter(k => k.group === 'review')).toHaveLength(weekly ? 2 : 1);
+    expect(Store.s.tasks.find(k => k.group === 'review').title).toBe($t(weekly ? 'coach.rv.task' : 'coach.rv.taskKept'));
+  });
+
   it('income drops → plan marked out of date, logged, and the user is asked to compare again; a new confirmation replaces it', async () => {
     setup();
     await confirmViaCard('D');
@@ -127,9 +173,10 @@ describe('in the app', () => {
     await Coach.post('purchase', []);
 
     expect(Store.s.plan.stale.reasons).toHaveLength(3);
-    const msg = [...Store.s.threads.purchase.messages].reverse().find(m => m.text?.includes('Plan D no longer works as you confirmed it'));
-    expect(msg.text).toContain('Plan D no longer works as you confirmed it');
-    expect(msg.chips.map(c => c.act)).toEqual(['compare', 'noop']);
+    const msg = Store.s.threads.purchase.messages.at(-1);
+    expect(msg.card.type).toBe('income-review');
+    expect(msg.card.planWarning).toContain('Plan D no longer works as you confirmed it');
+    expect(Store.s.threads.purchase.messages.filter(m => m.chips?.some(c => c.act === 'compare'))).toHaveLength(0);
     expect(Store.s.decisions[0].reconciliations).toHaveLength(1);   // the moment it went out of date is in the log
 
     // the options on today's numbers; confirm one again

@@ -52,6 +52,35 @@ describe('state-based suggestions', () => {
     expect(ids(s)).toEqual(['profile']);
   });
 
+  it('finishes opening questions before suggesting missing-data edits', () => {
+    const s = state();
+    s.onboarded = false;
+    s.profile.income[0].amount = null;
+    expect(ids(s)).toEqual([]);
+    s.onboarded = true;
+    expect(ids(s)).toEqual(['profile']);
+    s.onboarded = false;
+    s.profile.income[0].amount = 3300;
+    s.purchases[0].price = null;
+    expect(ids(s)).toEqual([]);
+    s.onboarded = true;
+    expect(ids(s)).toEqual(['purchases']);
+  });
+
+  it('reuses unchanged plan health and invalidates it when facts, names or the saved schedule change', () => {
+    const s = state('purchase'); confirm(s);
+    const replan = vi.spyOn(Engine, 'replan');
+    ids(s); ids(s);
+    expect(replan).toHaveBeenCalledTimes(1);
+    s.profile.income[0].amount -= 300;
+    expect(ids(s)[0]).toBe('recheck');
+    expect(replan).toHaveBeenCalledTimes(2);
+    s.purchases[0].name = 'Replacement laptop'; ids(s);
+    expect(replan).toHaveBeenCalledTimes(3);
+    s.plan.sched.laptop = 20; ids(s);
+    expect(replan).toHaveBeenCalledTimes(4);
+  });
+
   it('uses actual due times and excludes completed, cancelled and future tasks', () => {
     const s = state();
     dueTask(s);
@@ -123,7 +152,7 @@ describe('clicking suggestions through the coach', () => {
         const s = state(kind); edit(s); setup(s);
         const facts = () => JSON.stringify({ profile: Store.s.profile, plan: Store.s.plan, purchases: Store.s.purchases, tasks: Store.s.tasks });
         const before = facts();
-        Coach.suggest(suggestion.id);
+        App.handleAction({ dataset: { action: 'suggest', id: suggestion.id } });
         await flush();
         const replies = messages().filter(m => m.role === 'coach');
         expect(replies.length).toBeGreaterThan(0);
@@ -140,10 +169,28 @@ describe('clicking suggestions through the coach', () => {
     }
   }
 
+  it('renders explicit suggestion IDs and dispatches the same ID through domain actions', async () => {
+    setup(state());
+    const nodes = new Map<string, object>();
+    vi.stubGlobal('document', { getElementById: (id: string) => {
+      if (!nodes.has(id)) nodes.set(id, { id, dataset: {}, scrollHeight: 0, scrollTop: 0, clientHeight: 500 });
+      return nodes.get(id);
+    } });
+    const morph = vi.spyOn(U, 'morph').mockImplementation(() => {});
+    Coach.render(Store.s);
+    const html = morph.mock.calls.find(([node]) => node === nodes.get('suggest'))[1] as string;
+    expect(html).toContain('data-action="suggest" data-id="compare"');
+    expect(html).not.toContain('data-text=');
+    const result = App.handleAction({ dataset: { action: 'suggest', id: 'compare' } });
+    expect(result.status).toBe('accepted');
+    await flush();
+    expect(messages().some(m => m.card?.type === 'scenarios')).toBe(true);
+  });
+
   it('ignores a task suggestion removed since rendering', async () => {
     const s = state(); dueTask(s); setup(s);
     Store.set(s => { s.tasks[0].status = 'done'; });
-    Coach.suggest('task:due');
+    App.handleAction({ dataset: { action: 'suggest', id: 'task:due' } });
     await flush();
     expect(messages()).toEqual([]);
   });

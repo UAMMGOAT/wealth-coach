@@ -4,6 +4,7 @@
  * (actual purchases), and explain each difference from the inputs that changed.
  * Expectations and reconciliations are append-only: nothing recorded here is ever rewritten.
  */
+import type { TaskMatch } from './transaction-reconciliation';
 import { $t } from './i18n';
 import { U } from './util';
 import { Engine } from './engine';
@@ -73,6 +74,7 @@ export interface DecisionEntry {
   assumptions: DecisionAssumptions;
   /** appended at each review, never rewritten */
   reconciliations: Reconciliation[];
+  transactionReconciliations?: { batch: string; at: string; matches: TaskMatch[] }[];
 }
 
 const L = (k: string, p?: Record<string, unknown>) => $t(`log.${k}`, p);

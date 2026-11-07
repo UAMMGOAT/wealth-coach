@@ -23,6 +23,7 @@ import { inspectCashflow, inspectFinancialData, inspectProfile, parseFinancialIn
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { markPlanHealth } from './plan-health';
+import { makePaydayFlow } from './payday-flow';
 import { incomeReview } from './income-review';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
@@ -30,6 +31,8 @@ import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory'
 import { coachOf, setCoach } from './coach-profile';
 import { purchasePlanTasks } from './plan-tasks';
 import { keyChecks } from './key-checks';
+import { makeCgebFlow } from './cgeb-flow';
+import { makeReconciliationFlow } from './reconciliation-flow';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
 import { makeStartFlow } from './start-flow';
@@ -226,6 +229,9 @@ export const Coach = (() => {
     const t = T(el.dataset.t), m = t && t.messages.find(x => x.id === el.dataset.m);
     if (!m) return;
     const op = el.dataset.op, arg = el.dataset.arg;
+    if (m.card?.type === 'cgeb') return CGEB_FLOW.op(t, m, op);
+    if (m.card?.type === 'transactions') return TRANSACTIONS.op(t, m, op);
+    if (m.card?.type === 'payday') return PAYDAY.op(t, m, op);
     if (m.card?.type === 'income-review') {
       if (m.card.done || !['income-compare', 'income-review', 'income-later'].includes(op)) return;
       if (op !== 'income-later' && needsInfo(t.id)) return;
@@ -261,6 +267,8 @@ export const Coach = (() => {
     if (c.type === 'memory') return MEM;
     if (c.type === 'prefs') return PREFS;
     if (c.type === 'import') return IMP;
+    if (c.type === 'cgeb') return CGEB_FLOW;
+    if (c.type === 'payday') return PAYDAY;
     return flowOf(t);
   }
 
@@ -391,19 +399,19 @@ export const Coach = (() => {
       const d = became && latestDecision(st, 'purchase-plan');
       if (d) appendReconciliation(st, d.id, reconcileDecision(st, d));
     });
+    const incomeCard = incomeChanged ? incomeReview(s, beforeIncome, afterIncome, lines) : null;
+    const planWarning = became ? $t('coach.replan.text', { id: s.plan.scenario, reasons: health.reasons.map(r => '· ' + r).join('\n') }) : null;
+    if (incomeCard && planWarning) incomeCard.planWarning = planWarning;
     post(tid, {
       trace: [{ k: 'recheck', label: TR.recheckAll, detail: o.reason || $t('coach.recheck.reason') }],
       text: (o.intro ? o.intro + '\n' : '') + lines.map(l => '· ' + l).join('\n'),
-      chips: moved && !became ? [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] : undefined,
+      chips: moved && !became && !incomeCard ? [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] : undefined,
     });
-    if (became) {
-      post(tid, { text: $t('coach.replan.text', { id: s.plan.scenario, reasons: health.reasons.map(r => '· ' + r).join('\n') }),
+    if (became && !incomeCard) {
+      post(tid, { text: planWarning,
         chips: [{ label: $t('coach.replan.go'), act: 'compare' }, { label: $t('coach.replan.later'), act: 'noop' }], status: 'waiting' });
     }
-    if (incomeChanged) {
-      const card = incomeReview(s, beforeIncome, afterIncome, lines);
-      if (card) post(tid, { card });
-    }
+    if (incomeCard) post(tid, { card: incomeCard, ...(became ? { status: 'waiting' } : {}) });
   }
   const recheckSoon = U.debounce(o => recheck(o), 900);
 
@@ -433,13 +441,14 @@ export const Coach = (() => {
     });
     if (!first) return;
     if (c.group === 'review') {
+      const kept = !c.changes.length && !c.weekly;
       // Replace the open review reminders instead of adding a second set
       Store.set(s => { s.tasks = s.tasks.filter(k => k.group !== 'review' || k.status === 'done'); });
-      const ids = [App.addTask({ title: $t('coach.rv.task'), due: U.dateAt('2026-11', 28, 20), repeat: 'monthly', kind: 'reminder', thread: 'review', group: 'review' })];
+      const ids = [App.addTask({ title: $t(kept ? 'coach.rv.taskKept' : 'coach.rv.task'), due: U.dateAt('2026-11', 28, 20), repeat: 'monthly', kind: 'reminder', thread: 'review', group: 'review' })];
       if (c.weekly) ids.push(App.addTask({ title: $t('coach.rv.weekly'), due: U.dateAt('2026-11', 1, 20), repeat: 'weekly', kind: 'reminder', thread: 'review', group: 'review' }));
       Store.set(s => { s.review.done = true; });
       App.points(20, $t('coach.rv.points'), 'review-oct');
-      post(t.id, { text: $t('coach.rv.adjusted'), card: { type: 'steps', ids }, stage: 6, status: 'saved' });
+      post(t.id, { text: $t(kept ? 'coach.rv.kept' : 'coach.rv.adjusted'), card: { type: 'steps', ids }, stage: 6, status: 'saved' });
     } else if (c.group === 'ef') {
       App.points(30, $t('coach.ef.pointsPlan'), 'confirm-ef');
       post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
@@ -635,6 +644,12 @@ export const Coach = (() => {
   /* =================== MEM-01: remembered rules =================== */
   // A chip offering to remember a rule, unless it's already on
   const memChip = key => (ruleFor(S(), key) ? null : { label: $t(`coach.mem.chip.${key}`), act: 'mem_offer', arg: key });
+  const CGEB_FLOW = makeCgebFlow({ post, resnap });
+  function cgeb() { ensure('tax'); Store.set(s => { s.active = 'tax'; }); App.showTab('coach'); return CGEB_FLOW.open(T('tax')); }
+  const TRANSACTIONS = makeReconciliationFlow({ post });
+  function transactions() { ensure('review'); Store.set(s => { s.active = 'review'; }); App.showTab('coach'); return TRANSACTIONS.intro(T('review')); }
+  const PAYDAY = makePaydayFlow({ post });
+  function payday() { ensure('overview'); Store.set(s => { s.active = 'overview'; }); App.showTab('coach'); return PAYDAY.offer(T('overview')); }
   const IMP = makeImportFlow({ post, recheckSoon });
   const WISH = makeWishFlow({ post, existing: txt => matchItem(S(), txt) });
   const START = makeStartFlow({ post, next: t => OB.afterSeg(t) });
@@ -1109,7 +1124,7 @@ export const Coach = (() => {
       return { op: 'daily', id, to, label: $t('coach.rv.budgetOf', { name: d.name }), from: d.amount };
     });
     post(t.id, [
-      { text: o.reply, stage: 4 },
+      { text: k === 'tight' && (!top || top.over <= 0) ? $t('coach.rv.noIncrease') : o.reply, stage: 4 },
       { card: { type: 'adjust', title: changes.length ? $t('card.adjust.title') : $t('coach.rv.next'), changes, impact: changes.length ? Engine.preview(s, changes) : [], extra: o.steps, group: 'review', weekly: !!o.weekly, okLabel: changes.length ? $t('card.adjust.ok') : $t('coach.rv.okThis') }, stage: 5, status: 'waiting' },
     ]);
   }
@@ -1486,5 +1501,5 @@ export const Coach = (() => {
     if (!ov.messages.length) OV.start(ov);
   }
 
-  return { init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
+  return { payday, transactions, cgeb, init, render, open, switchTo, text, suggest, chip, act, cardOp, cardInput, recheck, recheckSoon, resnap, discussTask, showReminders, post };
 })();

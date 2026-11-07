@@ -52,6 +52,12 @@ describe('转发', () => {
     expect(r.body).toMatchObject({ content: [{ type: 'text', text: 'Hello!' }], stop_reason: 'end_turn' });
   });
 
+  it('passes on cache hits and writes when the provider reports them, and leaves them out when it doesn’t (#88)', async () => {
+    const withCache: CreateMessage = async () => ({ ...answer([{ type: 'text', text: 'Hi' }]), usage: { input_tokens: 300, output_tokens: 20, cache_read_input_tokens: 3500, cache_creation_input_tokens: 0 } } as unknown as Anthropic.Message);
+    expect((await handleCoach('POST', hello, on, withCache)).body).toMatchObject({ usage: { input_tokens: 300, output_tokens: 20, cache_read_input_tokens: 3500, cache_creation_input_tokens: 0 } });
+    expect((await handleCoach('POST', hello, on, fake().create)).body).toHaveProperty('usage', { input_tokens: 10, output_tokens: 5 });
+  });
+
   it('LLM_THINKING：on 发 enabled，off 发 disabled，不设就不发', async () => {
     for (const [v, want] of [['on', 'enabled'], ['off', 'disabled']]) {
       const f = fake();

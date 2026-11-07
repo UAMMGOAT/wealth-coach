@@ -20,6 +20,9 @@ import { ACTIONS, cardAction } from './governance';
 import { CalcUI } from './calc-ui';
 import { refMaker } from './calc-ref';
 import { inspectFinancialData, inspectProfile, FinancialDataError, lastPlanMonth } from './data-contract';
+import { renderCgeb } from './cgeb-flow';
+import { renderTransactions } from './reconciliation-flow';
+import { renderPayday } from './payday-flow';
 import { renderIncomeReview } from './income-review';
 
 export const Cards = (() => {
@@ -39,6 +42,9 @@ export const Cards = (() => {
   const head = (icon, title, extra = '') => `<div class="card-h"><span class="card-i">${icon}</span><b>${title}</b>${extra ? `<span class="card-x">${extra}</span>` : ''}</div>`;
   const val = v => (typeof v === 'number' ? M(v) : U.esc(v));
   const R = {};
+  R.cgeb = (c, t, m) => renderCgeb(c, op => A(t, m, op), op => I(t, m, op));
+  R.transactions = (c, t, m) => renderTransactions(c, op => A(t, m, op));
+  R.payday = (c, t, m) => renderPayday(c, Store.s, op => A(t, m, op), I(t, m, 'payday-date'));
   R['income-review'] = (c, t, m) => renderIncomeReview(c, Store.s, op => A(t, m, op));
 
   function render(c, t, m) {
@@ -383,13 +389,14 @@ export const Cards = (() => {
   /* ---------- 调整建议（带“对整个计划的影响”） ---------- */
   R.adjust = (c, t, m) => {
     const done = c.done, AD = $t('card.adjust');
+    const checkInOnly = c.group === 'review' && !c.changes.length;
     const show = (v, txt) => (txt != null ? U.esc(txt) : v == null ? '—' : M(v));
     return `<div class="card card-confirm${done ? ' is-done' : ''}">${head('📝', U.esc(c.title || AD.title))}
       ${c.changes.length ? `<table class="tbl tbl-compact"><tbody>${c.changes.map(ch => `<tr><td>${U.esc(ch.label)}</td><td class="num">${show(ch.from, ch.fromText)}</td><td class="arrow">→</td><td class="num"><b>${show(ch.to, ch.toText)}</b></td></tr>`).join('')}</tbody></table>` : ''}
       ${c.extra && c.extra.length ? `<ul class="todo-list">${c.extra.map(x => `<li>${U.esc(x)}</li>`).join('')}</ul>` : ''}
       <div class="impact"><div class="impact-h">${AD.impact}</div>${c.impact && c.impact.length ? `<ul>${c.impact.map(l => `<li>${U.md(l)}</li>`).join('')}</ul>` : `<p>${AD.none}</p>`}</div>
-      ${done ? '' : govBlock(c, [$t('gov.adjust.values', { n: c.changes.length })], [$t('gov.wont_.money'), $t('gov.adjust.plan')])}
-      ${done ? `<div class="done-line">${done === 'confirmed' ? AD.done : done === 'stale' ? DONE.stale : AD.kept}</div>`
+      ${done ? '' : govBlock(c, [checkInOnly ? $t('coach.rv.reminders') : $t('gov.adjust.values', { n: c.changes.length })], [$t('gov.wont_.money'), $t('gov.adjust.plan'), ...(checkInOnly ? [$t('gov.adjust.values', { n: 0 })] : [])])}
+      ${done ? `<div class="done-line">${done === 'confirmed' ? (checkInOnly ? $t('coach.rv.reviewSet') : AD.done) : done === 'stale' ? DONE.stale : AD.kept}</div>`
         : isStaleCard(c, Store.s) ? staleActions(t, m)
         : `<div class="card-actions">${btn(c.okLabel || AD.ok, A(t, m, 'adjust-ok'), 'btn-sm btn-primary')}${btn(AD.no, A(t, m, 'adjust-no'), 'btn-sm btn-ghost')}</div>`}
     </div>`;

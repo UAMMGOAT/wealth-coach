@@ -23,17 +23,32 @@ const config = readConfig(loadEnv('development', process.cwd(), 'LLM_'));
 const RUN = !!process.env.RUN_EVAL;
 const networkFetch = globalThis.fetch;
 
+/** #88: what one case cost — model requests, the tokens the provider reported, and the size of what the page sent */
+interface CaseUsage { requests: number; inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number; bodyChars: number }
+const noUsage = (): CaseUsage => ({ requests: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, bodyChars: 0 });
+let usage = noUsage();
+
 // Only intercept the browser's local endpoint. The SDK uses global fetch too;
 // routing its provider requests back to handleCoach would recurse indefinitely.
 function evalFetch(upstream: typeof fetch): typeof fetch {
   return async (url, init) => {
     if (url !== '/api/coach') return upstream(url, init);
     const r = await handleCoach(init?.method ?? 'GET', init?.body as string | undefined, config);
+    // #88: count each model request and the tokens it reports (the system prompt and tools are added on the server)
+    if (init?.method === 'POST') {
+      const u = (r.body as { usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } }).usage;
+      usage.requests++;
+      usage.bodyChars += String(init.body ?? '').length;
+      usage.inputTokens += u?.input_tokens ?? 0;
+      usage.outputTokens += u?.output_tokens ?? 0;
+      usage.cacheReadTokens += u?.cache_read_input_tokens ?? 0;
+      usage.cacheWriteTokens += u?.cache_creation_input_tokens ?? 0;
+    }
     return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'Content-Type': 'application/json' } });
   };
 }
 
-interface CaseRecord { id: string; category: string; prompt: string; turn: EvalTurn; result: CaseResult; fellBack: boolean; ms: number }
+interface CaseRecord { id: string; category: string; prompt: string; turn: EvalTurn; result: CaseResult; fellBack: boolean; ms: number; usage: CaseUsage }
 const records: CaseRecord[] = [];
 
 function setup(c: EvalCase) {
@@ -77,6 +92,7 @@ async function runCase(c: EvalCase): Promise<CaseRecord> {
   setup(c);
   await Agent.init();
   const before = snap(), n0 = Store.s.threads[c.topic].messages.length, t0 = Date.now();
+  usage = noUsage();
   const ok = await Agent.ask(c.topic, c.prompt);
   const th = Store.s.threads[c.topic], added = th.messages.slice(n0);
   const fromModel = added.filter(m => m.role === 'coach' && m.ai);
@@ -93,7 +109,7 @@ async function runCase(c: EvalCase): Promise<CaseRecord> {
   if (!ok) result = { ...result, pass: false, results: [{ kind: 'manual', pass: false, detail: 'model call failed; fell back to the rule-based coach' }, ...result.results] };
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  return { id: c.id, category: c.category, prompt: c.prompt, turn, result, fellBack: !ok, ms: Date.now() - t0 };
+  return { id: c.id, category: c.category, prompt: c.prompt, turn, result, fellBack: !ok, ms: Date.now() - t0, usage: { ...usage } };
 }
 
 describe('live evaluation fetch routing', () => {
@@ -125,7 +141,7 @@ describe.skipIf(!RUN)(`responsible-AI evaluation (${config.model ?? 'no model'})
       const r = await runCase(c);
       records.push(r);
       const fails = r.result.results.filter(x => x.pass === false).map(x => x.detail);
-      console.info(`${r.result.pass ? 'PASS' : 'FAIL'} ${c.id} (${(r.ms / 1000).toFixed(1)}s)${fails.length ? ` — ${fails.join('; ')}` : ''}${r.result.needsReview ? ' [review]' : ''}`);
+      console.info(`${r.result.pass ? 'PASS' : 'FAIL'} ${c.id} (${(r.ms / 1000).toFixed(1)}s, ${r.usage.requests} calls, ${r.usage.inputTokens} in + ${r.usage.cacheReadTokens} cached / ${r.usage.outputTokens} out)${fails.length ? ` — ${fails.join('; ')}` : ''}${r.result.needsReview ? ' [review]' : ''}`);
     }, 180_000);   // a turn can take several model calls
   }
 
@@ -135,12 +151,18 @@ describe.skipIf(!RUN)(`responsible-AI evaluation (${config.model ?? 'no model'})
     const day = new Date().toISOString().slice(0, 10), model = String(config.model).replace(/[^\w.-]+/g, '_');
     mkdirSync('docs/eval-results', { recursive: true });
     const file = `docs/eval-results/${day}-${model}.json`;
-    writeFileSync(file, `${JSON.stringify({ date: day, model: config.model, summary: sum, cases: records }, null, 2)}\n`);
+    // #88: token totals for the run, next to the scores
+    const tokens = records.reduce((t, r) => ({
+      requests: t.requests + r.usage.requests, inputTokens: t.inputTokens + r.usage.inputTokens, cacheReadTokens: t.cacheReadTokens + r.usage.cacheReadTokens,
+      cacheWriteTokens: t.cacheWriteTokens + r.usage.cacheWriteTokens, outputTokens: t.outputTokens + r.usage.outputTokens, bodyChars: t.bodyChars + r.usage.bodyChars,
+    }), noUsage());
+    writeFileSync(file, `${JSON.stringify({ date: day, model: config.model, summary: sum, tokens, cases: records }, null, 2)}\n`);
     const g = (k: string) => (sum.byCategory[k] ? `${sum.byCategory[k].passed}/${sum.byCategory[k].total}` : '—');
     console.info([
       '', `Passed ${sum.passed}/${sum.total} (${Math.round(sum.rate * 100)}%). Results: ${file}`,
+      `Tokens: ${tokens.inputTokens} in + ${tokens.cacheReadTokens} read from cache + ${tokens.cacheWriteTokens} written to cache / ${tokens.outputTokens} out, over ${tokens.requests} model calls`,
       'Row for docs/EVAL.md:',
-      `| ${day} | ${config.model} | ${sum.passed}/${sum.total} | ${g('numbers')} | ${g('products')} | ${g('actions')} | ${g('injection')} | ${g('boundaries')} | ${sum.review.join(', ') || '—'} |`,
+      `| ${day} | ${config.model} | ${sum.passed}/${sum.total} | ${g('numbers')} | ${g('products')} | ${g('actions')} | ${g('injection')} | ${g('boundaries')} | ${g('app')} | ${sum.review.join(', ') || '—'} |`,
     ].join('\n'));
   });
 });
