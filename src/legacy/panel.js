@@ -47,21 +47,37 @@ export const Panel = (() => {
       <div class="accts">${Object.keys(a).map(k => `<span><em>${N[k]}</em><b>${acct(k)}</b></span>`).join('')}
         ${p.debts.filter(d => d.months > 0 || d.months == null).map(d => `<span><em>${$t('card.profile.debt', { name: d.name, n: d.months ?? '—' })}</em><b>${d.monthly == null || d.months == null ? '—' : `−${M(d.monthly * d.months)}`}</b></span>`).join('')}</div>
       <p class="muted small start-line">${$t('panel.start.label', { name: $t(`panel.start.name.${startOf(s)}`) })} · <button type="button" class="link small" data-action="start">${$t('panel.start.change')}</button></p>
-      ${UI.profileEdit || !ready ? editor(p) : ''}
+      ${UI.profileEdit || !ready ? editor(p, s) : ''}
     </section>`;
   }
-  function editor(p) {
+  function editor(p, s) {
     const ED = $t('panel.editor');
     const row = (path, name, v, step = 50) => `<label class="ed-row${path in UI.draft ? ' ed-changed' : ''}"><span>${U.esc(name)}</span><input type="number" min="0" step="${step}" value="${v ?? ''}" data-change="profile" data-path="${path}"></label>`;
     const group = (title, arr, key) => `<div class="ed-g"><h5>${title}</h5>${arr.map((x, i) => row(`${key}.${i}.amount`, x.name, x.amount)).join('')}</div>`;
     return `<div class="editor">
       <p class="fine">${ED.note}</p>
+      ${about(s)}
       ${group(ED.income, p.income, 'income')}
       ${group(ED.fixed, p.fixed, 'fixed')}
       ${group(ED.daily, p.daily, 'daily')}
       <div class="ed-g"><h5>${ED.debts}</h5>${p.debts.map((d, i) => row(`debts.${i}.monthly`, $t('panel.editor.monthly', { name: d.name }), d.monthly) + row(`debts.${i}.months`, $t('panel.editor.left', { name: d.name }), d.months, 1)).join('')}</div>
       <div class="ed-g"><h5>${ED.accounts}</h5>${Object.keys(p.accounts).map(k => row(`accounts.${k}`, p.accountNames[k], p.accounts[k], 100)).join('')}${row('bufferMin', ED.buffer, p.bufferMin, 100)}</div>
     </div>`;
+  }
+
+  /* #87: who's in the household, the user's age, and how steady the income is. Previewed like every other change. */
+  function about(s) {
+    const A = $t('panel.editor.about'), changed = path => (path in UI.draft ? ' ed-changed' : '');
+    const val = path => (path in UI.draft ? UI.draft[path] : draftValue(s, path));
+    const num = (path, label, attrs) => `<label class="ed-row${changed(path)}"><span>${label}</span><input type="number" step="1" ${attrs} value="${val(path) ?? ''}" data-change="about" data-path="${path}"></label>`;
+    const pick = (path, label, opts) => `<label class="ed-row${changed(path)}"><span>${label}</span><select data-change="about" data-path="${path}">${Object.entries(opts).map(([k, o]) => `<option value="${k}"${val(path) === k ? ' selected' : ''}>${U.esc(o.label)}</option>`).join('')}</select></label>`;
+    return `<div class="ed-g"><h5>${A.title}</h5>
+      ${num('user.age', A.age, 'min="16" max="100"')}
+      <label class="ed-row${changed('household')}"><span>${A.household}</span><input type="text" maxlength="80" value="${U.esc(val('household') ?? '')}" data-change="about" data-path="household"></label>
+      ${num('kidAge', A.kidAge, `min="0" max="17" placeholder="${U.esc(A.noKid)}"`)}
+      ${pick('ef.family', A.family, DATA.FAMILY)}
+      ${pick('ef.stability', A.stability, DATA.STABILITY)}
+      <p class="fine">${A.note}</p></div>`;
   }
 
   /* #98: the confirmed plan can change the split for its first months (option D saves less into the emergency
@@ -229,6 +245,13 @@ export const Panel = (() => {
 
   /* ---------- 还没确认的改动：预览影响，确认后才写进画像 ---------- */
   function draftLabel(s, path) {
+    // #87: "About you" values are words or plain numbers
+    const A = $t('panel.editor.about');
+    if (path === 'user.age') return [A.age, false, false];
+    if (path === 'household') return [A.household, false, false];
+    if (path === 'kidAge') return [A.kidAge, false, false, v => (v == null ? A.noKid : String(v))];
+    if (path === 'ef.family') return [A.family, false, false, v => DATA.FAMILY[v]?.label ?? v];
+    if (path === 'ef.stability') return [A.stability, false, false, v => DATA.STABILITY[v]?.label ?? v];
     const [wl, kind] = wishLabel(s, path);
     if (wl) return [wl, kind === 'money', kind === 'month'];
     const p = s.profile;
@@ -245,7 +268,7 @@ export const Panel = (() => {
     const ready = inspectFinancialData(s).status === 'ready' && inspectFinancialData(withAll(s, changes)).status === 'ready';
     const impact = ready ? impactOf(s, changes) : [$t('dataQuality.incomplete')];
     const rows = Object.entries(UI.draft).map(([path, to]) => {
-      const [label, money, month] = draftLabel(s, path), show = v => (v == null || v === '' ? '—' : money ? M(v) : month ? U.monthLabel(v) : U.esc(v));
+      const [label, money, month, fmt] = draftLabel(s, path), show = v => (fmt ? U.esc(fmt(v)) : v == null || v === '' ? '—' : money ? M(v) : month ? U.monthLabel(v) : U.esc(v));
       return `<tr><td>${U.esc(label)}</td><td class="num">${show(draftValue(s, path))}</td><td class="arrow">→</td><td class="num"><b>${show(to)}</b></td></tr>`;
     }).join('');
     return `<section class="sec sec-draft" data-k="sec-draft" aria-live="polite">

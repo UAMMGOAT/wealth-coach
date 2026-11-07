@@ -14,6 +14,7 @@ export const en = (() => {
       incomplete: 'Some financial details are missing or invalid. Fill in the financial profile or purchase details before comparing or saving a plan. A blank amount is unknown; enter 0 only when it is zero.',
       invalid: 'Enter a finite, non-negative amount. Months must be whole numbers. Leave an unknown amount blank; it will not be saved as zero.',
       required: 'Complete the missing amounts before saving these changes. Your confirmed profile has been kept.',
+      retireAge: 'The retirement age has to be later than your age. Change one of them before saving.',
       migrated: 'Your saved demo was upgraded. Your amounts, choices, conversations and tasks were kept.',
       recovered: 'Your saved demo could not be loaded. A recovery copy was kept in this browser, and a fresh demo is open.',
       unavailable: 'Saved progress could not be read or safely backed up. This session will not overwrite it. Check browser storage access before continuing.',
@@ -829,6 +830,11 @@ export const en = (() => {
         edu: p => `Education goal ${p.target}: it takes about ${p.need}/mo; you save ${p.now}/mo${p.enough ? ' — that’s enough' : ''}`,
         retire: 'Retiring at {age}: about {proj} saved by then at {now}/mo',
         stale: 'Your confirmed option {id} would need review: {why}',
+        // #87
+        kid: 'Education: your child is {age}, so {years} years to save; at {now}/mo about {proj} by 18',
+        noKid: 'No child in the profile: the education fund is hidden. Income lines such as a child benefit aren’t changed; edit them under Income',
+        cgebOn: 'The GST/HST credit (CGEB) can now be estimated for you',
+        cgebOff: 'The GST/HST credit (CGEB) can’t be estimated for this household anymore',
       },
       edit: 'Edit', done: 'Done',
       editNote: 'Changes are tried on a copy first and only take effect when you confirm. To add a wish, tell the coach, e.g. “add a bike for $500 in June”.',
@@ -885,6 +891,13 @@ export const en = (() => {
         income: 'Income (monthly, after tax)', fixed: 'Fixed bills', daily: 'Everyday spending', debts: 'Debt payments',
         monthly: '{name} (monthly)', left: '{name} (payments left)', accounts: 'Account balances',
         buffer: 'Kept in chequing as a buffer',
+        // #87
+        about: {
+          title: 'About you', age: 'Your age', household: 'Household', kidAge: 'Child’s age (the RESP is for)', noKid: 'No child',
+          family: 'Who relies on your income', stability: 'How steady your income is',
+          note: 'Age and the child’s age change the retirement and education years; who relies on you and how steady your income is change the suggested emergency fund. Income lines such as a child benefit stay as they are.',
+        },
+        aboutInvalid: 'Use a whole number: your age 16–100, a child’s age 0–17 (blank for no child). The household description can’t be empty.',
       },
       // #86: where the numbers came from; Change asks again while nothing the user confirmed would be replaced
       start: {

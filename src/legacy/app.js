@@ -12,7 +12,7 @@ import { Coach } from './coach';
 import { Panel } from './panel';
 import { CalcUI } from './calc-ui';
 import { inspectProfile, parseFinancialInput } from './data-contract';
-import { applyAll, draftChanges, draftValue, withAll } from './wishes';
+import { applyAll, draftChanges, draftValue, parseAbout, withAll } from './wishes';
 import { actionVersion, DEMO_OWNER, dispatchAction } from './domain-actions';
 
 // 只在页面里用、不需要保存的界面状态
@@ -356,9 +356,13 @@ export const App = (() => {
     if (!changes.length) return;
     // #86: amounts filled in can be saved while others are still blank; a blank never replaces a known amount,
     // and nothing invalid is saved
-    const clears = changes.some(c => c.op === 'path' && c.to == null && draftValue(S(), String(c.path)) != null);
-    if (clears || inspectProfile(withAll(S(), changes).profile).status === 'invalid') { U.toast($t('dataQuality.required')); return; }
-    const wishes = changes.some(c => c.op !== 'path');
+    // #87: "no child" is a real answer, not a missing amount
+    const clears = changes.some(c => c.op === 'path' && c.path !== 'kidAge' && c.to == null && draftValue(S(), String(c.path)) != null);
+    const after = withAll(S(), changes);
+    if (clears || inspectProfile(after.profile).status === 'invalid') { U.toast($t('dataQuality.required')); return; }
+    // #87: a retirement age has to stay later than the user's age
+    if (after.cats.retire?.age != null && after.cats.retire.age <= after.user.age) { U.toast($t('dataQuality.retireAge')); return; }
+    const wishes = changes.some(c => c.op !== 'path' && c.op !== 'user');
     UI.draft = {};
     Store.set(s => applyAll(s, changes));
     U.toast($t('panel.draft.done'));
@@ -396,6 +400,12 @@ export const App = (() => {
         if (Number.isNaN(value) || el.validity.badInput) { el.setCustomValidity($t('dataQuality.invalid')); el.reportValidity(); return; }
         el.setCustomValidity('');
         return setDraft(el.dataset.path, value);
+      }
+      if (el.dataset.change === 'about') {
+        const v = el.validity.badInput ? undefined : parseAbout(el.dataset.path, el.value);
+        if (v === undefined) { el.setCustomValidity($t('panel.editor.aboutInvalid')); el.reportValidity(); return; }
+        el.setCustomValidity('');
+        return setDraft(el.dataset.path, v);
       }
       if (el.dataset.change === 'wish') {
         const v = wishInput(el);
