@@ -14,6 +14,7 @@ export const en = (() => {
       incomplete: 'Some financial details are missing or invalid. Fill in the financial profile or purchase details before comparing or saving a plan. A blank amount is unknown; enter 0 only when it is zero.',
       invalid: 'Enter a finite, non-negative amount. Months must be whole numbers. Leave an unknown amount blank; it will not be saved as zero.',
       required: 'Complete the missing amounts before saving these changes. Your confirmed profile has been kept.',
+      retireAge: 'The retirement age has to be later than your age. Change one of them before saving.',
       migrated: 'Your saved demo was upgraded. Your amounts, choices, conversations and tasks were kept.',
       recovered: 'Your saved demo could not be loaded. A recovery copy was kept in this browser, and a fresh demo is open.',
       unavailable: 'Saved progress could not be read or safely backed up. This session will not overwrite it. Check browser storage access before continuing.',
@@ -187,6 +188,11 @@ export const en = (() => {
         household: 'Just me · living with family',
         names: { i1: 'Part-time pay (after tax)', f1: 'Phone', d1: 'Share of rent & food at home', d3: 'Going out & shopping' },
         accounts: { ef: 'First emergency fund', edu: 'RESP education', retire: 'RRSP retirement' },
+      },
+      // #86: starting from blank; each amount stays unknown until the user gives it
+      blank: {
+        household: 'Your household',
+        names: { i1: 'Take-home pay', f1: 'Fixed bills', d1: 'Everyday essentials', d3: 'Everything else', b1: 'Loan & card payments' },
       },
     },
 
@@ -830,6 +836,11 @@ export const en = (() => {
         edu: p => `Education goal ${p.target}: it takes about ${p.need}/mo; you save ${p.now}/mo${p.enough ? ' — that’s enough' : ''}`,
         retire: 'Retiring at {age}: about {proj} saved by then at {now}/mo',
         stale: 'Your confirmed option {id} would need review: {why}',
+        // #87
+        kid: 'Education: your child is {age}, so {years} years to save; at {now}/mo about {proj} by 18',
+        noKid: 'No child in the profile: the education fund is hidden. Income lines such as a child benefit aren’t changed; edit them under Income',
+        cgebOn: 'The GST/HST credit (CGEB) can now be estimated for you',
+        cgebOff: 'The GST/HST credit (CGEB) can’t be estimated for this household anymore',
       },
       edit: 'Edit', done: 'Done',
       editNote: 'Changes are tried on a copy first and only take effect when you confirm. To add a wish, tell the coach, e.g. “add a bike for $500 in June”.',
@@ -885,6 +896,19 @@ export const en = (() => {
         note: 'Changes are tried on a copy first and only take effect when you confirm.',
         income: 'Income (monthly, after tax)', fixed: 'Fixed bills', daily: 'Everyday spending', debts: 'Debt payments',
         monthly: '{name} (monthly)', left: '{name} (payments left)', accounts: 'Account balances',
+        buffer: 'Kept in chequing as a buffer',
+        // #87
+        about: {
+          title: 'About you', age: 'Your age', household: 'Household', kidAge: 'Child’s age (the RESP is for)', noKid: 'No child',
+          family: 'Who relies on your income', stability: 'How steady your income is',
+          note: 'Age and the child’s age change the retirement and education years; who relies on you and how steady your income is change the suggested emergency fund. Income lines such as a child benefit stay as they are.',
+        },
+        aboutInvalid: 'Use a whole number: your age 16–100, a child’s age 0–17 (blank for no child). The household description can’t be empty.',
+      },
+      // #86: where the numbers came from; Change asks again while nothing the user confirmed would be replaced
+      start: {
+        label: 'Started from {name}', change: 'Change',
+        name: { family: 'the sample family', starter: 'Sam’s sample', blank: 'blank — your own numbers' },
       },
       alloc: {
         title: 'Monthly split', total: '{amt} / mo in total', rest: '= what’s left', aria: '{label} per month', stackAria: 'How the monthly surplus is split',
@@ -1098,7 +1122,7 @@ export const en = (() => {
 
       // The 3 starter questions
       ob: {
-        hello: 'Hi, I’m {coach}, your financial coach 👋\nFirst, **4 quick questions** — it takes a minute. No scores; I’ll just help you see where the gap is.',
+        hello: 'Hi, I’m {coach}, your financial coach 👋\nFirst, **a few quick questions** — it takes a minute or two. No scores; I’ll just help you see where the gap is.',
         q0: 'Before we start: **which sounds more like you?** It decides which questions and areas I show first. It doesn’t change any numbers, and you can switch anytime.',
         segBoth: 'A bit of both', segSkip: 'Skip',
         segSet: p => (p.n ? 'Got it. You can change this anytime from **Guide** in the right panel.' : 'OK, I’ll show everything. You can pick a guide later from the right panel.'),
@@ -1110,10 +1134,6 @@ export const en = (() => {
         },
         suggested: '{label} (suggested by your guide)',
         // SEG-02
-        sampleQ: 'Want to try it with a sample? **Sam is 19**, started a part-time job last year, lives with family and has a first tax return to deal with. This replaces the sample family’s numbers; nothing you confirmed is touched.',
-        sampleUse: 'Use Sam’s numbers', sampleKeep: 'Keep the sample family',
-        sampleSet: 'OK, you’re Sam now: **{income}** a month after tax, **{spend}** of spending, **{free}** left each month.',
-        sampleKept: 'OK, keeping the sample family’s numbers.',
         taxQ: '**Have you filed your taxes this year?** Some money only comes if you file — even with a small income.',
         taxNo: 'Not yet', taxYes: 'Yes, I filed', taxUnsure: 'Not sure',
         taxSet: {
@@ -1145,6 +1165,43 @@ export const en = (() => {
         gap: p => `${p.skipped ? 'OK, let’s use the sample data. ' : ''}Here’s your emergency fund gap 👇`,
         points: 'Answered the 4 starter questions',
         next: 'From here, just tell me what’s on your mind, or tap something in your room on the left. For example:',
+      },
+      // #86: which numbers to start from, and the money questions from a blank start
+      start: {
+        q: '**Which numbers should we start with?** A sample household lets you look around right away. With your own, I’ll ask one item at a time — skip anything you don’t know.',
+        pick: { family: '👨‍👩‍👧 The sample family', starter: '🧑 Sam’s sample (19, first job)', blank: '✏️ My own numbers' },
+        set: {
+          family: 'OK, using the sample family: **{income}** a month after tax, **{spend}** of spending, **{free}** left each month.',
+          starter: 'OK, you’re Sam now: **{income}** a month after tax, **{spend}** of spending, **{free}** left each month.',
+        },
+        locked: 'You’ve already confirmed some answers of your own, so switching would replace them. I’ve left everything as it is. To start over, use **Reset demo** at the top.',
+        blank: 'OK, starting from blank. Not sure about something? Tap **Skip**: I’ll leave it blank — never $0 — and won’t work anything out from it until it’s filled in.',
+        ask: {
+          income: '**What comes in each month after tax?** Pay plus any regular benefits. Type an amount, e.g. **2500** or **2.5k**.',
+          fixed: '**Fixed bills each month?** Rent or mortgage, phone, internet, insurance, transit pass.',
+          essential: '**Everyday essentials each month?** Groceries, household basics, gas.',
+          other: '**Everything else each month?** Eating out, shopping, fun.',
+          debt: '**Loan or credit card payments each month?** Car loan, student loan, line of credit.',
+          debtMonths: '**For about how many more months?** e.g. **24** or **2 years**.',
+          checking: '**How much is in your chequing account right now?**',
+          ef: '**Anything set aside for emergencies?** Savings you’d only touch if something went wrong.',
+          retire: '**Retirement savings?** Your RRSP balance, if you have one.',
+          edu: '**Education savings for a child (RESP)?**',
+        },
+        skip: 'Skip — not sure', notSure: 'Not sure', nothing: 'Nothing yet', noDebt: 'No debt payments',
+        got: 'Got it: **{amt}**.',
+        gotMonths: p => `Got it: ${pl(p.n, 'month')} left.`,
+        gotChequing: 'Got it: **{amt}** in chequing. I’ll keep that as your buffer — purchases come from what’s left each month. You can change it on the right.',
+        noDebtSet: 'Got it: no debt payments.',
+        skipped: 'Left blank — unknown, not $0.',
+        bad: 'I didn’t catch that amount. Type a number like **2500**, or tap **Skip**.',
+        badMonths: 'Type a number of months like **24** (or **2 years**), or tap **Not sure**.',
+        summary: 'From what you told me: **{income}** comes in, **{spend}** goes out and **{free}** is left each month.',
+        stillBlank: p => `Still blank: ${p.list}. Until ${p.n === 1 ? 'it’s' : 'they’re'} filled in, I won’t say what you can afford.`,
+        nec: '**① Must-pay spending:** your bills, essentials and debt payments add up to about **{amt}** a month. That’s what the emergency fund protects.',
+        necUnknown: '**① Must-pay spending:** I can’t add it up yet — some amounts are blank. Your emergency fund target waits until they’re filled in.',
+        done: p => `Your answers are saved. Still blank: ${p.list}. Until ${p.n === 1 ? 'it’s' : 'they’re'} filled in, I won’t work out your emergency fund target or say what you can afford.`,
+        fill: 'Fill in what’s missing',
       },
       ov: {
         welcome: 'Welcome back! What would you like to talk about?',
@@ -1465,6 +1522,13 @@ export const en = (() => {
         plan: 'prepared a confirmation', propose: 'prepared a confirmation', open: 'opened a topic',
         readDetail: '{free}/mo free · emergency fund {saved} of {target}',
         findDetail: p => pl(p.n, 'purchase'),
+        // #89: the app's own guide (src/agent/app-help.ts)
+        help: 'looked up how the app works',
+        helpDetail: {
+          all: 'every feature', room: 'My room', points: 'points and decor', profile: 'your profile', budget: 'budgets and the monthly split',
+          wishes: 'wishes and goals', tasks: 'tasks and reminders', numbers: 'how numbers are worked out', topics: 'topics in the chat',
+          planning: 'planning areas and the guide', taxes: 'taxes', coach: 'My coach', data: 'your data and this demo',
+        },
       },
       change: {
         price: '{name} budget', month: 'When to buy {name}', saving: 'Monthly saving: {name}',

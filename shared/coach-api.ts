@@ -23,7 +23,9 @@ export interface CoachReply {
   content: AssistantBlock[];
   stop_reason: string | null;
   model: string;
-  usage?: { input_tokens: number; output_tokens: number };
+  /** #88: cache hits and writes, when the provider reports them (Qwen's context cache, DeepSeek's automatic cache).
+   * Anthropic-style counts: input_tokens leaves out the cached part. */
+  usage?: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
 }
 
 export type CoachErrorType = 'not_configured' | 'forbidden' | 'bad_request' | 'auth' | 'rate_limited' | 'timeout' | 'upstream';
