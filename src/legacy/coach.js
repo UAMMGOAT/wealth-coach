@@ -19,7 +19,7 @@ import { Store } from './store';
 import { Cards } from './cards';
 import { App, UI } from './app';
 import { Agent } from '../agent';
-import { inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
+import { inspectCashflow, inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { markPlanHealth } from './plan-health';
@@ -27,7 +27,6 @@ import { makePaydayFlow } from './payday-flow';
 import { incomeReview } from './income-review';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
-import { canLoadSample, loadStarterSample } from './samples';
 import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory';
 import { coachOf, setCoach } from './coach-profile';
 import { purchasePlanTasks } from './plan-tasks';
@@ -36,6 +35,7 @@ import { makeCgebFlow } from './cgeb-flow';
 import { makeReconciliationFlow } from './reconciliation-flow';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
+import { makeStartFlow } from './start-flow';
 import { applyAll, dropWish } from './wishes';
 import { suggestions } from './suggestions';
 
@@ -165,12 +165,7 @@ export const Coach = (() => {
     if (!x) return;
     const t = T(S().active);
     say(t.id, x.label);
-    if (x.data === 'profile') {
-      UI.profileEdit = true;
-      App.showTab('plan');
-      Store.emit();
-      return post(t.id, { text: $t('coach.next.profileHelp') });
-    }
+    if (x.data === 'profile') return fillProfile(t);
     if (x.data === 'purchases') return post(t.id, { text: $t('dataQuality.incomplete'), card: { type: 'purchases', editable: true } });
     if (x.task) return discussTask(x.task);
     if (x.topic) {
@@ -185,6 +180,13 @@ export const Coach = (() => {
       return open(x.topic, { userText: x.label });
     }
     return act(t.id, x.act, x.arg);
+  }
+  // Open the profile editor on the right for the missing amounts
+  function fillProfile(t) {
+    UI.profileEdit = true;
+    App.showTab('plan');
+    Store.emit();
+    return post(t.id, { text: $t('coach.next.profileHelp') });
   }
   // 模型没开（没配 key）就直接按规则回答
   function askAI(t, txt) {
@@ -216,8 +218,9 @@ export const Coach = (() => {
   }
   function act(tid, a, arg) {
     const t = T(tid);
-    // the model's answer buttons go back to the model, which can ask for missing data (#51); everything else waits for it
-    if (!(a === 'ai' && Agent.enabled()) && needsInfo(tid)) return;
+    // the model's answer buttons go back to the model, which can ask for missing data (#51); everything else waits for it.
+    // The opening questions run on incomplete data on purpose: a blank start asks for exactly what is missing (#86)
+    if (!(a === 'ai' && Agent.enabled()) && !String(a).startsWith('ob_') && needsInfo(tid)) return;
     if (GLOBAL[a]) return GLOBAL[a](t, arg);
     const f = flowOf(t);
     if (f.act) f.act(t, a, arg);
@@ -485,22 +488,8 @@ export const Coach = (() => {
     setSeg(t, ids) {
       Store.set(s => { if (ids.length) setSegments(s, ids); else s.segments = null; });
       post(t.id, { text: $t('coach.ob.segSet', { n: ids.length }) });
-      // SEG-02: starting out on your own → offer the 19-year-old sample (only while nothing is confirmed)
-      if (ids.length === 1 && ids[0] === 'starter' && canLoadSample(S()) && S().sample !== 'starter') {
-        return post(t.id, { text: $t('coach.ob.sampleQ'), chips: [
-          { label: $t('coach.ob.sampleUse'), act: 'ob_sample', arg: 'starter' },
-          { label: $t('coach.ob.sampleKeep'), act: 'ob_sample', arg: 'keep' },
-        ] });
-      }
-      OB.afterSeg(t);
-    },
-    setSample(t, which) {
-      let loaded = false;
-      if (which === 'starter') Store.set(s => { loaded = loadStarterSample(s); });
-      if (loaded) {
-        const cf = Engine.cashflow(S().profile);
-        post(t.id, { text: $t('coach.ob.sampleSet', { income: M(cf.income), spend: M(cf.spend), free: M(cf.free) }) });
-      } else post(t.id, { text: $t('coach.ob.sampleKept') });
+      // #86: which numbers to start from (a sample, or blank), unless that would replace something the user confirmed
+      if (START.canSwitch()) return START.ask(t);
       OB.afterSeg(t);
     },
     // the starting-out guide asks about taxes first (SEG-02); then the four questions
@@ -520,6 +509,8 @@ export const Coach = (() => {
       OB.q1(t);
     },
     q1(t) {
+      // #86: from a blank start the user just gave these amounts, so say what they add up to instead of asking again
+      if (S().sample === 'blank') return OB.q2(t, START.necLine());
       const nec = Engine.cashflow(S().profile).necessaryCalc;
       const lo = Math.round((nec * 0.8) / 100) * 100, hi = Math.round((nec * 1.25) / 100) * 100;
       const ids = chosenSegments(S()), ex = ids.length === 1 ? ids[0] : 'any';
@@ -534,9 +525,16 @@ export const Coach = (() => {
       ]);
     },
     setNec(t, v) {
-      Store.set(s => { s.profile.ef.necessary = v === Engine.cashflow(s.profile).necessaryCalc ? null : v; t.ctx.awaiting = null; });
+      Store.set(s => {
+        const calc = inspectCashflow(s.profile).status === 'ready' ? Engine.cashflow(s.profile).necessaryCalc : null;
+        s.profile.ef.necessary = v === calc ? null : v;
+        t.ctx.awaiting = null;
+      });
+      OB.q2(t, $t('coach.ob.necSet', { amt: M(v) }));
+    },
+    q2(t, lead) {
       post(t.id, [
-        { text: $t('coach.ob.necSet', { amt: M(v) }), stage: 1 },
+        { text: lead, stage: 1 },
         { text: $t('coach.ob.q2'), chips: Object.entries(DATA.STABILITY).map(([k, v2]) => ({ label: v2.label, act: 'ob_stab', arg: k })) },
       ]);
     },
@@ -575,6 +573,13 @@ export const Coach = (() => {
       OB.finish(t, false);
     },
     finish(t, skipped) {
+      // #86: a blank start can end with amounts still unknown: no target and nothing "affordable" until they're filled in
+      if (inspectProfile(S().profile).status !== 'ready') {
+        Store.set(s => { s.onboarded = true; });
+        resnap();
+        return post(t.id, { text: START.doneText(), stage: 1, chips: [{ label: $t('coach.start.fill'), act: 'ob_fill' }],
+          after: () => App.points(20, $t('coach.ob.points'), 'onboard') });
+      }
       const e = Engine.ef(S().profile);
       Store.set(s => { s.onboarded = true; });
       resnap();   // 开场几问改了备用金的设置：之后的“重新检查”从这里比，不再列出开场前的数字
@@ -590,7 +595,11 @@ export const Coach = (() => {
     start(t) { S().onboarded ? post(t.id, { text: $t('coach.ov.welcome'), chips: hubChips() }) : OB.q0(t); },
     act(t, a, arg) {
       if (a === 'ob_seg') return OB.setSeg(t, arg);
-      if (a === 'ob_sample') return OB.setSample(t, arg);
+      if (a === 'ob_start') return START.pick(t, arg);
+      if (a === 'ob_start_ask') return START.again(t);   // "Change" next to where the numbers came from (right panel)
+      if (a === 'ob_blank') return START.chip(t, arg);
+      if (a === 'ob_fill') return fillProfile(t);
+      if (a === 'ob_sample') return START.pick(t, arg === 'starter' ? 'starter' : 'family');   // buttons saved before #86
       if (a === 'ob_tax') return OB.setTax(t, arg);
       if (a === 'ob_nec') return OB.setNec(t, arg);
       if (a === 'ob_custom') { Store.set(() => { t.ctx.awaiting = 'nec'; }); return post(t.id, { text: $t('coach.ov.typeAmount') }); }
@@ -600,6 +609,7 @@ export const Coach = (() => {
       if (a === 'ob_skip') { Store.set(() => { t.ctx.awaiting = null; }); return OB.finish(t, true); }
     },
     awaiting(t, txt) {
+      if (t.ctx.awaiting === 'blank') return START.typed(t, txt);
       if (t.ctx.awaiting !== 'nec') return false;
       const v = U.parseAmount(txt);
       if (!v || v < 300 || v > 100000) { post(t.id, { text: $t('coach.ov.badAmount') }); return true; }
@@ -642,6 +652,7 @@ export const Coach = (() => {
   function payday() { ensure('overview'); Store.set(s => { s.active = 'overview'; }); App.showTab('coach'); return PAYDAY.offer(T('overview')); }
   const IMP = makeImportFlow({ post, recheckSoon });
   const WISH = makeWishFlow({ post, existing: txt => matchItem(S(), txt) });
+  const START = makeStartFlow({ post, next: t => OB.afterSeg(t) });
 
   const MEM = {
     card(t, m, op) {
@@ -1484,6 +1495,8 @@ export const Coach = (() => {
   function init() {
     resnap();
     const ov = T('overview');
+    // #86: a blank start still in its opening questions is asking for the missing amounts; no data prompt in between
+    if (!S().onboarded && S().sample === 'blank' && ov.messages.length) return;
     if (needsInfo(ov.id)) return;
     if (!ov.messages.length) OV.start(ov);
   }

@@ -48,6 +48,8 @@ async function onboard() {
   await flush('overview');
   // a guide question comes first once SEG-01 (#27) is in; pick the family guide when it's there
   if (msgs('overview').some(m => m.chips?.some(c => c.act === 'ob_seg'))) await tap('overview', c => c.act === 'ob_seg' && (c.arg as string[]).join() === 'family');
+  // then where the numbers start (#86): keep the sample family
+  if (msgs('overview').some(m => m.chipsDone == null && m.chips?.some(c => c.act === 'ob_start'))) await tap('overview', c => c.act === 'ob_start' && c.arg === 'family');
   const nec = Engine.cashflow(Store.s.profile).necessaryCalc;
   await tap('overview', byLabel($t('coach.ob.aboutCalc', { amt: U.money(nec) })));
   await tap('overview', byLabel(DATA.STABILITY.stable.label));
