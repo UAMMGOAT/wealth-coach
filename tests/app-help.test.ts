@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { DATA } from '../src/legacy/data';
 import { $t } from '../src/legacy/i18n';
-import { rememberRule } from '../src/legacy/memory';
+import { confirmRuleChange, memoryRevision, rememberRule } from '../src/legacy/memory';
 import { setSegments } from '../src/legacy/segments';
 import type { State } from '../src/legacy/types';
 import { appHelp } from '../src/agent/app-help';
@@ -64,9 +64,31 @@ describe('app_help: what it says', () => {
     // a missing key comes back from $t as the key itself, e.g. “panel.profile.titel”
     expect(all.match(/“[a-zA-Z]+(?:\.[\w-]+)+”/g)).toBeNull();
     expect(all).not.toMatch(/\{\w+\}/);   // no placeholder left unfilled
-    for (const label of [$t('panel.profile.title'), $t('panel.profile.edit'), $t('panel.tasks.add'), $t('panel.tasks.export'), $t('room.dressUp'), $t('calc.ui.title'), $t('card.confirm.ok'), $t('app.reset')]) {
+    for (const label of [$t('panel.profile.title'), $t('panel.profile.edit'), $t('panel.tasks.add'), $t('panel.tasks.export'), $t('room.dressUp'), $t('calc.ui.title'), $t('card.confirm.ok'), $t('app.reset'),
+      $t('panel.editor.about.title'), $t('panel.start.change'), $t('coach.start.pick.blank'), $t('card.memory.manage')]) {
       expect(all).toContain(`“${label}”`);
     }
+  });
+
+  it('the profile: “About you”, and where the numbers started, as the right-hand panel shows it (#86, #87)', () => {
+    const s = confirmedFamily();
+    const startLine = (x: State) => section(x, 'profile').how.find(h => h.includes(`“${$t('panel.start.change')}”`));
+    expect(section(s, 'profile').how.join(' ')).toContain(`“${$t('panel.editor.about.title')}”`);
+    expect(startLine(s)).toContain(`“${$t('panel.start.label', { name: $t('panel.start.name.family') })}”`);
+    s.sample = 'blank';
+    expect(startLine(s)).toContain(`“${$t('panel.start.label', { name: $t('panel.start.name.blank') })}”`);
+    expect(startLine(s)).toMatch(/only during the opening questions/);
+  });
+
+  it('rules: every change is confirmed first; “Your rules” pauses or deletes one, and paused rules are listed (#40)', () => {
+    const s = confirmedFamily();
+    const how = section(s, 'coach').how.join(' ');
+    expect(how).toMatch(/shows a confirmation card first/);
+    expect(how).toContain(`“${$t('card.memory.manage')}”`);
+    expect(how).toMatch(/pause .* delete/);
+    confirmRuleChange(s, 'no-ef-cut', 'enable', { thread: 'purchase', message: 'm1' }, memoryRevision(s));
+    confirmRuleChange(s, 'no-ef-cut', 'disable', { thread: 'overview', message: 'm2' }, memoryRevision(s));
+    expect(section(s, 'coach').now).toMatchObject({ rules_on: [], rules_paused: [$t('memory.rule.no-ef-cut')] });
   });
 
   it('points: the balance, how to earn them and what each decor item costs, from the same data as the room', () => {
@@ -111,8 +133,9 @@ describe('app_help: what it says', () => {
     expect(section(s, 'coach').now?.rules_on).toEqual([$t('memory.rule.no-ef-cut')]);
   });
 
-  // The whole guide is about 11,000 characters; the server refuses a tool result over LIMITS.blockText, and then the
-  // page falls back to the rule-based coach. It mustn't grow with the user's data.
+  // The whole guide is about 11,800 characters, close to this margin: the next feature should shorten something too.
+  // The server refuses a tool result over LIMITS.blockText, and then the page falls back to the rule-based coach.
+  // It mustn't grow with the user's data.
   it('fits in one tool result with room to spare, even with a long wish list', () => {
     const s = confirmedFamily();
     const before = text(appHelp(s)).length;
