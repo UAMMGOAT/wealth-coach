@@ -192,7 +192,7 @@ export const en = (() => {
         education:  { label: 'Education', horizon: '5–15 years', keep: 'RESP: saving $2,500 a year gets the full 20% CESG grant; some ups and downs are fine early on, then shift to safer holdings as school approaches', why: 'The government grant is guaranteed and the deadline is fixed' },
         retirement: { label: 'Retirement', horizon: '15+ years', keep: 'RRSP (contributions are tax-deductible) or TFSA; diversify for the long run, rebalance regularly and watch fund fees (MER)', why: 'The longest horizon, so it can ride out short-term swings' },
       },
-      decor: { plant: 'Pothos', rug: 'Round rug', lamp: 'Desk lamp', lights: 'String lights', painting: 'Landscape print', cat: 'Window cat' },
+      decor: { plant: 'Cactus', rug: 'Sage rug', lamp: 'Floor lamp', lights: 'String lights', painting: 'Landscape print', cat: 'House cat' },
       points: {
         onboard: 'Answer the 4 starter questions', plan: 'Confirm a plan', task: 'Finish a task or reminder',
         review: 'Do a monthly review', taxDoc: 'Check a tax document', info: 'Add a planning detail',
@@ -1055,7 +1055,7 @@ export const en = (() => {
         ef: 'Your numbers changed after that card was shown, so I didn’t save it. Here’s the emergency fund with the current numbers:',
         changes: 'Your numbers changed after that suggestion was shown, so nothing was changed. Ask again and I’ll work it out from the current numbers.',
       },
-      face: 'X',
+      face: 'M',
       status: { active: 'In progress', waiting: 'Awaiting OK', saved: 'Saved', paused: 'Paused' },
       newTopic: 'Start a new topic', closeTopic: 'Close {title}',
       stepsAria: 'Where you are',

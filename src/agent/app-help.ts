@@ -47,8 +47,8 @@ const SECTIONS: Record<HelpTopic, (s: State) => Omit<HelpSection, 'topic'>> = {
     title: 'My room',
     where: `${q('app.colRoom')}`,
     how: [
-      `The figure is the user; ${q('room.dressUp')} changes its name, hair, hair colour, top and skin.`,
-      `Tapping a thing in the room, or in ${q('room.things')} under it, opens its topic in the chat with its context.`,
+      `The figure is the user; ${q('room.dressUp')} changes its name and picks one of 13 looks.`,
+      `Tapping a thing in the room, or in ${q('room.things')} under it, walks the figure there and opens its topic in the chat with its context.`,
       'Planned and bought wishes are marked on the wish wall, and redeemed decor appears in the room. While the profile has missing numbers, the room shows a note instead.',
     ],
     now: { things_to_tap: roomThings(s) },

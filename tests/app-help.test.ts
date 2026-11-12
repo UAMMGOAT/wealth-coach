@@ -100,9 +100,9 @@ describe('app_help: what it says', () => {
     expect(p.now?.earn).toHaveLength(DATA.POINT_RULES.length);
     const decor = p.now?.decor as string[];
     expect(decor).toHaveLength(DATA.DECOR.length);
-    expect(decor[0]).toMatch(/Pothos: 40 points \(owned, in the room\)/);
-    expect(decor[1]).toMatch(/Round rug: 60 points \(can redeem now\)/);
-    expect(decor[2]).toMatch(/Desk lamp: 80 points \(needs 10 more\)/);
+    expect(decor[0]).toMatch(/Cactus: 40 points \(owned, in the room\)/);
+    expect(decor[1]).toMatch(/Sage rug: 60 points \(can redeem now\)/);
+    expect(decor[2]).toMatch(/Floor lamp: 80 points \(needs 10 more\)/);
     expect(p.how.join(' ')).toMatch(/can’t be exchanged for cash/);
   });
 
