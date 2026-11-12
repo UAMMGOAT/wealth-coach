@@ -54,8 +54,8 @@ export const DATA = (() => {
   const PURPOSE = L('purpose');
 
   const DECOR = [
-    { id: 'plant',    name: L('decor.plant'),    icon: '🪴', cost: 40 },
-    { id: 'rug',      name: L('decor.rug'),      icon: '🟠', cost: 60 },
+    { id: 'plant',    name: L('decor.plant'),    icon: '🌵', cost: 40 },
+    { id: 'rug',      name: L('decor.rug'),      icon: '🟩', cost: 60 },
     { id: 'lamp',     name: L('decor.lamp'),     icon: '💡', cost: 80 },
     { id: 'lights',   name: L('decor.lights'),   icon: '✨', cost: 100 },
     { id: 'painting', name: L('decor.painting'), icon: '🖼️', cost: 120 },

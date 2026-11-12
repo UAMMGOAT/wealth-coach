@@ -146,7 +146,8 @@ body[data-coach="ai"] .foot-rules { display: none; }
 .shop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .decor { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: var(--r-sm); background: #fff; border: 1px solid var(--line); }
 .decor.owned { background: var(--coach-soft); border-color: #cfe4de; }
-.decor-i { font-size: 20px; line-height: 1.1; }
+.decor-i { display: flex; align-items: center; justify-content: center; height: 34px; }
+.decor-i img { max-width: 44px; max-height: 34px; object-fit: contain; }
 .decor-n { font-size: 12px; }
 .rules { margin-top: 8px; font-size: 12px; color: var(--ink-2); }
 .rules summary { cursor: pointer; color: var(--coach-ink); }

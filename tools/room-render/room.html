@@ -79,7 +79,13 @@ if (MODE === 'room') {
   if (ON.has('plant')) await put('cactus_medium_A', 0.6, 1.0, 1.95, 0.4, 0.8);
   if (ON.has('rug')) await put('rug_rectangle_A', 3.9, 0.02, 4.6, 0, 1, C.sage);
   if (ON.has('lamp')) await put('lamp_standing', 6.25, 0, 0.75);
-  if (ON.has('painting')) await put('pictureframe_large_A', 1.05, 2.75, 0.0);
+  if (ON.has('painting')) { await put('pictureframe_large_A', 1.05, 2.75, 0.0);
+    const art = group(1.05, 2.75, 0.0, 0, 'art'), flat = (w, h, c, x, y, z) => { const m = box(w, h, 0.02, c, x, y, z, art); m.castShadow = false; return m; };
+    flat(0.8, 1.0, '#DCE6E2', 0, 0, 0.205); flat(0.78, 0.3, '#A9BFA9', 0, -0.34, 0.21);
+    const hill = new THREE.Mesh(new THREE.CircleGeometry(0.32, 24, 0, Math.PI), mat('#7F9F86')); hill.position.set(-0.07, -0.2, 0.218); art.add(hill);
+    const hill2 = new THREE.Mesh(new THREE.CircleGeometry(0.22, 24, 0, Math.PI), mat('#93AE96')); hill2.position.set(0.17, -0.2, 0.222); art.add(hill2);
+    flat(0.78, 0.2, '#6F8F78', 0, -0.39, 0.226);
+    const sun = new THREE.Mesh(new THREE.CircleGeometry(0.09, 20), mat('#E8C98A')); sun.position.set(0.2, 0.25, 0.218); art.add(sun); }
   if (ON.has('lights')) { const cols = ['#F3D9A0', '#E8B9A6', '#BFD3CC', '#F3D9A0', '#E8B9A6', '#BFD3CC', '#F3D9A0', '#E8B9A6', '#BFD3CC', '#F3D9A0', '#E8B9A6'];
     cols.forEach((c, i) => { const x = 0.55 + i * 0.6, y = 4.0 - Math.abs(Math.sin(i * Math.PI / 2)) * 0.12; const b = ball(0.085, c, x, y, 0.09, scene, [1, 1, 1], { emissive: c, emissiveIntensity: 0.55 }); b.castShadow = false; if (i) { const w = box(0.6, 0.012, 0.012, C.ink, x - 0.3, 4.03, 0.05); w.castShadow = false; } }); }
   if (ON.has('cat')) { const cat = group(1.75, 0.04, 5.75, 0.9, 'cat'), fur = '#D9B48C', dark = '#C39A70';

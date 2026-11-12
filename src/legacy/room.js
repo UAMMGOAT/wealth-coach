@@ -172,7 +172,7 @@ export const Room = (() => {
       const btn = owned
         ? `<button type="button" class="btn btn-xs ${shown ? '' : 'btn-ghost'}" data-action="decor-toggle" data-id="${d.id}">${shown ? $t('room.placed') : $t('room.stored')}</button>`
         : `<button type="button" class="btn btn-xs btn-gold" data-action="decor-buy" data-id="${d.id}"${s.points < d.cost ? ' disabled' : ''}>⭐ ${d.cost}</button>`;
-      return `<div class="decor${owned ? ' owned' : ''}"><span class="decor-i">${d.icon}</span><span class="decor-n">${d.name}</span>${btn}</div>`;
+      return `<div class="decor${owned ? ' owned' : ''}"><span class="decor-i"><img src="${BASE}${d.id}.webp" alt="" loading="lazy"></span><span class="decor-n">${d.name}</span>${btn}</div>`;
     }).join('');
   }
 
