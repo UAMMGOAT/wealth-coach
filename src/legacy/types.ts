@@ -38,9 +38,9 @@ export interface Debt {
 
 export interface EmergencyFundSettings {
   /** DATA.STABILITY 的键 */
-  stability: string;
+  stability: string | null;   // null until the opening questions ask it (blank start, #86)
   /** DATA.FAMILY 的键 */
-  family: string;
+  family: string | null;      // same
   /** 用户确认的月数；null 表示用建议值 */
   months: number | null;
   /** 用户改过的必付支出；null 表示按账单算 */
@@ -213,8 +213,8 @@ export interface State {
     /** SEG-02: last year's return; filed is the user's answer to "have you filed this year?" (null: not asked) */
     lastYear?: { year: number; filed: boolean | null; netIncome: number | null };
   };
-  /** which sample household the demo runs on (SEG-02); missing means the family sample */
-  sample?: 'family' | 'starter';
+  /** where the numbers started (SEG-02, #86): a sample household or blank; missing means the family sample */
+  sample?: 'family' | 'starter' | 'blank';
   review: { done: boolean } & Record<string, unknown>;
   /** One-time writes (STATE-01). Missing in states saved before it; treated as empty. */
   events?: StateEvent[];
@@ -224,6 +224,8 @@ export interface State {
   segments?: SegmentChoice | null;
   /** Confirmed memories (MEM-01): rules the user confirmed in one topic, read by every topic. Missing in older saves. */
   memories?: Memory[];
+  memoryOwnerId?: string;
+  memoryRevision?: number;
   /** The user's coach profile (COACH-01): trade-off preference and explanation depth. Missing means the defaults. */
   coach?: CoachProfile;
   /** Values read from files, pending until the user confirms each one (DOC-01). Never used in calculations. */

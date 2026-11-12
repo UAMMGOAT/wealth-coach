@@ -15,6 +15,7 @@ import { coachOf } from '../legacy/coach-profile';
 import { basisOf } from '../legacy/basis';
 import { impactOf, newWish, wishSummary, withAll } from '../legacy/wishes';
 import type { ChangeInput, ToolInput, ToolName } from '../../shared/tools';
+import { appHelp } from './app-help';
 
 export interface Card { type: string; [k: string]: unknown }
 
@@ -78,6 +79,9 @@ export function missingInfo(s: State): MissingItem[] {
       return { field, missing, what: `${name}: ${f}`, fill_with: null };
     }
     if (g === 'alloc' && k in ALLOC_KEY_OF) return { field, missing, what: `Monthly saving into ${$t(`engine.names.${k}`)}`, fill_with: { field: 'monthly_saving', goal: ALLOC_KEY_OF[k] } };
+    // #86: a blank start leaves balances unknown; only the right-hand panel can fill them in
+    if (g === 'accounts') return { field, missing, what: `${p.accountNames?.[k] ?? k}: balance now`, fill_with: null };
+    if (g === 'bufferMin') return { field, missing, what: 'Amount kept in chequing as a buffer (not for purchases)', fill_with: null };
     const item = (g === 'income' || g === 'fixed') ? p[g]?.[i] : null;
     return { field, missing, what: item ? `${item.name}: monthly amount` : field, fill_with: null };
   };
@@ -456,6 +460,14 @@ export const handlers: ToolHandlers = {
     return {
       result: { shown: input.options.length, next: 'End your turn now with your question; the user’s pick comes back as their next message.' },
       choices: input.options,
+    };
+  },
+
+  // #89: questions about the app itself are answered from the app's own description, not the model's guesses
+  app_help(input, { state }) {
+    return {
+      result: appHelp(state, input.topic),
+      trace: { k: 'read', label: TR().help, detail: $t(`agent.tr.helpDetail.${input.topic ?? 'all'}`) },
     };
   },
 };

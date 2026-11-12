@@ -10,7 +10,7 @@ import { Engine } from '../src/legacy/engine';
 import { $t } from '../src/legacy/i18n';
 import { U } from '../src/legacy/util';
 import { inspectProfile } from '../src/legacy/data-contract';
-import { canLoadSample, loadStarterSample } from '../src/legacy/samples';
+import { canSwitchStart, loadStarterSample } from '../src/legacy/samples';
 import { CGEB, cgebEstimate } from '../src/legacy/benefits';
 import { setSegments } from '../src/legacy/segments';
 import type { State } from '../src/legacy/types';
@@ -60,7 +60,7 @@ describe('the sample matches the fixture', () => {
     const s = DATA.initialState();
     s.onboarded = true;
     const before = JSON.stringify(s);
-    expect(canLoadSample(s)).toBe(false);
+    expect(canSwitchStart(s)).toBe(false);
     expect(loadStarterSample(s)).toBe(false);
     expect(JSON.stringify(s)).toBe(before);
   });
@@ -91,8 +91,8 @@ describe('in the app', () => {
     Coach.init();
     await flush();
     await tap(label($t('coach.seg.name.starter')));
-    expect(last().text).toBe($t('coach.ob.sampleQ'));
-    await tap(label($t('coach.ob.sampleUse')));
+    expect(last().text).toBe($t('coach.start.q'));
+    await tap(label($t('coach.start.pick.starter')));
     expect(Store.s.sample).toBe('starter');
     expect(last().text).toBe($t('coach.ob.taxQ'));
     await tap(label($t('coach.ob.taxNo')));
@@ -130,6 +130,7 @@ describe('in the app', () => {
     Coach.init();
     await flush();
     await tap(label($t('coach.seg.name.family')));
+    await tap(label($t('coach.start.pick.family')));
     expect(Store.s.sample).toBeUndefined();
     expect(last().text).toBe($t('coach.ob.q1', { ex: $t('coach.ob.q1Ex.family') }));
     Store.set(s => { s.onboarded = true; s.profile.ef.months = 3; });

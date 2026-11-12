@@ -114,8 +114,9 @@ describe('in the app', () => {
     await tap($t('coach.seg.name.starter'));
     expect(Store.s.segments).toMatchObject({ ids: ['starter'], versions: { starter: 1 } });
     expect(JSON.stringify(Store.s.profile)).toBe(profile);
-    // SEG-02 (#33): starting out offers the 19-year-old sample and asks about taxes first; keep the family numbers here
-    await tap($t('coach.ob.sampleKeep'));
+    // SEG-02 (#33), #86: starting out puts Sam's sample first and asks about taxes first; keep the family numbers here
+    expect(last().chips.map(c => c.arg)).toEqual(['starter', 'family', 'blank']);
+    await tap($t('coach.start.pick.family'));
     await tap($t('coach.ob.taxUnsure'));
     expect(JSON.stringify(Store.s.profile)).toBe(profile);
     expect(last().text).toBe($t('coach.ob.q1', { ex: $t('coach.ob.q1Ex.starter') }));
@@ -137,6 +138,8 @@ describe('in the app', () => {
     await flush();
     await tap($t('coach.ob.segSkip'));
     expect(Store.s.segments).toBeNull();
+    expect(last().chips.map(c => c.arg)).toEqual(['family', 'starter', 'blank']);
+    await tap($t('coach.start.pick.family'));
     expect(last().text).toBe($t('coach.ob.q1', { ex: $t('coach.ob.q1Ex.any') }));
     expect(defaultModules(Store.s, AREAS)).toEqual(AREAS);
   }, 30_000);

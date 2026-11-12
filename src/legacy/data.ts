@@ -6,6 +6,7 @@
 
 import { $t } from './i18n';
 import type { State, Thread } from './types';
+import { newMemoryOwnerId } from './memory-owner';
 import { DATASET_VERSION, FINANCIAL_CONTEXT, STATE_SCHEMA_VERSION } from './data-contract';
 
 export const DATA = (() => {
@@ -132,6 +133,8 @@ export const DATA = (() => {
       decisions: [],
       imports: [],
       memories: [],
+      memoryOwnerId: newMemoryOwnerId(),
+      memoryRevision: 0,
       onboarded: false,
       points: 30,
       pointsLog: [{ at: NOW.toISOString(), reason: I.welcome, delta: 30 }],

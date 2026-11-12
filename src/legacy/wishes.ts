@@ -9,6 +9,7 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { inspectFinancialData } from './data-contract';
 import { planHealth } from './plan-health';
+import { cgebEstimate } from './benefits';
 import type { Purchase, State, YearMonth } from './types';
 
 /** A new wish, as the user described it */
@@ -17,6 +18,8 @@ export interface WishInput { name: string; price: number; wantBy: YearMonth | nu
 /** Changes the engine applies itself ('path', 'purchase', …) plus the ones added here */
 export interface WishAdd { op: 'wish-add'; item: Purchase }
 export interface GoalChange { op: 'goal'; cat: 'edu' | 'retire'; key: 'target' | 'age'; to: number | null }
+/** #87: the user's own age (state.user, not the profile) */
+export interface UserChange { op: 'user'; key: 'age'; to: number }
 /** Remove a wish: it stays in the data as dropped, and its open tasks are closed (#93) */
 export interface WishDrop { op: 'wish-drop'; id: string }
 /** Any change; card changes also carry display fields (label, fromText, toText) */
@@ -76,6 +79,9 @@ export function applyAll(s: State, changes: Change[]) {
     if (c.op === 'wish-add') {
       const item = (c as unknown as WishAdd).item;
       if (!s.purchases.some(p => p.id === item.id)) { s.purchases.push({ ...item }); s.priority = [...s.priority.filter(x => x !== item.id), item.id]; }
+    } else if (c.op === 'user') {
+      const u = c as unknown as UserChange;
+      s.user[u.key] = u.to;
     } else if (c.op === 'wish-drop') {
       dropWish(s, (c as unknown as WishDrop).id);
     } else if (c.op === 'goal') {
@@ -98,16 +104,32 @@ export function withAll(s: State, changes: Change[]): State {
 
 /** Current value behind a draft key */
 export function draftValue(s: State, key: string): unknown {
+  if (key === 'user.age') return s.user.age;
   if (key in GOAL_KEYS) { const [cat, k] = GOAL_KEYS[key as keyof typeof GOAL_KEYS]; return s.cats[cat]?.[k] ?? null; }
   const w = /^purchase\.([^.]+)\.(\w+)$/.exec(key);
   if (w) return s.purchases.find(p => p.id === w[1])?.[w[2] as keyof Purchase] ?? null;
   return Engine.getPath(s.profile, key);
 }
 
+/** #87: a value typed under "About you" in the right panel. undefined: not valid, so nothing is drafted */
+export function parseAbout(path: string, value: string): string | number | null | undefined {
+  const raw = value.trim();
+  if (path === 'household') return raw ? raw.slice(0, 80) : undefined;
+  if (path === 'ef.family') return raw in DATA.FAMILY ? raw : undefined;
+  if (path === 'ef.stability') return raw in DATA.STABILITY ? raw : undefined;
+  if (path === 'kidAge' && !raw) return null;   // no child is an answer, not a missing value
+  const n = Number(raw);
+  if (!raw || !Number.isInteger(n)) return undefined;
+  if (path === 'kidAge') return n >= 0 && n <= 17 ? n : undefined;
+  if (path === 'user.age') return n >= 16 && n <= 100 ? n : undefined;
+  return undefined;
+}
+
 /** The draft as changes */
 export function draftChanges(draft: Record<string, unknown>): Change[] {
   return Object.entries(draft).map(([key, to]) => {
     if (key in GOAL_KEYS) { const [cat, k] = GOAL_KEYS[key as keyof typeof GOAL_KEYS]; return { op: 'goal', cat, key: k, to: to as number | null }; }
+    if (key === 'user.age') return { op: 'user', key: 'age', to: to as number };
     const w = /^purchase\.([^.]+)\.(\w+)$/.exec(key);
     if (w) return { op: 'purchase', id: w[1], key: w[2], to };
     return { op: 'path', path: key, to };
@@ -155,6 +177,21 @@ export function impactOf(s: State, changes: Change[]): string[] {
       lines.push($t('wish.impact.retire', { age: g.to, proj: U.money(r.proj), now: U.money(after.profile.alloc.retire) }));
     }
   }
+  // #87: who's in the household and how old: education years, retirement years, and whether CGEB can be estimated
+  if (after.profile.kidAge !== s.profile.kidAge) {
+    if (after.profile.kidAge == null) lines.push($t('wish.impact.noKid'));
+    else {
+      const e = Engine.eduPlan(after, after.cats.edu?.target ?? null);
+      lines.push($t('wish.impact.kid', { age: after.profile.kidAge, years: e.years, proj: U.money(Math.round(e.proj)), now: U.money(after.profile.alloc.edu) }));
+    }
+  }
+  const retireAge = after.cats.retire?.age;
+  if (after.user.age !== s.user.age && retireAge != null && !changes.some(c => c.op === 'goal' && (c as unknown as GoalChange).cat === 'retire')) {
+    const r = Engine.retirePlan(after, retireAge);
+    lines.push($t('wish.impact.retire', { age: retireAge, proj: U.money(r.proj), now: U.money(after.profile.alloc.retire) }));
+  }
+  const cg0 = cgebEstimate(s).status, cg1 = cgebEstimate(after).status;
+  if (cg0 !== cg1) lines.push($t(cg1 === 'estimate' ? 'wish.impact.cgebOn' : 'wish.impact.cgebOff'));
   const was = planHealth(s), now = planHealth(after);
   if (now.status === 'stale' && was.status !== 'stale') lines.push($t('wish.impact.stale', { id: s.plan!.scenario, why: now.reasons[0] }));
   return lines;

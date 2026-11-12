@@ -19,7 +19,7 @@ import { Store } from './store';
 import { Cards } from './cards';
 import { App, UI } from './app';
 import { Agent } from '../agent';
-import { inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
+import { inspectCashflow, inspectFinancialData, inspectProfile, parseFinancialInput } from './data-contract';
 import { claimOnce, isStaleCard, stampCard } from './state-guard';
 import { appendReconciliation, latestDecision, reconcileDecision, recordDecision } from './decision-log';
 import { markPlanHealth } from './plan-health';
@@ -27,8 +27,8 @@ import { makePaydayFlow } from './payday-flow';
 import { incomeReview } from './income-review';
 import { STRESS_DEFAULT, clampRate } from './stress';
 import { chosenSegments, guideAssumptions, pendingAssumptions, setSegments, toggleSegment } from './segments';
-import { canLoadSample, loadStarterSample } from './samples';
-import { RULES, activeRules, ruleFor, rememberRule, retireRule } from './memory';
+import { RULES, activeRules, ruleFor, memoryContext } from './memory';
+import { makeMemoryFlow } from './memory-flow';
 import { coachOf, setCoach } from './coach-profile';
 import { purchasePlanTasks } from './plan-tasks';
 import { keyChecks } from './key-checks';
@@ -36,6 +36,7 @@ import { makeCgebFlow } from './cgeb-flow';
 import { makeReconciliationFlow } from './reconciliation-flow';
 import { makeImportFlow } from './import-flow';
 import { makeWishFlow } from './wish-flow';
+import { makeStartFlow } from './start-flow';
 import { applyAll, dropWish } from './wishes';
 import { suggestions } from './suggestions';
 
@@ -80,6 +81,10 @@ export const Coach = (() => {
         if (role === 'coach') {
           Store.set(s => { s.threads[tid].typing = true; });
           await U.wait(delay(m));
+        }
+        if (m.memoryContext && m.memoryContext !== memoryContext(S())) {
+          Store.set(s => { s.threads[tid].typing = false; });
+          continue;
         }
         Store.set(s => {
           const t = s.threads[tid];
@@ -165,12 +170,7 @@ export const Coach = (() => {
     if (!x) return;
     const t = T(S().active);
     say(t.id, x.label);
-    if (x.data === 'profile') {
-      UI.profileEdit = true;
-      App.showTab('plan');
-      Store.emit();
-      return post(t.id, { text: $t('coach.next.profileHelp') });
-    }
+    if (x.data === 'profile') return fillProfile(t);
     if (x.data === 'purchases') return post(t.id, { text: $t('dataQuality.incomplete'), card: { type: 'purchases', editable: true } });
     if (x.task) return discussTask(x.task);
     if (x.topic) {
@@ -185,6 +185,13 @@ export const Coach = (() => {
       return open(x.topic, { userText: x.label });
     }
     return act(t.id, x.act, x.arg);
+  }
+  // Open the profile editor on the right for the missing amounts
+  function fillProfile(t) {
+    UI.profileEdit = true;
+    App.showTab('plan');
+    Store.emit();
+    return post(t.id, { text: $t('coach.next.profileHelp') });
   }
   // 模型没开（没配 key）就直接按规则回答
   function askAI(t, txt) {
@@ -216,8 +223,9 @@ export const Coach = (() => {
   }
   function act(tid, a, arg) {
     const t = T(tid);
-    // the model's answer buttons go back to the model, which can ask for missing data (#51); everything else waits for it
-    if (!(a === 'ai' && Agent.enabled()) && needsInfo(tid)) return;
+    // the model's answer buttons go back to the model, which can ask for missing data (#51); everything else waits for it.
+    // The opening questions run on incomplete data on purpose: a blank start asks for exactly what is missing (#86)
+    if (!String(a).startsWith('mem_') && !(a === 'ai' && Agent.enabled()) && !String(a).startsWith('ob_') && needsInfo(tid)) return;
     if (GLOBAL[a]) return GLOBAL[a](t, arg);
     const f = flowOf(t);
     if (f.act) f.act(t, a, arg);
@@ -261,7 +269,7 @@ export const Coach = (() => {
     if (c.type === 'scenarios' || c.type === 'purchases' || (c.type === 'confirm' && c.what === 'purchase')) return PU;
     if (c.type === 'confirm' && c.what === 'ef') return EF;
     if (c.type === 'segments') return SEG;
-    if (c.type === 'memory') return MEM;
+    if (c.type === 'memory' || c.type === 'memory-list') return MEM;
     if (c.type === 'prefs') return PREFS;
     if (c.type === 'import') return IMP;
     if (c.type === 'cgeb') return CGEB_FLOW;
@@ -295,17 +303,10 @@ export const Coach = (() => {
       recheckSoon({ reason: $t('coach.seg.reason') });
     },
     // MEM-01: offer to remember a rule for every topic; it's only kept if the user confirms the card
-    mem_offer: (t, key) => {
-      if (ruleFor(S(), key)) return post(t.id, { text: $t('coach.mem.already', { rule: $t(`memory.rule.${key}`) }) });
-      post(t.id, { text: $t('coach.mem.offer'), card: { type: 'memory', key } });
-    },
-    // COACH-01: the "My coach" card
+    mem_offer: (t, key) => MEM.offer(t, key),
+    mem_retire: (t, key) => MEM.offer(t, key, 'disable'),
+    mem_manage: t => MEM.manage(t),
     prefs: t => post(t.id, { text: $t('coach.prefs.text'), card: { type: 'prefs' } }),
-    mem_retire: (t, key) => {
-      let done = false;
-      Store.set(s => { done = retireRule(s, key); });
-      if (done) post(t.id, { text: $t('coach.mem.retired', { rule: $t(`memory.rule.${key}`) }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
-    },
     profile: t => post(t.id, { trace: [{ k: 'read', label: TR.read, detail: $t('coach.profile.detail') }],
       text: $t('coach.profile.text'), card: { type: 'profile' } }),
     strategy: t => post(t.id, { trace: [{ k: 'read', label: TR.readGoals, detail: $t('coach.strategy.detail') }],
@@ -438,13 +439,14 @@ export const Coach = (() => {
     });
     if (!first) return;
     if (c.group === 'review') {
+      const kept = !c.changes.length && !c.weekly;
       // Replace the open review reminders instead of adding a second set
       Store.set(s => { s.tasks = s.tasks.filter(k => k.group !== 'review' || k.status === 'done'); });
-      const ids = [App.addTask({ title: $t('coach.rv.task'), due: U.dateAt('2026-11', 28, 20), repeat: 'monthly', kind: 'reminder', thread: 'review', group: 'review' })];
+      const ids = [App.addTask({ title: $t(kept ? 'coach.rv.taskKept' : 'coach.rv.task'), due: U.dateAt('2026-11', 28, 20), repeat: 'monthly', kind: 'reminder', thread: 'review', group: 'review' })];
       if (c.weekly) ids.push(App.addTask({ title: $t('coach.rv.weekly'), due: U.dateAt('2026-11', 1, 20), repeat: 'weekly', kind: 'reminder', thread: 'review', group: 'review' }));
       Store.set(s => { s.review.done = true; });
       App.points(20, $t('coach.rv.points'), 'review-oct');
-      post(t.id, { text: $t('coach.rv.adjusted'), card: { type: 'steps', ids }, stage: 6, status: 'saved' });
+      post(t.id, { text: $t(kept ? 'coach.rv.kept' : 'coach.rv.adjusted'), card: { type: 'steps', ids }, stage: 6, status: 'saved' });
     } else if (c.group === 'ef') {
       App.points(30, $t('coach.ef.pointsPlan'), 'confirm-ef');
       post(t.id, { text: $t('coach.changed'), stage: 6, status: 'saved' });
@@ -484,22 +486,8 @@ export const Coach = (() => {
     setSeg(t, ids) {
       Store.set(s => { if (ids.length) setSegments(s, ids); else s.segments = null; });
       post(t.id, { text: $t('coach.ob.segSet', { n: ids.length }) });
-      // SEG-02: starting out on your own → offer the 19-year-old sample (only while nothing is confirmed)
-      if (ids.length === 1 && ids[0] === 'starter' && canLoadSample(S()) && S().sample !== 'starter') {
-        return post(t.id, { text: $t('coach.ob.sampleQ'), chips: [
-          { label: $t('coach.ob.sampleUse'), act: 'ob_sample', arg: 'starter' },
-          { label: $t('coach.ob.sampleKeep'), act: 'ob_sample', arg: 'keep' },
-        ] });
-      }
-      OB.afterSeg(t);
-    },
-    setSample(t, which) {
-      let loaded = false;
-      if (which === 'starter') Store.set(s => { loaded = loadStarterSample(s); });
-      if (loaded) {
-        const cf = Engine.cashflow(S().profile);
-        post(t.id, { text: $t('coach.ob.sampleSet', { income: M(cf.income), spend: M(cf.spend), free: M(cf.free) }) });
-      } else post(t.id, { text: $t('coach.ob.sampleKept') });
+      // #86: which numbers to start from (a sample, or blank), unless that would replace something the user confirmed
+      if (START.canSwitch()) return START.ask(t);
       OB.afterSeg(t);
     },
     // the starting-out guide asks about taxes first (SEG-02); then the four questions
@@ -519,6 +507,8 @@ export const Coach = (() => {
       OB.q1(t);
     },
     q1(t) {
+      // #86: from a blank start the user just gave these amounts, so say what they add up to instead of asking again
+      if (S().sample === 'blank') return OB.q2(t, START.necLine());
       const nec = Engine.cashflow(S().profile).necessaryCalc;
       const lo = Math.round((nec * 0.8) / 100) * 100, hi = Math.round((nec * 1.25) / 100) * 100;
       const ids = chosenSegments(S()), ex = ids.length === 1 ? ids[0] : 'any';
@@ -533,9 +523,16 @@ export const Coach = (() => {
       ]);
     },
     setNec(t, v) {
-      Store.set(s => { s.profile.ef.necessary = v === Engine.cashflow(s.profile).necessaryCalc ? null : v; t.ctx.awaiting = null; });
+      Store.set(s => {
+        const calc = inspectCashflow(s.profile).status === 'ready' ? Engine.cashflow(s.profile).necessaryCalc : null;
+        s.profile.ef.necessary = v === calc ? null : v;
+        t.ctx.awaiting = null;
+      });
+      OB.q2(t, $t('coach.ob.necSet', { amt: M(v) }));
+    },
+    q2(t, lead) {
       post(t.id, [
-        { text: $t('coach.ob.necSet', { amt: M(v) }), stage: 1 },
+        { text: lead, stage: 1 },
         { text: $t('coach.ob.q2'), chips: Object.entries(DATA.STABILITY).map(([k, v2]) => ({ label: v2.label, act: 'ob_stab', arg: k })) },
       ]);
     },
@@ -574,6 +571,13 @@ export const Coach = (() => {
       OB.finish(t, false);
     },
     finish(t, skipped) {
+      // #86: a blank start can end with amounts still unknown: no target and nothing "affordable" until they're filled in
+      if (inspectProfile(S().profile).status !== 'ready') {
+        Store.set(s => { s.onboarded = true; });
+        resnap();
+        return post(t.id, { text: START.doneText(), stage: 1, chips: [{ label: $t('coach.start.fill'), act: 'ob_fill' }],
+          after: () => App.points(20, $t('coach.ob.points'), 'onboard') });
+      }
       const e = Engine.ef(S().profile);
       Store.set(s => { s.onboarded = true; });
       resnap();   // 开场几问改了备用金的设置：之后的“重新检查”从这里比，不再列出开场前的数字
@@ -589,7 +593,11 @@ export const Coach = (() => {
     start(t) { S().onboarded ? post(t.id, { text: $t('coach.ov.welcome'), chips: hubChips() }) : OB.q0(t); },
     act(t, a, arg) {
       if (a === 'ob_seg') return OB.setSeg(t, arg);
-      if (a === 'ob_sample') return OB.setSample(t, arg);
+      if (a === 'ob_start') return START.pick(t, arg);
+      if (a === 'ob_start_ask') return START.again(t);   // "Change" next to where the numbers came from (right panel)
+      if (a === 'ob_blank') return START.chip(t, arg);
+      if (a === 'ob_fill') return fillProfile(t);
+      if (a === 'ob_sample') return START.pick(t, arg === 'starter' ? 'starter' : 'family');   // buttons saved before #86
       if (a === 'ob_tax') return OB.setTax(t, arg);
       if (a === 'ob_nec') return OB.setNec(t, arg);
       if (a === 'ob_custom') { Store.set(() => { t.ctx.awaiting = 'nec'; }); return post(t.id, { text: $t('coach.ov.typeAmount') }); }
@@ -599,6 +607,7 @@ export const Coach = (() => {
       if (a === 'ob_skip') { Store.set(() => { t.ctx.awaiting = null; }); return OB.finish(t, true); }
     },
     awaiting(t, txt) {
+      if (t.ctx.awaiting === 'blank') return START.typed(t, txt);
       if (t.ctx.awaiting !== 'nec') return false;
       const v = U.parseAmount(txt);
       if (!v || v < 300 || v > 100000) { post(t.id, { text: $t('coach.ov.badAmount') }); return true; }
@@ -641,32 +650,24 @@ export const Coach = (() => {
   function payday() { ensure('overview'); Store.set(s => { s.active = 'overview'; }); App.showTab('coach'); return PAYDAY.offer(T('overview')); }
   const IMP = makeImportFlow({ post, recheckSoon });
   const WISH = makeWishFlow({ post, existing: txt => matchItem(S(), txt) });
+  const START = makeStartFlow({ post, next: t => OB.afterSeg(t) });
 
-  const MEM = {
-    card(t, m, op) {
-      const c = m.card;
-      if (c.done || !RULES[c.key]) return;
-      if (op === 'mem-no') { Store.set(() => { c.done = 'skipped'; }); return post(t.id, { text: $t('coach.mem.skipped') }); }
-      if (op !== 'mem-ok') return;
-      Store.set(s => { rememberRule(s, c.key, { thread: t.kind, message: m.id }); c.done = 'confirmed'; });
-      Agent.event(t.id, 'remembered', { rule: $t(`memory.rule.${c.key}`) });
-      post(t.id, { text: $t('coach.mem.saved', { rule: $t(`memory.rule.${c.key}`) }) });
-      // a saved plan that now breaks the rule: say so, the user decides (nothing is changed for them)
-      const s = S(), x = s.plan && inspectFinancialData(s).status === 'ready' ? Engine.scenarios(s)?.list.find(v => v.id === s.plan.scenario) : null;
-      if (x?.excludedBy) post(t.id, { text: $t('coach.mem.planBreaks', { id: s.plan.scenario }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] });
-    },
-  };
+  const MEM = makeMemoryFlow({ post, recheckSoon, onChange(t, c) {
+    if (c.operation !== 'delete') {
+      for (const thread of Object.values(S().threads)) Agent.event(thread.id, c.operation === 'disable' ? 'rulePaused' : 'remembered', { rule: $t(`memory.rule.${c.key}`) });
+    }
+    if (c.operation !== 'disable' && c.operation !== 'delete' && S().plan && RULES[c.key]?.excludes === S().plan.scenario) {
+      post(t.id, { memoryContext: memoryContext(S()), text: $t('coach.mem.planBreaks', { id: S().plan.scenario }),
+        chips: [{ label: $t('coach.compareAgain'), act: 'compare' }, { label: $t('coach.gotIt'), act: 'noop' }] });
+    }
+  } });
 
   /* =================== COACH-01: the "My coach" card =================== */
   // Every change on the card is the user's own choice, so it's saved as they make it; the purchase comparison
   // is redone if it's open, so they see the effect straight away
   const PREFS = {
     card(t, m, op, arg) {
-      if (op === 'rule-on' || op === 'rule-off') {
-        if (!RULES[arg]) return;
-        Store.set(s => { if (op === 'rule-on') rememberRule(s, arg, { thread: t.kind, message: m.id }); else retireRule(s, arg); });
-        return PREFS.changed(t);
-      }
+      if (op === 'rule-on' || op === 'rule-off') return MEM.offer(t, arg, op === 'rule-on' ? 'enable' : 'disable');
     },
     input(t, m, op, arg, value) {
       let changed = false;
@@ -1112,7 +1113,7 @@ export const Coach = (() => {
       return { op: 'daily', id, to, label: $t('coach.rv.budgetOf', { name: d.name }), from: d.amount };
     });
     post(t.id, [
-      { text: o.reply, stage: 4 },
+      { text: k === 'tight' && (!top || top.over <= 0) ? $t('coach.rv.noIncrease') : o.reply, stage: 4 },
       { card: { type: 'adjust', title: changes.length ? $t('card.adjust.title') : $t('coach.rv.next'), changes, impact: changes.length ? Engine.preview(s, changes) : [], extra: o.steps, group: 'review', weekly: !!o.weekly, okLabel: changes.length ? $t('card.adjust.ok') : $t('coach.rv.okThis') }, stage: 5, status: 'waiting' },
     ]);
   }
@@ -1483,6 +1484,8 @@ export const Coach = (() => {
   function init() {
     resnap();
     const ov = T('overview');
+    // #86: a blank start still in its opening questions is asking for the missing amounts; no data prompt in between
+    if (!S().onboarded && S().sample === 'blank' && ov.messages.length) return;
     if (needsInfo(ov.id)) return;
     if (!ov.messages.length) OV.start(ov);
   }

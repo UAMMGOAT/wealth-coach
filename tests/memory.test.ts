@@ -25,7 +25,7 @@ describe('the memory store', () => {
   it('a confirmed rule records where it came from; confirming it again adds nothing', () => {
     const s = withRule();
     rememberRule(s, 'no-ef-cut', { thread: 'purchase' }, NOW);
-    expect(s.memories).toEqual([{ id: 'mem-no-ef-cut-1', type: 'rule', key: 'no-ef-cut', scope: 'personal', status: 'confirmed',
+    expect(s.memories).toEqual([{ id: 'mem-no-ef-cut-1', type: 'rule', key: 'no-ef-cut', scope: 'personal', ownerId: s.memoryOwnerId, status: 'confirmed',
       source: { thread: 'emergency', message: 'm1' }, confirmedAt: NOW, updatedAt: NOW, supersedesId: null, version: 1 }]);
   });
 

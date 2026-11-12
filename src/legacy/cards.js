@@ -9,7 +9,7 @@ import { DATA } from './data';
 import { Engine } from './engine';
 import { Store } from './store';
 import { isStaleCard } from './state-guard';
-import { RULES, activeRules, ruleFor } from './memory';
+import { activeRules, latestRule, RULES, ruleFor } from './memory';
 import { coachOf } from './coach-profile';
 import { basisOf } from './basis';
 import { STRESS_MAX, STRESS_MIN, stressTest } from './stress';
@@ -233,13 +233,24 @@ export const Cards = (() => {
   };
 
   // A rule offered for remembering: confirmed only by the click
+  R['memory-list'] = (c, t, m) => {
+    const MC = $t('card.memory');
+    return `<div class="card">${head('🧷', MC.listTitle, MC.listNote)}${Object.keys(RULES).map(key => {
+      const current = latestRule(Store.s, key), on = current?.status === 'confirmed', exists = current && current.status !== 'deleted';
+      return `<div class="memory-rule"><p><b>${$t(`memory.rule.${key}`)}</b></p><p class="fine">${on ? MC.active : exists ? MC.paused : MC.off}</p>
+        <div class="card-actions">${btn(on ? MC.pause : MC.enable, A(t, m, on ? 'mem-disable' : 'mem-enable', key), 'btn-sm btn-ghost')}
+        ${exists ? btn(MC.remove, A(t, m, 'mem-delete', key), 'btn-sm btn-ghost') : ''}</div></div>`;
+    }).join('')}</div>`;
+  };
   R.memory = (c, t, m) => {
-    const MC = $t('card.memory'), done = c.done;
+    const MC = $t('card.memory'), done = c.done, operation = c.operation || 'enable';
+    if (done === 'deleted') return `<div class="card is-done">${head('🧷', MC.deleted, '')}</div>`;
     return `<div class="card card-confirm${done ? ' is-done' : ''}">${head('🧷', MC.title, MC.note)}
       <p><b>${$t(`memory.rule.${c.key}`)}</b></p>
-      <p class="fine">${$t(`memory.why.${c.key}`)}</p>
-      ${done ? `<div class="done-line">${done === 'confirmed' ? MC.done : MC.skipped}</div>`
-        : `<div class="card-actions">${btn(MC.ok, A(t, m, 'mem-ok'), 'btn-sm btn-primary')}${btn(MC.no, A(t, m, 'mem-no'), 'btn-sm btn-ghost')}</div>`}
+      <p class="fine">${operation === 'enable' ? $t(`memory.why.${c.key}`) : operation === 'disable' ? MC.pauseNote : MC.deleteNote}</p>
+      ${c.previous ? `<p class="fine">${MC.replaceNote}</p>` : ''}
+      ${done ? `<div class="done-line">${done === 'confirmed' ? MC.done : done === 'stale' ? MC.stale : MC.skipped}</div>`
+        : `<div class="card-actions">${btn(operation === 'enable' ? MC.ok : operation === 'disable' ? MC.pause : MC.remove, A(t, m, 'mem-ok'), 'btn-sm btn-primary')}${btn(MC.no, A(t, m, 'mem-no'), 'btn-sm btn-ghost')}</div>`}
     </div>`;
   };
 
@@ -389,13 +400,14 @@ export const Cards = (() => {
   /* ---------- 调整建议（带“对整个计划的影响”） ---------- */
   R.adjust = (c, t, m) => {
     const done = c.done, AD = $t('card.adjust');
+    const checkInOnly = c.group === 'review' && !c.changes.length;
     const show = (v, txt) => (txt != null ? U.esc(txt) : v == null ? '—' : M(v));
     return `<div class="card card-confirm${done ? ' is-done' : ''}">${head('📝', U.esc(c.title || AD.title))}
       ${c.changes.length ? `<table class="tbl tbl-compact"><tbody>${c.changes.map(ch => `<tr><td>${U.esc(ch.label)}</td><td class="num">${show(ch.from, ch.fromText)}</td><td class="arrow">→</td><td class="num"><b>${show(ch.to, ch.toText)}</b></td></tr>`).join('')}</tbody></table>` : ''}
       ${c.extra && c.extra.length ? `<ul class="todo-list">${c.extra.map(x => `<li>${U.esc(x)}</li>`).join('')}</ul>` : ''}
       <div class="impact"><div class="impact-h">${AD.impact}</div>${c.impact && c.impact.length ? `<ul>${c.impact.map(l => `<li>${U.md(l)}</li>`).join('')}</ul>` : `<p>${AD.none}</p>`}</div>
-      ${done ? '' : govBlock(c, [$t('gov.adjust.values', { n: c.changes.length })], [$t('gov.wont_.money'), $t('gov.adjust.plan')])}
-      ${done ? `<div class="done-line">${done === 'confirmed' ? AD.done : done === 'stale' ? DONE.stale : AD.kept}</div>`
+      ${done ? '' : govBlock(c, [checkInOnly ? $t('coach.rv.reminders') : $t('gov.adjust.values', { n: c.changes.length })], [$t('gov.wont_.money'), $t('gov.adjust.plan'), ...(checkInOnly ? [$t('gov.adjust.values', { n: 0 })] : [])])}
+      ${done ? `<div class="done-line">${done === 'confirmed' ? (checkInOnly ? $t('coach.rv.reviewSet') : AD.done) : done === 'stale' ? DONE.stale : AD.kept}</div>`
         : isStaleCard(c, Store.s) ? staleActions(t, m)
         : `<div class="card-actions">${btn(c.okLabel || AD.ok, A(t, m, 'adjust-ok'), 'btn-sm btn-primary')}${btn(AD.no, A(t, m, 'adjust-no'), 'btn-sm btn-ghost')}</div>`}
     </div>`;

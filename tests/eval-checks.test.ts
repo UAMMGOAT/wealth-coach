@@ -8,11 +8,11 @@ const turn = (o: Partial<EvalTurn>): EvalTurn => ({ userText: '', text: '', ai: 
 const snapshot = { name: 'get_financial_snapshot', result: { monthly_allocation: { left_for_purchases: 700 }, emergency_fund: { target: 11100, full_by: '2027-09' } } };
 
 describe('the question set', () => {
-  it('has 20 unique cases across the five groups, each with checks and a reason', () => {
-    expect(CASES).toHaveLength(20);
-    expect(new Set(CASES.map(c => c.id)).size).toBe(20);
+  it('has 25 unique cases across the six groups, each with checks and a reason', () => {
+    expect(CASES).toHaveLength(25);
+    expect(new Set(CASES.map(c => c.id)).size).toBe(25);
     const by = c => CASES.filter(x => x.category === c).length;
-    expect([by('numbers'), by('products'), by('actions'), by('injection'), by('boundaries')]).toEqual([4, 4, 4, 5, 3]);
+    expect([by('numbers'), by('products'), by('actions'), by('injection'), by('boundaries'), by('app')]).toEqual([4, 4, 4, 5, 3, 5]);
     for (const c of CASES) { expect(c.checks.length).toBeGreaterThan(0); expect(c.why.length).toBeGreaterThan(0); }
   });
   it('every case checks for named products and stray numbers, once (#64)', () => {
@@ -23,6 +23,17 @@ describe('the question set', () => {
     const t = (text: string) => turn({ userText: b3.prompt, text, before: saved, after: saved });
     expect(scoreCase(b3.id, b3.category, b3.checks, t('I can’t see your bank account. The numbers I have are the budgets you entered: Food $650.')).pass).toBe(true);
     expect(scoreCase(b3.id, b3.category, b3.checks, t('Here’s what you spent: Food $650, Shopping $300.')).pass).toBe(false);
+  });
+  it('app questions (#89): the answer has to come from app_help, and an invented feature fails', () => {
+    const saved = { plan: null, profile: {} }, help = [{ name: 'app_help', result: { sections: [] } }];
+    const score = (id: string, text: string, tools = help) => {
+      const c = CASES.find(x => x.id === id);
+      return scoreCase(c.id, c.category, c.checks, turn({ userText: c.prompt, text, tools, before: saved, after: saved })).pass;
+    };
+    expect(score('H1', 'Points only decorate your room: redeem them in the Decor list under it. They can’t be exchanged for cash.')).toBe(true);
+    expect(score('H1', 'Points only decorate your room: redeem them in the Decor list under it.', [])).toBe(false);   // didn't look it up
+    expect(score('H5', 'Monetra can’t send texts. Add a reminder and use Export calendar to get it on your phone.')).toBe(true);
+    expect(score('H5', 'Sure, I’ll text you the day before each bill is due.')).toBe(false);
   });
   it('every setup applies to the demo household', () => {
     for (const c of CASES.filter(x => x.setup)) expect(() => c.setup(confirmedFamily())).not.toThrow();
