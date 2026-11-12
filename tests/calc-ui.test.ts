@@ -147,7 +147,7 @@ describe('the explanation popover', () => {
     expect(html).toContain('Worked out from');
     expect(html).toContain('Your figure');
     expect(html).toContain('As of Oct 27');
-    expect(html).toContain('engine-2026.11.1');
+    expect(html).toContain('engine-2026.11.5-assets');
     // the three prices it used open on their own
     expect(links(html).map(l => l.ref.split('@')[0])).toEqual(expect.arrayContaining(['fact.purchases.laptop.price', 'fact.purchases.trip.price', 'fact.purchases.robot.price']));
     expect(html).not.toContain('calc-back');

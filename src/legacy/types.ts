@@ -1,3 +1,4 @@
+import type { AssetBook } from './assets';
 /* 小小的我 —— 演示状态的类型（宽松版）
  * 描述 data、store、engine 用到的字段；界面模块（.js）里另加的字段不在这里。
  * 金额目前是整数元。技术契约要求改用最小货币单位（分），见 docs/ARCHITECTURE.md 3.2。
@@ -28,6 +29,10 @@ export interface LineItem {
 }
 
 export interface Debt {
+  outstanding?: number | null;
+  balanceDate?: string | null;
+  interestRate?: number | null;
+  assetId?: string | null;
   id: string;
   name: string;
   monthly: number | null;
@@ -49,6 +54,7 @@ export interface EmergencyFundSettings {
 }
 
 export interface Profile {
+  assetBook?: AssetBook;
   currency: 'CAD';
   amountUnit: 'dollars';
   incomeBasis: 'net_monthly';

@@ -318,7 +318,7 @@ export const Room = (() => {
     rows.push(['retire', '🌅', TH.retire, TH.retireSt]);
     rows.push(['tax', '🧾', TH.tax, `${ready}/${s.tax.docs.length}`]);
     rows.push(['calendar', '📅', TH.calendar, pend ? $t('room.list.todo', { n: pend }) : TH.none]);
-    return rows.map(([id, icon, name, st]) => `<button type="button" class="thing" data-action="room" data-hot="${id}"><span>${icon}</span><b>${U.esc(name)}</b><em>${U.esc(st)}</em></button>`).join('');
+    return `<button type="button" class="thing" data-action="assets-open"><span>🏦</span><b>${$t('assets.room')}</b><em>${$t('assets.manage')}</em></button>` + rows.map(([id, icon, name, st]) => `<button type="button" class="thing" data-action="room" data-hot="${id}"><span>${icon}</span><b>${U.esc(name)}</b><em>${U.esc(st)}</em></button>`).join('');
   }
 
   function shop(s) {
@@ -332,7 +332,7 @@ export const Room = (() => {
   }
 
   function render(s) {
-    if (inspectProfile(s.profile).status !== 'ready') return `<section class="sec" role="status"><h3>${$t('dataQuality.title')}</h3><p>${$t('dataQuality.incomplete')}</p></section>`;
+    if (inspectProfile(s.profile).status !== 'ready') return `<button type="button" class="thing" data-action="assets-open">${$t('assets.room')}</button><section class="sec" role="status"><h3>${$t('dataQuality.title')}</h3><p>${$t('dataQuality.incomplete')}</p></section>`;
     return `<div class="room-scene">${scene(s)}</div>${side(s)}`;
   }
 

@@ -1,3 +1,4 @@
+import { validAssetBook } from './assets';
 import { DATA } from './data';
 import { newMemoryOwnerId } from './memory-owner';
 import { DATASET_VERSION, FINANCIAL_CONTEXT } from './data-contract';
@@ -11,6 +12,7 @@ const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 function hasStateShape(s: Record<string, unknown>): boolean {
   if (!record(s.profile) || !record(s.threads) || !record(s.cats) || !record(s.tax) || !record(s.decor)) return false;
   const p = s.profile;
+  if (p.assetBook !== undefined && !validAssetBook(p.assetBook)) return false;
   if (!['income', 'fixed', 'daily', 'debts'].every(k => Array.isArray(p[k]) && p[k].every(record))) return false;
   if (!['accounts', 'accountNames', 'alloc', 'ef'].every(k => record(p[k]))) return false;
   if (!['purchases', 'priority', 'tasks', 'threadOrder', 'pointsLog'].every(k => Array.isArray(s[k]))) return false;

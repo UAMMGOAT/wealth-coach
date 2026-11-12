@@ -52,6 +52,7 @@ describe('工具定义', () => {
 
 describe('工具只读：在冻结的状态上跑一遍', () => {
   const inputs: { [N in ToolName]: unknown } = {
+    get_asset_analysis: {},
     get_financial_snapshot: {},
     list_purchases: {},
     compare_purchase_options: { most_urgent: 'laptop' },

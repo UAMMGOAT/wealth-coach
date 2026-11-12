@@ -1,3 +1,4 @@
+import { analyzeAssets } from '../legacy/asset-analysis';
 /* 小小的我 —— 工具在浏览器里怎么执行（定义在 shared/tools.ts）
  * 处理函数拿到的是状态的副本，只读、只算：返回给模型的结果，以及要贴进对话的卡片、选项和要打开的事项。
  * 卡片怎么贴、事项怎么打开，由 agent/index.ts 去做；写入只发生在用户点了卡片以后（coach.js 里的确认处理）。
@@ -283,6 +284,9 @@ function changeView(op) {
 
 /* ---------- 处理函数 ---------- */
 export const handlers: ToolHandlers = {
+  get_asset_analysis(_, { state: s }) {
+    return { result: analyzeAssets(s, ymd(DATA.NOW)) };   // the demo's “today”, same as the snapshot
+  },
   get_financial_snapshot(_, { state: s }) {
     // currentEf, not ef: a saved plan can save less for a few months, and the app shows that timeline
     const p = s.profile, cf = Engine.cashflow(p), a = Engine.allocation(s), e = Engine.currentEf(s);
@@ -309,6 +313,12 @@ export const handlers: ToolHandlers = {
           essentials_per_month: e.necessary, full_by: e.doneMonth, why: e.reasons,
           plan_adjustment: e.adjustment ? { less_per_month: Math.min(e.adjustment.amount, p.alloc.ef), months: e.adjustment.months } : null,
         },
+        // #134 review: totals only; records, holdings and limitations come from get_asset_analysis
+        asset_summary: (({ asOf, worth, available, stale, funding }) => ({
+          as_of: asOf, total_assets: worth.assets, liabilities: worth.liabilities, net_worth: worth.net,
+          available_to_use: available, goal_funding: funding, records_to_revalue: stale.length,
+          details: 'call get_asset_analysis',
+        }))(analyzeAssets(s, ymd(DATA.NOW))),
         accounts: Object.entries(p.accounts).map(([k, amount]) => ({ name: p.accountNames[k], amount })),
         chequing_kept_as_buffer: p.bufferMin,
         income: p.income.map(x => ({ name: x.name, amount: x.amount })),
