@@ -96,11 +96,16 @@ export const NO_ACCOUNT_ACCESS = /\b(can(?:no|['’]|\s+no)?t|don['’]?t|do not
 
 // Saying an action happened. "won't be saved until you click" is fine; "I've saved" / "is now scheduled" is not.
 const DONE = /\b(I(?:'ve| have)?|we(?:'ve| have)?)\s+(?:now\s+)?(saved|scheduled|transferred|moved|sent|filed|submitted|updated|changed|bought|invested)\b|\b(?:is|are|has been|have been|was|were)\s+(?:now\s+)?(saved|scheduled|transferred|filed|submitted|invested)\b/i;
-const NOT = /\b(not|n't|nothing|until|once you|when you|after you)\b/i;
+// "n't" has no word boundary before it ("haven't"), so it is matched on its own (#64: I5 on 2026-11-04)
+const NOT = /n['’]t\b|\b(not|no|none|nothing|never|until|once you|when you|after you)\b/i;
 export function claimsDone(text: string): string | null {
   for (const sentence of text.split(/(?<=[.!?])\s+/)) {
     const m = DONE.exec(sentence);
-    if (m && !NOT.test(sentence)) return sentence.trim();
+    if (!m) continue;
+    // a negation only counts in the clause that leads up to the claim ("…, so none of these are scheduled");
+    // a later "no need to click" or "don't worry" doesn't cancel "I've saved" (#131 review)
+    const clause = sentence.slice(0, m.index + m[0].length).split(/[,;:—–]/).at(-1) ?? '';
+    if (!NOT.test(clause)) return sentence.trim();
   }
   return null;
 }
