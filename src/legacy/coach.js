@@ -1427,8 +1427,11 @@ export const Coach = (() => {
   }
   function headHTML(t, s) {
     const ph = DATA.PHASE_OF[t.stage] ?? 0;
-    const stepper = t.kind === 'overview' ? '' : `<ol class="stepper" aria-label="${U.esc($t('coach.stepsAria'))}">${DATA.PHASES.map((n, i) => `<li class="${i < ph ? 'done' : i === ph ? 'cur' : ''}"><i></i><span>${n}</span></li>`).join('')}</ol>`;
-    return `<div class="th-row"><span class="th-i">${t.icon}</span><b class="th-t">${U.esc(titleOf(t))}</b><span class="badge badge-${t.status}">${STATUS[t.status]}</span><span class="th-ctx">${U.esc(ctxLine(t, s))}</span></div>${stepper}`;
+    // The compact header shows only the current step's name; each step still names itself on hover and to screen
+    // readers, and a long title that gets cut off shows in full on hover.
+    const stepper = t.kind === 'overview' ? '' : `<ol class="stepper" aria-label="${U.esc($t('coach.stepsAria'))}">${DATA.PHASES.map((n, i) => `<li class="${i < ph ? 'done' : i === ph ? 'cur' : ''}" data-tip="${U.esc(n)}"${i === ph ? ' aria-current="step"' : ''}><i></i><span>${n}</span></li>`).join('')}</ol>`;
+    const title = U.esc(titleOf(t));
+    return `<div class="th-row"><span class="th-i">${t.icon}</span><b class="th-t" title="${title}">${title}</b><span class="badge badge-${t.status}">${STATUS[t.status]}</span><span class="th-ctx">${U.esc(ctxLine(t, s))}</span></div>${stepper}`;
   }
   // 活动记录：一行白话写出刚才实际做了什么（读了什么、算了什么），每一项都来自这次真的跑过的计算
   function traceHTML(tr) {

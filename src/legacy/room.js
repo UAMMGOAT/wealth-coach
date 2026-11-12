@@ -134,8 +134,8 @@ export const Room = (() => {
     ${UI.avatarEdit ? editor(u) : ''}
     <p class="room-hint">${$t('room.hint')}</p>
     <div class="mini-sec"><h4>${$t('room.things')}</h4><div class="things">${things(s)}</div></div>
-    <div class="mini-sec"><h4>${$t('room.decor')} <span class="muted">${$t('room.points', { n: s.points })}</span></h4>
-      <div class="shop">${shop(s)}</div>
+    <div class="mini-sec mini-fold"><h4><button type="button" class="mini-toggle" data-action="shop-toggle" aria-expanded="${UI.shopOpen}" aria-controls="decorShop"><span>${$t('room.decor')} <span class="muted">${$t('room.points', { n: s.points })}</span></span><span class="panel-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button></h4>
+      <div class="shop" id="decorShop"${UI.shopOpen ? '' : ' hidden'}>${shop(s)}</div>
       <div class="points-help"><button type="button" class="points-disclosure" data-action="points-rules" aria-expanded="${UI.pointsRules}" aria-controls="pointsRules">${$t('room.rulesQ')} <span aria-hidden="true">${UI.pointsRules ? '⌃' : '⌄'}</span></button>
         ${UI.pointsRules ? `<div id="pointsRules"><ul>${DATA.POINT_RULES.map(([r, n]) => `<li><span>${r}</span><b>+${n}</b></li>`).join('')}</ul>
         <p>${$t('room.rulesNote')}</p></div>` : ''}

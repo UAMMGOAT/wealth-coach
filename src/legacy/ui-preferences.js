@@ -1,6 +1,8 @@
 // Presentation preferences stay separate from financial data and conversation history.
 const KEY = 'monetra-ui-preferences-v1';
 export const PANEL_IDS = ['foryou', 'profile', 'assets', 'alloc', 'checks', 'goals', 'rules', 'tasks', 'six'];
+// Open on a first visit and after "Restore default layout": the numbers, the goals and the tasks. A saved layout always wins.
+export const DEFAULT_EXPANDED = ['profile', 'goals', 'tasks'];
 function read() {
   try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; }
 }
@@ -10,7 +12,7 @@ const list = (value, allowed) => Array.isArray(value) ? [...new Set(value.filter
 export const ViewPrefs = {
   order: [...list(saved.order, PANEL_IDS), ...PANEL_IDS.filter(x => !list(saved.order, PANEL_IDS).includes(x))],
   hidden: list(saved.hidden, PANEL_IDS),
-  expanded: list(saved.expanded, PANEL_IDS),
+  expanded: Array.isArray(saved.expanded) ? list(saved.expanded, PANEL_IDS) : [...DEFAULT_EXPANDED],
   closedTopics: list(saved.closedTopics).filter(x => x !== 'overview'),
   save() { try { localStorage.setItem(KEY, JSON.stringify(this)); } catch { /* Keep preferences for this session. */ } },
   toggle(field, id) {
