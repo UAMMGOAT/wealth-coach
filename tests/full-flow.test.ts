@@ -18,6 +18,8 @@ function setup() {
   const values = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => { values.set(k, v); }, removeItem: (k: string) => values.delete(k) });
   vi.stubGlobal('requestAnimationFrame', () => 0);
+  // Typing animation delays are irrelevant to the persisted workflow assertions.
+  vi.spyOn(U, 'wait').mockResolvedValue(undefined);
   vi.spyOn(App, 'points').mockImplementation(() => true);
   vi.spyOn(App, 'showTab').mockImplementation(() => {});
   Store.init();
@@ -48,6 +50,8 @@ async function onboard() {
   await flush('overview');
   // a guide question comes first once SEG-01 (#27) is in; pick the family guide when it's there
   if (msgs('overview').some(m => m.chips?.some(c => c.act === 'ob_seg'))) await tap('overview', c => c.act === 'ob_seg' && (c.arg as string[]).join() === 'family');
+  // then where the numbers start (#86): keep the sample family
+  if (msgs('overview').some(m => m.chipsDone == null && m.chips?.some(c => c.act === 'ob_start'))) await tap('overview', c => c.act === 'ob_start' && c.arg === 'family');
   const nec = Engine.cashflow(Store.s.profile).necessaryCalc;
   await tap('overview', byLabel($t('coach.ob.aboutCalc', { amt: U.money(nec) })));
   await tap('overview', byLabel(DATA.STABILITY.stable.label));

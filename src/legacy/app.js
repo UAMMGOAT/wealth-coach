@@ -14,7 +14,7 @@ import { AttachmentComposer } from './attachment-composer';
 import { ViewPrefs } from './ui-preferences';
 import { CalcUI } from './calc-ui';
 import { inspectProfile, parseFinancialInput } from './data-contract';
-import { applyAll, draftChanges, draftValue, withAll } from './wishes';
+import { applyAll, draftChanges, draftValue, parseAbout, withAll } from './wishes';
 import { actionVersion, DEMO_OWNER, dispatchAction } from './domain-actions';
 
 // 只在页面里用、不需要保存的界面状态
@@ -306,10 +306,13 @@ export const App = (() => {
       U.toast($t('app.decor.placed', { icon: d.icon, name: d.name }));
     },
     'decor-toggle': el => Store.set(s => { const h = s.decor.hidden, i = h.indexOf(el.dataset.id); if (i < 0) h.push(el.dataset.id); else h.splice(i, 1); }),
+    'memory-manage': () => { Coach.switchTo('overview'); showTab('coach'); Coach.act('overview', 'mem_manage'); },
     cgeb: () => runAction('record_task_event', { event: 'cgeb' }),
     transactions: () => runAction('record_task_event', { event: 'transactions' }),
     payday: () => runAction('record_task_event', { event: 'payday' }),
     'profile-edit': () => { UI.profileEdit = !UI.profileEdit; ViewPrefs.reveal('profile'); render(); },
+    // #86: change where the numbers start; the coach says no once that would replace anything the user confirmed
+    start: () => { Coach.switchTo('overview'); showTab('coach'); Coach.act('overview', 'ob_start_ask'); },
     'wish-edit': () => { UI.wishEdit = !UI.wishEdit; render(); },
     'toggle-done': () => { UI.showDone = !UI.showDone; render(); },
     // COACH-01: open the "My coach" card
@@ -353,13 +356,26 @@ export const App = (() => {
   function setDraft(path, v) {
     if (v === draftValue(S(), path)) delete UI.draft[path];
     else UI.draft[path] = v;
+    // #86: chequing given while the buffer is unknown: draft the same amount as the buffer, as in both samples
+    // (shown in the draft and editable before confirming)
+    if (path === 'accounts.checking' && S().profile.bufferMin == null) {
+      if (v == null) delete UI.draft.bufferMin;
+      else UI.draft.bufferMin = v;
+    }
     render();
   }
   function confirmDraft() {
     const changes = draftChanges(UI.draft);
     if (!changes.length) return;
-    if (inspectProfile(withAll(S(), changes).profile).status !== 'ready') { U.toast($t('dataQuality.required')); return; }
-    const wishes = changes.some(c => c.op !== 'path');
+    // #86: amounts filled in can be saved while others are still blank; a blank never replaces a known amount,
+    // and nothing invalid is saved
+    // #87: "no child" is a real answer, not a missing amount
+    const clears = changes.some(c => c.op === 'path' && c.path !== 'kidAge' && c.to == null && draftValue(S(), String(c.path)) != null);
+    const after = withAll(S(), changes);
+    if (clears || inspectProfile(after.profile).status === 'invalid') { U.toast($t('dataQuality.required')); return; }
+    // #87: a retirement age has to stay later than the user's age
+    if (after.cats.retire?.age != null && after.cats.retire.age <= after.user.age) { U.toast($t('dataQuality.retireAge')); return; }
+    const wishes = changes.some(c => c.op !== 'path' && c.op !== 'user');
     UI.draft = {};
     Store.set(s => applyAll(s, changes));
     U.toast($t('panel.draft.done'));
@@ -397,6 +413,12 @@ export const App = (() => {
         if (Number.isNaN(value) || el.validity.badInput) { el.setCustomValidity($t('dataQuality.invalid')); el.reportValidity(); return; }
         el.setCustomValidity('');
         return setDraft(el.dataset.path, value);
+      }
+      if (el.dataset.change === 'about') {
+        const v = el.validity.badInput ? undefined : parseAbout(el.dataset.path, el.value);
+        if (v === undefined) { el.setCustomValidity($t('panel.editor.aboutInvalid')); el.reportValidity(); return; }
+        el.setCustomValidity('');
+        return setDraft(el.dataset.path, v);
       }
       if (el.dataset.change === 'wish') {
         const v = wishInput(el);

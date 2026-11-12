@@ -138,12 +138,18 @@ export async function handleCoach(method: string, rawBody: string | undefined, c
     }
     const content = cleanReply(res.content);
     const tools = content.flatMap(b => (b.type === 'tool_use' ? [b.name] : []));
-    console.info(`[coach] ${res.model} ${Date.now() - t0}ms in=${res.usage?.input_tokens} out=${res.usage?.output_tokens} stop=${res.stop_reason}${tools.length ? ` tools=${tools.join(',')}` : ''}`);
+    const cacheRead = res.usage?.cache_read_input_tokens, cacheWrite = res.usage?.cache_creation_input_tokens;
+    console.info(`[coach] ${res.model} ${Date.now() - t0}ms in=${res.usage?.input_tokens}${cacheRead ? ` cached=${cacheRead}` : ''} out=${res.usage?.output_tokens} stop=${res.stop_reason}${tools.length ? ` tools=${tools.join(',')}` : ''}`);
     const reply: CoachReply = {
       content,
       stop_reason: res.stop_reason,
       model: res.model,
-      usage: { input_tokens: res.usage?.input_tokens ?? 0, output_tokens: res.usage?.output_tokens ?? 0 },
+      usage: {
+        input_tokens: res.usage?.input_tokens ?? 0, output_tokens: res.usage?.output_tokens ?? 0,
+        // #88: passed on only when the provider reports them
+        ...(cacheRead != null && { cache_read_input_tokens: cacheRead }),
+        ...(cacheWrite != null && { cache_creation_input_tokens: cacheWrite }),
+      },
     };
     if (c.replay === 'record') {
       const r = getRecorder(c);
