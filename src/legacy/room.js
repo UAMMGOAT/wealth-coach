@@ -163,7 +163,7 @@ export const Room = (() => {
     rows.push(['retire', '🌅', TH.retire, TH.retireSt]);
     rows.push(['tax', '🧾', TH.tax, `${ready}/${s.tax.docs.length}`]);
     rows.push(['calendar', '📅', TH.calendar, pend ? $t('room.list.todo', { n: pend }) : TH.none]);
-    return `<button type="button" class="thing" data-action="assets-open"><span>🏦</span><b>${$t('assets.room')}</b><em>${$t('assets.manage')}</em></button>` + rows.map(([id, icon, name, st]) => `<button type="button" class="thing" data-action="room" data-hot="${id}"><span>${icon}</span><b>${U.esc(name)}</b><em>${U.esc(st)}</em></button>`).join('');
+    return `<button type="button" class="thing" data-action="assets-open"><span>🏦</span><b>${$t('assets.room')}</b></button>` + rows.map(([id, icon, name, st]) => `<button type="button" class="thing" data-action="room" data-hot="${id}"><span>${icon}</span><b>${U.esc(name)}</b><em>${U.esc(st)}</em></button>`).join('');
   }
 
   function shop(s) {
