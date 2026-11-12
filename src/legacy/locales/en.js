@@ -169,7 +169,7 @@ export const en = (() => {
 
     /* ---------- Fictional data (data.js) ---------- */
     data: {
-      coach: 'Xiaoman',
+      coach: 'Morgan',
       country: 'Canada',
       kinds: {
         overview: 'Overview', purchase: 'Purchases', emergency: 'Emergency fund', review: 'October review', tax: '2026 taxes',
@@ -197,7 +197,6 @@ export const en = (() => {
         onboard: 'Answer the 4 starter questions', plan: 'Confirm a plan', task: 'Finish a task or reminder',
         review: 'Do a monthly review', taxDoc: 'Check a tax document', info: 'Add a planning detail',
       },
-      hair: { short: 'Short', long: 'Long', bun: 'Bun' },
       cats: {
         tax: { name: 'Taxes',
           need: ['Income types and amounts', 'Province', 'Deductions and credits you can claim', 'How you’ll file'],
@@ -525,7 +524,7 @@ export const en = (() => {
       decor: 'Decor', points: '· Points ⭐ {n}',
       rulesQ: 'How do I earn points?',
       rulesNote: 'Use points to decorate your room. They can’t be exchanged for cash and aren’t tied to how much you invest or earn.',
-      editor: { name: 'Name', nameMax: 14, hair: 'Hair', hairColor: 'Hair colour', top: 'Top', skin: 'Skin' },
+      editor: { name: 'Name', nameMax: 14, look: 'Look', lookAria: 'Look {n} of {total}' },
       list: {
         bought: 'Bought', planned: '{month}', intent: 'Wish',
         ef: 'Emergency fund', edu: 'Education', retire: 'Future me', retireSt: 'RRSP', tax: '2026 taxes',

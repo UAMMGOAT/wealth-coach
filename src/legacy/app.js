@@ -20,7 +20,7 @@ import { actionVersion, DEMO_OWNER, dispatchAction } from './domain-actions';
 
 // 只在页面里用、不需要保存的界面状态
 // draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
-export const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, wishEdit: false, showDone: false, allAreas: false, pointsRules: false, panelCustomize: false, draft: {} };
+export const UI = { avatar: { x: 300, dir: 1, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, wishEdit: false, showDone: false, allAreas: false, pointsRules: false, panelCustomize: false, draft: {} };
 
 export const App = (() => {
   const $ = id => document.getElementById(id);
@@ -297,7 +297,7 @@ export const App = (() => {
       return openRoom(id);
     },
     'avatar-edit': () => { UI.avatarEdit = !UI.avatarEdit; render(); },
-    avatar: el => Store.set(s => { s.user[el.dataset.f] = el.dataset.v; }),
+    avatar: el => { if (el.dataset.f === 'character' && DATA.AVATAR.characters.includes(el.dataset.v)) Store.set(s => { s.user.character = el.dataset.v; }); },
     'decor-buy'(el) {
       const d = DATA.DECOR.find(x => x.id === el.dataset.id), s = S();
       if (!d || s.decor.owned.includes(d.id)) return;

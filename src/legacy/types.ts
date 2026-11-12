@@ -202,7 +202,7 @@ export interface State {
   points: number;
   pointsLog: { at: string; reason: string; delta: number }[];
   awarded: Record<string, boolean>;
-  user: { name: string; age: number; hair: string; hairColor: string; top: string; skin: string };
+  user: { name: string; age: number; character?: string; hair?: string; hairColor?: string; top?: string; skin?: string };
   decor: { owned: string[]; hidden: string[] };
   profile: Profile;
   purchases: Purchase[];

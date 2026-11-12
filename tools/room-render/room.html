@@ -1,0 +1,160 @@
+<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:transparent}canvas{display:block}</style>
+<script type="module">
+// Offline renderer for the Monetra room: one fixed isometric camera, used for the background, the state patches and the character sprites.
+import * as THREE from './lib/three.module.js';
+import { GLTFLoader } from './lib/GLTFLoader.js';
+
+const Q = new URLSearchParams(location.search);
+const MODE = Q.get('mode') || 'room';
+const ON = new Set((Q.get('on') || '').split(',').filter(Boolean));
+const PX = 100;                                   // pixels per world unit
+const W = MODE === 'char' ? 240 : 1200, H = MODE === 'char' ? 300 : 1040;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1); renderer.setClearColor(0x000000, 0);
+renderer.shadowMap.enabled = MODE !== 'char'; renderer.shadowMap.type = THREE.VSMShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const S = 7, WALL = 4.4;
+const cam = new THREE.OrthographicCamera(-W / 2 / PX, W / 2 / PX, H / 2 / PX, -H / 2 / PX, 0.1, 100);
+const DIR = new THREE.Vector3(20, 15.5, 20);
+const aim = MODE === 'char' ? new THREE.Vector3(0, 1.08, 0) : new THREE.Vector3(S / 2 - 0.3, 1.5, S / 2 - 0.3);
+cam.position.copy(aim).add(DIR); cam.lookAt(aim); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+
+scene.add(new THREE.HemisphereLight('#ffffff', '#f3eee6', 2.5));
+const key = new THREE.DirectionalLight('#fff6ea', 1.25);
+key.position.set(9, 13, 5.5); key.target.position.set(3, 0, 3); scene.add(key, key.target);
+key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 7; key.shadow.blurSamples = 16; key.shadow.bias = -0.0006;
+Object.assign(key.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 40 });
+
+const C = { wall: '#F5F2EC', wallShade: '#ECE7DF', floorA: '#DDC6A4', floorB: '#D6BD99', floorC: '#E2CDAE', base: '#E4DDD2',
+  green: '#1F3B36', greenMid: '#2F5D50', sage: '#9DB3A4', wood: '#C9A77C', woodDark: '#A98862', cream: '#F3EAD8', clay: '#C98F78', ink: '#2B3331', pig: '#DDB0A6', paper: '#FBF9F4', screen: '#DCE8E3', grey: '#8D9793' };
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, metalness: 0, ...o });
+function box(w, h, d, c, x, y, z, parent = scene, o) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c, o)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+function cyl(r, h, c, x, y, z, parent = scene, seg = 20) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), mat(c)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+function ball(r, c, x, y, z, parent = scene, s = [1, 1, 1], o) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), mat(c, o)); m.position.set(x, y, z); m.scale.set(...s); m.castShadow = m.receiveShadow = true; parent.add(m); return m; }
+const group = (x, y, z, ry = 0, name) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; g.name = name || ''; scene.add(g); return g; };
+const loader = new GLTFLoader();
+const R90 = Math.PI / 2;
+const META = { size: [W / 2, H / 2] };
+const P2 = (x, y, z) => { const q = new THREE.Vector3(x, y, z).project(cam); return [+(((q.x + 1) / 2) * W / 2).toFixed(1), +(((1 - q.y) / 2) * H / 2).toFixed(1)]; };
+
+if (MODE === 'room') {
+  // ---- shell
+  box(S + 0.3, 0.3, S + 0.3, C.base, S / 2 - 0.15, -0.15, S / 2 - 0.15).castShadow = false;
+  const planks = 14, pw = S / planks;
+  for (let i = 0; i < planks; i++) {
+    let z = 0; const seed = [2.6, 3.4, 1.9, 2.9][i % 4];
+    for (let k = 0; z < S; k++) { const len = Math.min(k === 0 ? seed : 3.1, S - z); const p = box(pw - 0.012, 0.04, len - 0.012, [C.floorA, C.floorB, C.floorC][(i * 2 + k) % 3], i * pw + pw / 2, 0.0, z + len / 2); p.castShadow = false; z += len; }
+  }
+  box(S + 0.3, WALL, 0.3, C.wall, S / 2 - 0.15, WALL / 2, -0.15).castShadow = false;
+  box(0.3, WALL, S, C.wallShade, -0.15, WALL / 2, S / 2).castShadow = false;
+  box(S, 0.22, 0.05, C.base, S / 2, 0.13, 0.025).castShadow = false; box(0.05, 0.22, S, C.base, 0.025, 0.13, S / 2).castShadow = false;
+
+  // ---- KayKit Furniture Bits (CC0); atlas recoloured to light oak at low saturation
+  const atlas = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = 'models/furniturebits_texture.png'; });
+  const cv = document.createElement('canvas'); cv.width = atlas.width; cv.height = atlas.height;
+  const cx = cv.getContext('2d'); cx.drawImage(atlas, 0, 0);
+  { const im = cx.getImageData(0, 0, cv.width, cv.height), d = im.data, col = new THREE.Color(), hsl = {};
+    for (let i = 0; i < d.length; i += 4) {
+      col.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255).getHSL(hsl);
+      const h = hsl.h * 360, wood = h < 42 || h > 335;
+      col.setHSL(wood ? 30 / 360 : hsl.h, wood ? Math.max(0.3, hsl.s * 0.62) : hsl.s * 0.5, Math.min(0.93, wood ? 0.36 + hsl.l * 0.52 : 0.14 + hsl.l * 0.84));
+      d[i] = col.r * 255; d[i + 1] = col.g * 255; d[i + 2] = col.b * 255;
+    }
+    cx.putImageData(im, 0, 0); }
+  const tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
+  async function put(name, x, y, z, ry = 0, s = 1, tint) {
+    const g = (await loader.loadAsync(`models/${name}.gltf`)).scene; g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s);
+    g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material = new THREE.MeshStandardMaterial({ map: tint ? null : tex, color: tint || '#ffffff', roughness: 0.9 }); } });
+    g.name = name; scene.add(g); return g;
+  }
+  await put('table_medium_long', 3.3, 0, 1.08);
+  await put('chair_A_wood', 3.3, 0, 2.25, Math.PI);
+  await put('cabinet_medium', 0.55, 0, 2.45, R90);
+  await put('shelf_B_large', 0.0, 2.25, 2.45, R90);
+  const frame = await put('pictureframe_medium', 0.0, 2.55, 4.75, R90);
+  await put('book_set', 0.55, 1.25, 3.0, R90, 0.9);
+
+  // ---- decor (bought with points)
+  if (ON.has('plant')) await put('cactus_medium_A', 0.6, 1.0, 1.95, 0.4, 0.8);
+  if (ON.has('rug')) await put('rug_rectangle_A', 3.9, 0.02, 4.6, 0, 1, C.sage);
+  if (ON.has('lamp')) await put('lamp_standing', 6.25, 0, 0.75);
+  if (ON.has('painting')) await put('pictureframe_large_A', 1.05, 2.75, 0.0);
+  if (ON.has('lights')) { const cols = ['#F3D9A0', '#E8B9A6', '#BFD3CC', '#F3D9A0', '#E8B9A6', '#BFD3CC', '#F3D9A0', '#E8B9A6', '#BFD3CC', '#F3D9A0', '#E8B9A6'];
+    cols.forEach((c, i) => { const x = 0.55 + i * 0.6, y = 4.0 - Math.abs(Math.sin(i * Math.PI / 2)) * 0.12; const b = ball(0.085, c, x, y, 0.09, scene, [1, 1, 1], { emissive: c, emissiveIntensity: 0.55 }); b.castShadow = false; if (i) { const w = box(0.6, 0.012, 0.012, C.ink, x - 0.3, 4.03, 0.05); w.castShadow = false; } }); }
+  if (ON.has('cat')) { const cat = group(1.75, 0.04, 5.75, 0.9, 'cat'), fur = '#D9B48C', dark = '#C39A70';
+    ball(0.3, fur, 0, 0.3, 0, cat, [0.85, 1, 1.05]); ball(0.2, fur, 0, 0.68, 0.14, cat, [1.05, 0.95, 1]);
+    [-1, 1].forEach(k => { const e = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.13, 4), mat(dark)); e.position.set(k * 0.11, 0.87, 0.13); e.castShadow = true; cat.add(e); ball(0.07, fur, k * 0.12, 0.07, 0.24, cat, [0.8, 0.7, 1.2]); ball(0.022, C.ink, k * 0.075, 0.7, 0.325, cat).castShadow = false; });
+    ball(0.025, '#C98F78', 0, 0.645, 0.345, cat).castShadow = false;
+    const tail = cyl(0.045, 0.5, dark, 0.26, 0.09, -0.2, cat, 8); tail.rotation.set(R90, 0, 0.9); }
+
+  // ---- functional objects
+  const lap = group(3.3, 1.0, 1.05, 0, 'laptop'), fresh = ON.has('laptopNew');
+  box(0.86, 0.04, 0.58, fresh ? '#C9CFCB' : C.grey, 0, 0.02, 0.1, lap);
+  const lid = new THREE.Group(); lid.position.set(0, 0.04, -0.19); lid.rotation.x = -0.28; lap.add(lid);
+  box(0.86, 0.58, 0.035, fresh ? '#C9CFCB' : C.ink, 0, 0.29, 0, lid); box(0.78, 0.5, 0.01, fresh ? '#BFE3D6' : C.screen, 0, 0.29, 0.022, lid, { emissive: fresh ? '#BFE3D6' : '#DCE8E3', emissiveIntensity: fresh ? 0.6 : 0.35 });
+  if (fresh) { box(0.26, 0.26, 0.012, C.greenMid, 0, 0.3, 0.03, lid); box(0.14, 0.035, 0.014, C.paper, 0, 0.3, 0.036, lid); }
+  else { box(0.3, 0.035, 0.012, C.greenMid, -0.18, 0.4, 0.03, lid); box(0.5, 0.035, 0.012, C.sage, -0.08, 0.31, 0.03, lid); box(0.4, 0.035, 0.012, C.sage, -0.13, 0.22, 0.03, lid); }
+  cyl(0.11, 0.2, C.paper, 4.25, 1.1, 1.3);
+  const wb = group(3.3, 2.75, 0.0, 0, 'wishboard');
+  box(2.3, 1.35, 0.07, C.woodDark, 0, 0, 0.035, wb); box(2.14, 1.19, 0.03, C.wood, 0, 0, 0.075, wb);
+  const NOTES = [[-0.68, 0.1, C.cream, -0.06], [0.0, 0.14, '#D7E2DA', 0.05], [0.68, 0.08, '#EBCFC2', -0.03]];
+  NOTES.forEach(([x, y, c, r], i) => { if (!ON.has('note' + i)) return; const n = box(0.56, 0.56, 0.02, c, x, y, 0.1, wb); n.rotation.z = r; ball(0.035, C.green, x, y + 0.23, 0.125, wb).castShadow = false; });
+  const cal = group(5.45, 2.8, 0.0, 0, 'calendar');
+  box(0.86, 1.04, 0.04, C.paper, 0, 0, 0.02, cal); box(0.86, 0.27, 0.045, C.green, 0, 0.385, 0.022, cal);
+  const pig = group(0.27, 2.55, 2.0, R90 * 0.75, 'piggy');
+  ball(0.3, C.pig, 0, 0.26, 0, pig, [1.25, 1, 1]);
+  const sn = cyl(0.09, 0.1, '#CE9C92', 0.37, 0.24, 0, pig); sn.rotation.z = R90;
+  [[-0.2, -0.12], [-0.2, 0.12], [0.2, -0.12], [0.2, 0.12]].forEach(([x, z]) => cyl(0.06, 0.14, '#CE9C92', x, 0.05, z, pig));
+  [[0.18, -0.13], [0.18, 0.13]].forEach(([x, z]) => { const e = box(0.09, 0.1, 0.03, '#CE9C92', x, 0.55, z, pig); e.rotation.z = -0.3; });
+  box(0.16, 0.012, 0.04, C.ink, -0.04, 0.562, 0, pig).castShadow = false;
+  const tax = group(0.27, 2.55, 2.95, R90, 'taxbox');
+  box(0.62, 0.42, 0.4, C.green, 0, 0.21, 0, tax); box(0.3, 0.14, 0.01, C.paper, 0, 0.23, 0.206, tax); box(0.66, 0.07, 0.44, C.greenMid, 0, 0.44, 0, tax);
+  const sc = group(0.5, 0, 5.9, R90, 'suitcase');
+  box(0.85, 1.1, 0.36, C.greenMid, 0, 0.63, 0, sc); box(0.87, 0.06, 0.38, C.green, 0, 0.45, 0, sc); box(0.87, 0.06, 0.38, C.green, 0, 0.85, 0, sc);
+  box(0.34, 0.05, 0.06, C.ink, 0, 1.34, 0, sc); box(0.04, 0.18, 0.05, C.ink, -0.15, 1.26, 0, sc); box(0.04, 0.18, 0.05, C.ink, 0.15, 1.26, 0, sc);
+  [-0.3, 0.3].forEach(x => cyl(0.06, 0.08, C.ink, x, 0.06, 0, sc).rotation.x = R90);
+  if (ON.has('tripBought')) { const tg = box(0.24, 0.16, 0.02, '#E8C98A', 0.2, 0.98, 0.19, sc); tg.rotation.z = 0.25; box(0.3, 0.2, 0.015, C.clay, -0.16, 0.62, 0.19, sc).rotation.z = -0.12; }
+  let dr = null;
+  if (ON.has('kid')) { dr = group(0.0, 2.45, 5.75, R90, 'drawing');
+    box(0.66, 0.52, 0.02, C.paper, 0, 0, 0.012, dr); box(0.26, 0.16, 0.012, C.clay, -0.06, -0.08, 0.03, dr).castShadow = false; ball(0.06, '#E3C16F', 0.18, 0.13, 0.03, dr, [1, 1, 0.2]).castShadow = false; box(0.5, 0.03, 0.012, C.sage, 0, -0.19, 0.03, dr).castShadow = false; }
+
+  // ---- metadata for the interactive layer (coordinates in SVG units = pixels / 2)
+  const hull = pts => { pts = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = [];
+    for (const p of pts) { while (lo.length > 1 && cr(lo.at(-2), lo.at(-1), p) <= 0) lo.pop(); lo.push(p); }
+    for (const p of pts.slice().reverse()) { while (up.length > 1 && cr(up.at(-2), up.at(-1), p) <= 0) up.pop(); up.push(p); }
+    return lo.slice(0, -1).concat(up.slice(0, -1)); };
+  const hullOf = (obj, pad = 0.04) => { obj.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(obj).expandByScalar(pad); const c = []; for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) c.push(P2(x, y, z)); return hull(c).map(p => p.join(',')).join(' '); };
+  META.hot = { laptop: hullOf(lap), calendar: hullOf(cal), ef: hullOf(pig), tax: hullOf(tax), trip: hullOf(sc), retire: hullOf(frame), board: hullOf(wb) };
+  if (dr) META.hot.edu = hullOf(dr);
+  // wall A plane frames: SVG matrix that maps a unit square (x right, y down) onto the wall at (cx, cy) with the given world size
+  const wallA = (x, y, w, h, z = 0.12) => { const o = P2(x - w / 2, y + h / 2, z), ux = P2(x + w / 2, y + h / 2, z), uy = P2(x - w / 2, y - h / 2, z); return [ux[0] - o[0], ux[1] - o[1], uy[0] - o[0], uy[1] - o[1], o[0], o[1]].map(v => +v.toFixed(2)); };
+  META.notes = NOTES.map(([x, y]) => wallA(3.3 + x, 2.75 + y, 0.56, 0.56));
+  META.calFace = wallA(5.45, 2.8 - 0.135, 0.86, 0.77, 0.05);
+  META.calHead = wallA(5.45, 2.8 + 0.385, 0.86, 0.27, 0.06);
+  META.calBadge = P2(5.88, 3.32, 0.06);
+  META.boardLabel = wallA(3.3, 2.75 - 0.46, 1.2, 0.2);
+  META.efLabel = P2(0.3, 3.32, 2.0);
+  META.laptopNote = P2(3.85, 1.75, 1.0);
+  // the avatar walks along one screen-horizontal line on the open floor (x + z = 8.9)
+  const LINE = 8.9, at = x => { x = Math.max(2.2, Math.min(6.3, x)); return P2(x, 0.04, LINE - x); }, near = (x, z) => (x + LINE - z) / 2;
+  META.floorY = at(4)[1];
+  META.spots = { home: at(4.45)[0], laptop: at(near(3.3, 2.25))[0], calendar: at(near(5.45, 0))[0], board: at(near(3.3, 0))[0], ef: at(near(0.27, 2.0))[0], tax: at(near(0.27, 2.95))[0], retire: at(near(0, 4.75))[0], edu: at(near(0, 5.75))[0], trip: at(near(0.5, 5.9))[0], plant: at(near(0.6, 1.95))[0] };
+  renderer.render(scene, cam);
+  document.body.appendChild(renderer.domElement);
+} else {
+  // ---- character sprite sheet: frame 0 idle (towards the viewer), frames 1–8 walk cycle in profile (towards screen right)
+  const g = await loader.loadAsync(`mini/${Q.get('char')}.glb`), o = g.scene;
+  o.traverse(m => { if (m.isMesh) m.frustumCulled = false; });
+  o.scale.setScalar(+Q.get('s') || 2.0); scene.add(o);
+  const mx = new THREE.AnimationMixer(o), clip = n => g.animations.find(x => x.name === n);
+  const sheet = document.createElement('canvas'); sheet.width = W * 9; sheet.height = H; const sx = sheet.getContext('2d');
+  const shot = i => { renderer.render(scene, cam); sx.drawImage(renderer.domElement, i * W, 0); };
+  const idle = mx.clipAction(clip('idle')); idle.play(); mx.setTime(0.2); o.rotation.y = Math.PI / 4 - 0.12; shot(0); idle.stop();
+  const wc = clip('walk'), walk = mx.clipAction(wc); walk.play(); o.rotation.y = Math.PI * 0.25 + 0.75;
+  for (let i = 0; i < 8; i++) { mx.setTime(wc.duration * i / 8); shot(i + 1); }
+  META.frame = [W / 2, H / 2]; META.foot = P2(0, 0, 0); META.walkSeconds = +wc.duration.toFixed(3);
+  document.body.appendChild(sheet);
+}
+window.META = META; document.title = 'done';
+</script>
