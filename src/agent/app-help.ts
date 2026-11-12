@@ -8,7 +8,8 @@
  */
 import { $t } from '../legacy/i18n';
 import { DATA } from '../legacy/data';
-import { activeRules } from '../legacy/memory';
+import { RULES, activeRules, latestRule, type RuleKey } from '../legacy/memory';
+import { startOf } from '../legacy/samples';
 import { coachOf } from '../legacy/coach-profile';
 import { chosenSegments, splitModules } from '../legacy/segments';
 import type { State } from '../legacy/types';
@@ -72,11 +73,13 @@ const SECTIONS: Record<HelpTopic, (s: State) => Omit<HelpSection, 'topic'>> = {
     },
   }),
 
-  profile: () => ({
+  profile: s => ({
     title: 'Your financial profile (and other things called a profile)',
     where: `${q('panel.profile.title')}, right-hand panel`,
     how: [
       `${q('panel.profile.edit')}: income (monthly, after tax), fixed bills, everyday spending, debt payments, account balances and the chequing buffer; a blank amount stays unknown. ${PREVIEWED} The coach then rechecks the whole plan.`,
+      `${q('panel.editor.about.title')} (top of the editor): age, household, the child’s age (blank: no child, no education goal), who relies on the income, how steady it is. These set the retirement and education years and the suggested emergency fund.`,
+      `${q('panel.start.label', { name: $t(`panel.start.name.${startOf(s)}`) })} · ${q('panel.start.change')}, under the amounts: a sample, or ${q('coach.start.pick.blank')} asked one at a time (a skipped one stays unknown). Change works only during the opening questions, before any number changes; later, ${q('app.reset')} starts over.`,
       `${q('panel.profile.import')}: a CSV with type, item and monthly amount. Each value is shown next to the current one, and only the ones the user picks are used.`,
       `${q('payday.open')}: record the day a salary arrived and how the user means to split it. No money moves and no balance changes.`,
       `${q('cgeb.open')}: check a CRA notice for the Canada Groceries and Essentials Benefit against the app’s estimate, and record a deposit that arrived.`,
@@ -183,10 +186,14 @@ const SECTIONS: Record<HelpTopic, (s: State) => Omit<HelpSection, 'topic'>> = {
       where: `${q('panel.rules.title')}, right-hand panel → ${q('panel.rules.edit')}`,
       how: [
         `When money is short: ${quoted(Object.values(P.tradeoff as Record<string, string>))}. Explanations: ${quoted(Object.values(P.depth as Record<string, string>))}.`,
-        `${P.rulesQ}: ${quoted(Object.values($t('memory.rule') as Record<string, string>))}. Each is turned on or off there, or kept when the user confirms one a topic offers.`,
+        `${P.rulesQ}: ${quoted(Object.values($t('memory.rule') as Record<string, string>))}. Turning one on or off there, or keeping one a topic offers, shows a confirmation card first.`,
+        `${q('card.memory.manage')} in ${q('panel.profile.title')}: pause one (it stops filtering options; it can be turned back on) or delete it (the AI coach also forgets earlier conversations in every topic, though the chat stays; old cards can’t restore it).`,
         'These change what the coach suggests first and how much it explains, not the numbers. The AI coach can’t change them.',
       ],
-      now: { when_money_is_short: P.tradeoff[c.tradeoff ?? 'none'], explanations: P.depth[c.depth], rules_on: activeRules(s).map(m => $t(`memory.rule.${m.key}`)) },
+      now: {
+        when_money_is_short: P.tradeoff[c.tradeoff ?? 'none'], explanations: P.depth[c.depth], rules_on: activeRules(s).map(m => $t(`memory.rule.${m.key}`)),
+        rules_paused: (Object.keys(RULES) as RuleKey[]).filter(k => latestRule(s, k)?.status === 'disabled').map(k => $t(`memory.rule.${k}`)),
+      },
     };
   },
 
@@ -194,7 +201,7 @@ const SECTIONS: Record<HelpTopic, (s: State) => Omit<HelpSection, 'topic'>> = {
     title: 'Your data and this demo',
     where: 'the top bar',
     how: [
-      'A demo with fictional data in Canadian dollars; “today” is fixed.',
+      'A demo in Canadian dollars, starting from sample numbers or the user’s own; “today” is fixed.',
       `Progress is saved only in this browser: no accounts, logins or syncing. ${q('app.reset')} (top right) clears everything.`,
       'Nothing is connected to a bank, a brokerage or CRA.',
       'The top bar shows whether the AI coach or the rule-based coach is on; buttons and cards always follow fixed rules.',
