@@ -20,7 +20,7 @@ import { actionVersion, DEMO_OWNER, dispatchAction } from './domain-actions';
 
 // 只在页面里用、不需要保存的界面状态
 // draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
-export const UI = { avatar: { x: 300, dir: 1, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, wishEdit: false, showDone: false, allAreas: false, pointsRules: false, panelCustomize: false, draft: {} };
+export const UI = { avatar: { x: 300, dir: 1, walking: false, bubble: null }, mtab: 'coach', side: 'plan', avatarEdit: false, profileEdit: false, wishEdit: false, showDone: false, allAreas: false, pointsRules: false, panelCustomize: false, draft: {} };
 
 export const App = (() => {
   const $ = id => document.getElementById(id);
@@ -34,11 +34,18 @@ export const App = (() => {
     AttachmentComposer.render(s.active);
     $('pointsVal').textContent = s.points;
     $('layout').dataset.mtab = UI.mtab;
-    document.querySelectorAll('#mobileTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === UI.mtab));
+    $('layout').dataset.side = UI.side;
+    document.querySelectorAll('#mobileTabs button').forEach(b => {
+      b.classList.toggle('on', b.dataset.tab === UI.mtab);
+      b.classList.toggle('side-on', b.dataset.tab === UI.side);
+    });
   }
+  // A phone shows one of the three sections (mtab). A medium screen keeps the conversation and shows the room or
+  // the plan beside it (side), so going back to the coach leaves the side panel as it was.
   function showTab(tab) {
     if (UI.mtab === tab) return;
     UI.mtab = tab;
+    if (tab !== 'coach') UI.side = tab;
     render();
   }
 
