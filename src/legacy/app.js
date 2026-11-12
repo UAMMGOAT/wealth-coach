@@ -12,7 +12,7 @@ import { Room } from './room';
 import { Coach } from './coach';
 import { Panel } from './panel';
 import { AttachmentComposer } from './attachment-composer';
-import { ViewPrefs } from './ui-preferences';
+import { ViewPrefs, DEFAULT_EXPANDED } from './ui-preferences';
 import { CalcUI } from './calc-ui';
 import { inspectProfile, parseFinancialInput } from './data-contract';
 import { applyAll, draftChanges, draftValue, parseAbout, withAll } from './wishes';
@@ -20,7 +20,7 @@ import { actionVersion, DEMO_OWNER, dispatchAction } from './domain-actions';
 
 // 只在页面里用、不需要保存的界面状态
 // draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
-export const UI = { avatar: { x: 300, dir: 1, walking: false, bubble: null }, mtab: 'coach', side: 'plan', avatarEdit: false, profileEdit: false, wishEdit: false, showDone: false, allAreas: false, pointsRules: false, panelCustomize: false, draft: {} };
+export const UI = { avatar: { x: 300, dir: 1, walking: false, bubble: null }, mtab: 'coach', side: 'plan', avatarEdit: false, profileEdit: false, wishEdit: false, showDone: false, allAreas: false, pointsRules: false, shopOpen: false, panelCustomize: false, draft: {} };
 
 export const App = (() => {
   const $ = id => document.getElementById(id);
@@ -281,11 +281,12 @@ export const App = (() => {
     'attachment-pick': () => AttachmentComposer.pick(),
     'attachment-remove': el => AttachmentComposer.remove(el.dataset.id),
     'points-rules': () => { UI.pointsRules = !UI.pointsRules; render(); },
+    'shop-toggle': () => { UI.shopOpen = !UI.shopOpen; render(); },
     'panel-customize': () => { UI.panelCustomize = !UI.panelCustomize; render(); },
     'panel-toggle': el => { ViewPrefs.toggle('expanded', el.dataset.id); render(); },
     'panel-visible': el => { ViewPrefs.toggle('hidden', el.dataset.id); render(); },
     'panel-move': el => { ViewPrefs.move(el.dataset.id, Number(el.dataset.direction)); render(); },
-    'panel-reset': () => { ViewPrefs.order = [...Panel.ids]; ViewPrefs.hidden = []; ViewPrefs.expanded = []; ViewPrefs.save(); render(); },
+    'panel-reset': () => { ViewPrefs.order = [...Panel.ids]; ViewPrefs.hidden = []; ViewPrefs.expanded = [...DEFAULT_EXPANDED]; ViewPrefs.save(); render(); },
     'close-thread': el => Coach.closeTopic(el.dataset.id),
     thread: el => Coach.switchTo(el.dataset.id),
     'new-thread': () => { Coach.open('overview'); Coach.act('overview', 'hub'); },
