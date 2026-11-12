@@ -115,7 +115,8 @@ it('gives the agent document facts on upload and follow-up while leaving the pro
   expect(await Agent.ask('overview', 'What should I review?')).toBe(true);
   expect(Store.s.profile).toEqual(before);
   const sent = JSON.parse(fetch.mock.calls.at(-1)[1].body);
-  expect(sent.messages.flatMap(m => m.content).some(b => b.type === 'text' && b.text === attachmentContext([report]))).toBe(true);
+  // the follow-up sees the document once, from the history of the turn it was attached to (#133 review)
+  expect(sent.messages.flatMap(m => m.content).filter(b => b.type === 'text' && b.text === attachmentContext([report]))).toHaveLength(1);
   expect(Store.s.threads.overview.messages.some(m => m.card?.type === 'attachment-analysis')).toBe(true);
   expect(Store.s.threads.overview.messages.some(m => m.ai && m.text.includes('CAD 82.50'))).toBe(true);
   expect(JSON.stringify(Store.s)).not.toMatch(/base64|data:image/);

@@ -71,6 +71,10 @@ const change = z.object({
 });
 const changes = z.array(change).min(1).max(5);
 
+// #89: what app_help can explain about the app itself (src/agent/app-help.ts)
+export const HELP_TOPICS = ['room', 'points', 'profile', 'budget', 'wishes', 'tasks', 'numbers', 'topics', 'planning', 'taxes', 'coach', 'data'] as const;
+export type HelpTopic = (typeof HELP_TOPICS)[number];
+
 export const TOOLS = {
   get_asset_analysis: tool({
     level: 'auto',
@@ -133,6 +137,21 @@ export const TOOLS = {
     description: 'Attach 2–5 tappable answers to the question in your reply. Ask one question at a time, then end your '
       + 'turn; the user’s pick comes back as their next message.',
     input: z.object({ options: z.array(z.string().min(1).max(40)).min(2).max(5) }),
+  }),
+  app_help: tool({
+    level: 'auto',
+    description: 'How to use Monetra itself: what each feature does, where it is on the page, the steps, and what the app '
+      + 'can’t do. Call it before answering any question about the app: where to find or change something, what a button, '
+      + 'the room or points are for, or whether the app can do something. Pass the topic that fits, or leave it out to get all of them.',
+    input: z.object({
+      topic: z.enum(HELP_TOPICS).optional().describe(
+        'room (the avatar and the things to tap in it), points (earning them, decor), profile (your numbers, the avatar, '
+        + 'starting over), budget (the monthly split and spending budgets), wishes (adding, changing or removing purchase '
+        + 'wishes and goals), tasks (tasks, reminders, calendar export), numbers (how a number is worked out), topics (the '
+        + 'chat and its topic tabs), planning (the six planning areas and the guide), taxes, coach (My coach settings and '
+        + 'rules), data (where progress is saved, resetting, AI or rule-based coach)',
+      ),
+    }),
   }),
 };
 

@@ -8,7 +8,7 @@
 `npm install`，然后 `npm run dev`，用浏览器打开 <http://127.0.0.1:5173>。冻结的旧版 demo 在 [wealth-coach-demo](https://github.com/UAMMGOAT/wealth-coach-demo) 仓库。
 
 - 进度（对话、计划、提醒、积分）保存在浏览器的 localStorage 里，刷新后能接着聊。
-- 右上角「Reset demo」会清空所有进度，回到开场。
+- 右上角「Reset demo」会清空所有进度，回到开场；开场可以重新选示例家庭、Sam 的样例，或者从空白开始填自己的数字（#86）。
 - 演示里的“今天”固定为 2026 年 10 月 27 日（和讨论稿同日），方案从 2026 年 11 月开始排。
 
 ## 语言 / Language
@@ -32,7 +32,7 @@
 
 引号里是界面上的英文按钮和说法。
 
-1. **开场 4 问**（Overview）：依次选「About $3,700 (from the sample bills)」「Very stable (fixed salary)」「Kids or parents rely on me」，再确认备用金按几个月算（建议 4 个月，演示选「Start with 3 months」），直接看到备用金缺口：目标 $11,100，还差 $5,100，预计 2027 年 9 月补齐。不出综合评分。+20 积分。
+1. **开场 4 问**（Overview）：先选引导「A family with kids」，再选从哪套数字开始「👨‍👩‍👧 The sample family」，然后依次选「About $3,700 (from the sample bills)」「Very stable (fixed salary)」「Kids or parents rely on me」，再确认备用金按几个月算（建议 4 个月，演示选「Start with 3 months」），直接看到备用金缺口：目标 $11,100，还差 $5,100，预计 2027 年 9 月补齐。不出综合评分。+20 积分。
 2. **多项购买**：点「Can I afford a laptop, a trip and a robot vacuum together?」。教练把三项放进同一份清单：单看每项都买得起，但三项共用同一笔钱，到 2027 年 4 月能用来买东西的约 $4,200，三项合计 $4,800，差 $600。
 3. **补问 → 方案对比**：选「💻 New laptop is most urgent」，教练比较 4 种方案：
    - A All on time：原预算到 2027 年 4 月差 $600，做不到，不能选（不会动备用金去补）

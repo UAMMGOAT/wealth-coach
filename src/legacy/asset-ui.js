@@ -128,8 +128,7 @@ async function submit(e) {
     Coach.recheckSoon({ reason: L('saved') });
     U.toast(L(Store.saveOk ? 'saved' : 'savedLocal'));
     listView();
-    await Coach.post('overview', { role: 'note', text: L('autoSummary') });
-    if (Agent.enabled()) await Agent.ask('overview', L('analysisPrompt'));
+    // #134 review: saving doesn't call the model; "Discuss with coach" does
   } catch (err) {
     const error = dialog.querySelector('#assetError');
     if (error) { error.textContent = L(`errors.${['conflict', 'invalid', 'futureDate', 'dateRequired', 'core', 'physicalFunding', 'locked', 'lockedGic', 'overallocated'].includes(err.message) ? err.message : 'invalid'}`); error.focus(); }
@@ -194,7 +193,6 @@ export const AssetsUI = {
     }
     if (action === 'asset-archive') {
       Store.set(s => archiveAsset(s, id)); showArchive = true; Coach.recheckSoon({ reason: L('saved') }); listView();
-      if (Agent.enabled()) void Agent.ask('overview', L('analysisPrompt'));
     }
     if (action === 'assets-analyze') open();
     if (action === 'assets-discuss') void discuss();

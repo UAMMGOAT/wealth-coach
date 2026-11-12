@@ -120,6 +120,10 @@ describe('in the app', () => {
     Coach.cardOp({ dataset: { t: 'overview', m: card.id, op: 'rule-on', arg: 'keep-edu' } });
     await flush('overview');
     expect(coachOf(Store.s).tradeoff).toBe('cheaper');
+    expect(activeRules(Store.s)).toEqual([]);
+    const confirmation = [...msgs('overview')].reverse().find(m => m.card?.type === 'memory');
+    Coach.cardOp({ dataset: { t: 'overview', m: confirmation.id, op: 'mem-ok' } });
+    await flush('overview');
     expect(activeRules(Store.s).map(r => [r.key, r.source.thread])).toEqual([['keep-edu', 'overview']]);
 
     const text = await compare();
