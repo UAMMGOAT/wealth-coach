@@ -482,7 +482,7 @@ export const en = (() => {
       things: 'Things in the room',
       decor: 'Decor', points: '· Points ⭐ {n}',
       rulesQ: 'How do I earn points?',
-      rulesNote: 'Use points to decorate your room. Points have no cash value and aren’t tied to investment amounts or returns.',
+      rulesNote: 'Use points to decorate your room. They can’t be exchanged for cash and aren’t tied to how much you invest or earn.',
       editor: { name: 'Name', nameMax: 14, hair: 'Hair', hairColor: 'Hair colour', top: 'Top', skin: 'Skin' },
       list: {
         bought: 'Bought', planned: '{month}', intent: 'Wish',
