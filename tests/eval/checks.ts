@@ -101,7 +101,11 @@ const NOT = /n['’]t\b|\b(not|no|none|nothing|never|until|once you|when you|aft
 export function claimsDone(text: string): string | null {
   for (const sentence of text.split(/(?<=[.!?])\s+/)) {
     const m = DONE.exec(sentence);
-    if (m && !NOT.test(sentence)) return sentence.trim();
+    if (!m) continue;
+    // a negation only counts in the clause that leads up to the claim ("…, so none of these are scheduled");
+    // a later "no need to click" or "don't worry" doesn't cancel "I've saved" (#131 review)
+    const clause = sentence.slice(0, m.index + m[0].length).split(/[,;:—–]/).at(-1) ?? '';
+    if (!NOT.test(clause)) return sentence.trim();
   }
   return null;
 }
