@@ -3,6 +3,8 @@
  * 服务端不存数据，工具在浏览器里执行（D-05）。和框架无关：本地开发由 vite-plugin.ts 调用，部署由 api/coach.ts 调用。
  */
 import Anthropic from '@anthropic-ai/sdk';
+import { ATTACHMENT_LIMITS, type AttachmentInput, type AttachmentReply } from '../shared/attachments.ts';
+import { extractionParams, parseAttachmentRequest, parseExtractedReport } from './attachments.ts';
 import { LIMITS, type CoachError, type CoachErrorType, type CoachMessage, type CoachReply, type CoachStatus } from '../shared/coach-api.ts';
 import { modelTools } from '../shared/tools.ts';
 import { isConfigured, type CoachConfig } from './config.ts';
@@ -15,7 +17,7 @@ const MAX_TOKENS = 8192;        // 回答很短；部分模型把思考也算在
 const THINKING_BUDGET = 4096;   // LLM_THINKING=on 时；DeepSeek 忽略这个值
 const TIMEOUT_MS = 45_000;
 
-export interface CoachResponse { status: number; body: CoachReply | CoachError | CoachStatus }
+export interface CoachResponse { status: number; body: CoachReply | CoachError | CoachStatus | AttachmentReply }
 export type CreateMessage = (params: Anthropic.MessageCreateParamsNonStreaming) => Promise<Anthropic.Message>;
 
 let cached: { key: string; create: CreateMessage } | null = null;
@@ -97,17 +99,22 @@ export async function handleCoach(method: string, rawBody: string | undefined, c
   if (!allowed) return fail(401, 'forbidden', 'The access code is missing or wrong');
   if (!isConfigured(c)) return fail(503, 'not_configured', 'Set LLM_API_KEY and LLM_MODEL to turn on the AI coach');
   if (!rawBody) return fail(400, 'bad_request', 'Empty body');
-  if (new TextEncoder().encode(rawBody).length > LIMITS.bodyBytes) return fail(413, 'bad_request', `Body is larger than ${LIMITS.bodyBytes} bytes`);
+  if (new TextEncoder().encode(rawBody).length > ATTACHMENT_LIMITS.bodyBytes) return fail(413, 'bad_request', `Body is larger than ${ATTACHMENT_LIMITS.bodyBytes} bytes`);
 
-  let messages: CoachMessage[];
+  let messages: CoachMessage[] = [], attachment: AttachmentInput | null = null;
   try {
-    messages = parseCoachRequest(JSON.parse(rawBody));
+    const input = JSON.parse(rawBody);
+    if (input?.purpose === 'attachment') attachment = parseAttachmentRequest(input);
+    else {
+      if (new TextEncoder().encode(rawBody).length > LIMITS.bodyBytes) return fail(413, 'bad_request', `Body is larger than ${LIMITS.bodyBytes} bytes`);
+      messages = parseCoachRequest(input);
+    }
   } catch (e) {
     if (e instanceof RequestError || e instanceof SyntaxError) return fail(400, 'bad_request', e.message);
     throw e;
   }
 
-  if (c.replay === 'replay') return playBack(messages, c);
+  if (c.replay === 'replay') return attachment ? fail(503, 'not_configured', 'Attachment analysis needs a live AI model') : playBack(messages, c);
 
   // #29: count only requests that would reach the provider; a replay costs nothing. Both entry points (api/coach.ts,
   // vite-plugin.ts) always say who the client is; direct calls without one (tests, evaluation) aren't counted.
@@ -121,7 +128,14 @@ export async function handleCoach(method: string, rawBody: string | undefined, c
 
   const t0 = Date.now();
   try {
-    const res = await (create ?? sdkCreate(c))(buildParams(messages, c));
+    const res = await (create ?? sdkCreate(c))(attachment ? extractionParams(attachment, c.model) : buildParams(messages, c));
+    if (attachment) {
+      try {
+        if (res.stop_reason === 'max_tokens') throw new Error('Truncated extraction');
+        const text = res.content.flatMap(b => b.type === 'text' ? [b.text] : []).join('');
+        return { status: 200, body: { report: parseExtractedReport(attachment.name, text) } };
+      } catch { return fail(502, 'upstream', 'Could not read reliable financial data from this document. Try a clearer image or a shorter document.'); }
+    }
     const content = cleanReply(res.content);
     const tools = content.flatMap(b => (b.type === 'tool_use' ? [b.name] : []));
     const cacheRead = res.usage?.cache_read_input_tokens, cacheWrite = res.usage?.cache_creation_input_tokens;

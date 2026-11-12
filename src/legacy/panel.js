@@ -1,6 +1,7 @@
 /* 小小的我 · Demo —— 右栏：当前计划与任务 */
 'use strict';
 
+import { ViewPrefs, PANEL_IDS } from './ui-preferences';
 import { $t } from './i18n';
 import { U } from './util';
 import { DATA } from './data';
@@ -11,7 +12,6 @@ import { UI } from './app';
 import { CalcUI } from './calc-ui';
 import { refMaker } from './calc-ref';
 import { inspectCashflow, inspectProfile, inspectFinancialData } from './data-contract';
-import { pendingFacts } from './doc-import';
 import { chosenSegments, splitModules } from './segments';
 import { CGEB, cgebEstimate } from './benefits';
 import { activeRules } from './memory';
@@ -31,13 +31,11 @@ export const Panel = (() => {
     // #86: income, spending and surplus show once they're known, even while a balance is still blank
     const cf = inspectCashflow(p).status === 'ready' ? Engine.cashflow(p) : { income: null, spend: null, free: null, fixed: null, daily: null, debt: null };
     const a = p.accounts, N = p.accountNames, PR = $t('panel.profile');
-    const waiting = pendingFacts(s).length;   // DOC-01: read from a file, not confirmed, so not in any number below
     const mk = live && ready ? refMaker(s) : () => null;
     const amt = (v, key) => CalcUI.money(v, mk(key));
     const acct = k => (live ? CalcUI.fact(s, `profile.accounts.${k}`, a[k]) : M(a[k]));
     return `<section class="sec" data-k="sec-profile">
-      <div class="sec-h"><h3>${PR.title}</h3><div class="sec-acts"><button type="button" class="link" data-action="payday">${$t('payday.open')}</button><button type="button" class="link" data-action="cgeb">${$t('cgeb.open')}</button><button type="button" class="link" data-action="import">${PR.import}</button><button type="button" class="link" data-action="profile-edit">${UI.profileEdit ? PR.done : PR.edit}</button></div></div>
-      ${waiting ? `<button type="button" class="link small imp-waiting" data-action="open" data-kind="overview">${PR.waiting({ n: waiting })}</button>` : ''}
+      <div class="sec-h"><h3>${PR.title}</h3><div class="sec-acts"><button type="button" class="link" data-action="payday">${$t('payday.open')}</button><button type="button" class="link" data-action="cgeb">${$t('cgeb.open')}</button><button type="button" class="link" data-action="profile-edit">${UI.profileEdit ? PR.done : PR.edit}</button></div></div>
       <div class="tiles">
         <div class="tile"><span>${PR.income}</span><b>${amt(cf.income, 'cf.income')}</b></div>
         <div class="tile"><span>${PR.spend}</span><b>${amt(cf.spend, 'cf.spend')}</b></div>
@@ -311,17 +309,26 @@ export const Panel = (() => {
   }
 
   function render(s) {
-    const changes = draftChanges(UI.draft);
-    const preview = changes.length ? withAll(s, changes) : s;
-    if (inspectFinancialData(preview).status !== 'ready') {
-      return (changes.length ? draftBar(s, changes) : '') + profile(preview) +
-        `<section class="sec" role="status"><h3>${$t('dataQuality.title')}</h3><p>${$t('dataQuality.incomplete')}</p></section>` + tasks(s) + foot();
-    }
-    if (!changes.length) return forYou(s) + profile(s, true) + alloc(s, true) + checks(s) + goals(s) + rules(s) + tasks(s) + six(s) + foot();
-    // 有未确认的改动时，画像、分配、检查和目标都显示预览（副本），任务仍是真实状态
-    const v = preview;
-    return draftBar(s, changes) + profile(v) + alloc(v) + checks(v) + goals(v) + tasks(s) + six(s) + foot();
+    const changes = draftChanges(UI.draft), v = changes.length ? withAll(s, changes) : s;
+    const ready = inspectFinancialData(v).status === 'ready', P = $t('panel.layout');
+    const modules = {
+      foryou: () => ready ? forYou(s) : '', profile: () => profile(v, !changes.length && ready),
+      alloc: () => ready ? alloc(v, !changes.length) : '', checks: () => ready ? checks(v) : '',
+      goals: () => ready ? goals(v) : '', rules: () => ready ? rules(s) : '',
+      tasks: () => tasks(s), six: () => ready ? six(s) : '',
+    };
+    const names = { foryou: $t('panel.forYou.title'), profile: $t('panel.profile.title'), alloc: $t('panel.alloc.title'), checks: $t('panel.checks.title'), goals: $t('panel.goals.title'), rules: $t('panel.rules.title'), tasks: $t('panel.tasks.title'), six: $t('card.six.title') };
+    const customize = `<div class="panel-toolbar"><button type="button" class="link" data-action="panel-customize" aria-expanded="${UI.panelCustomize}">${UI.panelCustomize ? P.done : P.customize}</button></div>` + (UI.panelCustomize ? `<section class="panel-settings" aria-label="${P.customize}"><p class="fine">${P.hint}</p>${ViewPrefs.order.map((id, i) => `<div class="panel-setting" data-k="setting-${id}"><label><input type="checkbox" data-action="panel-visible" data-id="${id}"${ViewPrefs.hidden.includes(id) ? '' : ' checked'}> ${names[id]}</label><div><button type="button" class="icon-btn" data-action="panel-move" data-id="${id}" data-direction="-1" aria-label="${U.esc(P.up({ title: names[id] }))}"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" class="icon-btn" data-action="panel-move" data-id="${id}" data-direction="1" aria-label="${U.esc(P.down({ title: names[id] }))}"${i === ViewPrefs.order.length - 1 ? ' disabled' : ''}>↓</button></div></div>`).join('')}<button type="button" class="link small" data-action="panel-reset">${P.reset}</button></section>` : '');
+    const banners = ViewPrefs.order.map(id => {
+      const editing = id === 'profile' && UI.profileEdit || id === 'goals' && UI.wishEdit;
+      if (ViewPrefs.hidden.includes(id) && !editing) return '';
+      const html = modules[id]();
+      if (!html) return '';
+      const expanded = ViewPrefs.expanded.includes(id) || editing;
+      return `<section class="panel-banner${expanded ? ' expanded' : ''}" data-k="banner-${id}"><button type="button" class="panel-banner-title" data-action="panel-toggle" data-id="${id}" aria-expanded="${expanded}" aria-controls="panel-body-${id}"><span>${names[id]}</span><span class="panel-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button><div class="panel-banner-body" id="panel-body-${id}"${expanded ? '' : ' hidden'}>${html}</div></section>`;
+    }).join('');
+    return customize + (changes.length ? draftBar(s, changes) : '') + (!ready ? `<p class="fine" role="status">${$t('dataQuality.incomplete')}</p>` : '') + banners + (!banners ? `<p class="empty">${P.empty}</p>` : '') + `<details class="panel-about"><summary>${P.about}</summary>${foot()}</details>`;
   }
 
-  return { render };
+  return { render, ids: PANEL_IDS };
 })();

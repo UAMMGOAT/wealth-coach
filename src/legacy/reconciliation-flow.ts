@@ -17,13 +17,8 @@ export function makeReconciliationFlow({ post }: { post: Post }) {
       return post(t.id, { card: { type: 'transactions', batch: batch.id } });
     } catch { return post(t.id, { text: $t('transactions.invalid') }); }
   }
-  function pick(t: Thread) {
-    const input = document.createElement('input'); input.type = 'file'; input.accept = '.csv,text/csv';
-    input.onchange = async () => { const f = input.files?.[0]; if (f && f.size <= 200_000) start(t, f.name, await f.text()); else if (f) post(t.id, { text: $t('transactions.invalid') }); };
-    input.click();
-  }
   function op(t: Thread, m: Message, op: string) {
-    if (op === 'tx-pick') return pick(t);
+    if (op === 'tx-pick') return;
     if (op === 'tx-sample') {
       const quote = (s: string) => `"${s.replaceAll('"', '""')}"`;
       // A visibly fictional statement can include current task IDs to demonstrate the proposed link.
@@ -45,11 +40,11 @@ export function renderTransactions(c: Message['card'], action: (op: string) => s
   const X = $t('transactions'), b: TransactionBatch = getBatch(String(c.batch));
   const btn = (label: string, op: string) => `<button type="button" class="btn btn-sm" ${action(op)}>${label}</button>`;
   const header = `<div class="card card-wide"><div class="card-h"><span class="card-i">🧾</span><b>${X.title}</b></div><p>${X.intro}</p>`;
-  if (!b) return `${header}<p>${X.format}</p>${btn(X.pick, 'tx-pick')}${btn(X.sample, 'tx-sample')}</div>`;
+  if (!b) return `${header}${btn(X.sample, 'tx-sample')}</div>`;
   const status = (s: string) => X[s];
   return `${header}<p>${U.esc(b.file)} · ${X.source}</p><p>${X.scope}</p>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>${X.date}</th><th>${X.description}</th><th>${X.amount}</th><th>${X.category}</th></tr></thead><tbody>${b.transactions.map(t => `<tr><td>${U.esc(t.date)}</td><td>${U.esc(t.description)}<small>${$t('transactions.row', { n: t.row })}${t.flagged ? ` · ${X.flagged}` : ''}</small></td><td>${U.money(t.amount)}</td><td>${U.esc(X.categories[t.category])}${t.category === 'unknown' ? ` · ${X.pending} · ${X.checkOn} ${new Date(new Date(b.at).getTime() + 3 * 864e5).toLocaleDateString('en-CA')}` : ''}</td></tr>`).join('')}</tbody></table></div>
     <h5>${X.steps}</h5>${b.matches.length ? `<ul>${b.matches.map(m => `<li>${U.esc(m.title)}: <b>${status(m.status)}</b>${m.transaction ? ` · ${U.esc(b.transactions.find(t => t.id === m.transaction)?.description ?? '')}` : ''}${m.status !== 'verified' ? ` · ${X.checkOn} ${m.reviewDate} — ${X.ask}` : ''}</li>`).join('')}</ul>` : `<p>${X.noSteps}</p>`}
     ${b.issues.length ? `<p>${$t('transactions.issues', { rows: b.issues.join(', ') })}</p>` : ''}
-    <p class="fine">${X.noMoney}</p>${b.confirmedAt ? `<p>${X.saved}</p>` : b.basis !== reconciliationBasis(Store.s) ? `<p>${X.stale}</p>${btn(X.pick, 'tx-pick')}` : btn(X.confirm, 'tx-confirm')}</div>`;
+    <p class="fine">${X.noMoney}</p>${b.confirmedAt ? `<p>${X.saved}</p>` : b.basis !== reconciliationBasis(Store.s) ? `<p>${X.stale}</p>${btn(X.sample, 'tx-sample')}` : btn(X.confirm, 'tx-confirm')}</div>`;
 }

@@ -80,7 +80,6 @@ const SECTIONS: Record<HelpTopic, (s: State) => Omit<HelpSection, 'topic'>> = {
       `${q('panel.profile.edit')}: income (monthly, after tax), fixed bills, everyday spending, debt payments, account balances and the chequing buffer; a blank amount stays unknown. ${PREVIEWED} The coach then rechecks the whole plan.`,
       `${q('panel.editor.about.title')} (top of the editor): age, household, the child’s age (blank: no child, no education goal), who relies on the income, how steady it is. These set the retirement and education years and the suggested emergency fund.`,
       `${q('panel.start.label', { name: $t(`panel.start.name.${startOf(s)}`) })} · ${q('panel.start.change')}, under the amounts: a sample, or ${q('coach.start.pick.blank')} asked one at a time (a skipped one stays unknown). Change works only during the opening questions, before any number changes; later, ${q('app.reset')} starts over.`,
-      `${q('panel.profile.import')}: a CSV with type, item and monthly amount. Each value is shown next to the current one, and only the ones the user picks are used.`,
       `${q('payday.open')}: record the day a salary arrived and how the user means to split it. No money moves and no balance changes.`,
       `${q('cgeb.open')}: check a CRA notice for the Canada Groceries and Essentials Benefit against the app’s estimate, and record a deposit that arrived.`,
       'The AI coach can propose everyday spending, debt payment and monthly saving amounts on a card; income, bills and balances change only in the editor.',
@@ -120,7 +119,7 @@ const SECTIONS: Record<HelpTopic, (s: State) => Omit<HelpSection, 'topic'>> = {
       `${q('panel.tasks.add')}: the user’s own reminder (what, when, repeat weekly or monthly).`,
       `Tick the box when done (a purchase task asks what was paid first); ⏭ ${q('panel.tasks.snooze')}; 💬 ${q('panel.tasks.chat')}.`,
       `${q('panel.tasks.export')}: an .ics file for a phone or computer calendar. Reminders pop up only while this page is open.`,
-      `${q('transactions.open')}: check a statement CSV (or a fictional sample) against the plan’s steps; it saves only whether each step was found.`,
+      `${q('transactions.open')}: check a sample statement against the plan’s steps; it saves only whether each step was found.`,
       'Finishing a task earns points. The AI coach can’t add, move or tick tasks.',
     ],
     now: { open_task_count: s.tasks.filter(k => k.status === 'todo').length },
@@ -144,6 +143,7 @@ const SECTIONS: Record<HelpTopic, (s: State) => Omit<HelpSection, 'topic'>> = {
       `The tabs above the chat are topics; each keeps its own progress, and all share one profile and budget. ＋ (${q('coach.newTopic')}) shows suggested questions.`,
       `The steps under a topic’s title: ${($t('data.phases') as string[]).join(' → ')}.`,
       'The user taps an answer under a question or types. Cards are drawn by the app; anything that saves needs the user’s click.',
+      `${q('attachments.add')} (next to the message box, AI coach only): up to 3 PDF, image or TXT files such as a bill or statement. The coach reads them and lists money in and out, categories and unpaid items; the analysis changes nothing in the profile, balances or tasks.`,
     ],
     now: { topics_open: s.threadOrder.map(id => s.threads[id]?.title).filter(Boolean) },
   }),
@@ -212,7 +212,7 @@ const SECTIONS: Record<HelpTopic, (s: State) => Omit<HelpSection, 'topic'>> = {
 // What people ask for that the app doesn't do. The coach says so and, where it can be done outside the app, gives steps.
 const NOT_IN_APP = [
   'Moving money (transfers, payments, deposits): the user does it in their bank; the app only records what they report.',
-  'Connecting to a bank, a brokerage or CRA, or reading real transactions (CSV files can be imported).',
+  'Connecting to a bank, a brokerage or CRA (a bill or statement can be attached in the chat for a read-only analysis).',
   'Filing taxes or working out the tax owed or the refund.',
   'Buying or selling investments, or recommending specific products, funds, banks or apps.',
   'Projecting investment returns, interest or inflation.',

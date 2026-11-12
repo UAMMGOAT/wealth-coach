@@ -1,3 +1,4 @@
+import { ATTACHMENT_LIMITS, type AttachmentInput, type AttachmentReply } from '../../shared/attachments';
 /* 小小的我 —— 浏览器这边调用 /api/coach */
 import type { CoachError, CoachErrorType, CoachMessage, CoachReply, CoachStatus } from '../../shared/coach-api';
 
@@ -61,4 +62,20 @@ export async function callCoach(messages: CoachMessage[], timeoutMs = 60_000): P
     throw new CoachApiError(err?.type ?? 'upstream', err?.message ?? `HTTP ${r.status}`);
   }
   return body;
+}
+
+/** Files are sent only when the user submits the composer, through the same authenticated API. */
+export async function extractAttachment(input: AttachmentInput): Promise<AttachmentReply> {
+  const body = JSON.stringify(input);
+  if (new TextEncoder().encode(body).length > ATTACHMENT_LIMITS.bodyBytes) throw new CoachApiError('bad_request', 'This document is too large to analyze. Try fewer pages or a smaller image.');
+  let r: Response;
+  try {
+    r = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json', ...accessHeaders() }, body, signal: AbortSignal.timeout(65_000) });
+  } catch { throw new CoachApiError('network', 'The document could not reach the AI coach. Please try again.'); }
+  const result = await r.json().catch(() => null) as AttachmentReply | CoachError | null;
+  if (!r.ok || !result || 'error' in result || !('report' in result)) {
+    const error = result && 'error' in result ? result.error : null;
+    throw new CoachApiError(error?.type ?? 'upstream', error?.message ?? 'Document analysis failed. Please try again.');
+  }
+  return result;
 }

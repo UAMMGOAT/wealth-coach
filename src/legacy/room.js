@@ -279,7 +279,7 @@ export const Room = (() => {
     const u = s.user;
     return `
     <div class="room-who">
-      <div>${$t('room.title', { name: `<b>${U.esc(u.name)}</b>` })}<div class="muted small">${U.esc($t('room.household', { household: s.profile.household }))}</div></div>
+      <div class="room-identity">${$t('room.title', { name: `<b>${U.esc(u.name)}</b>` })}<div class="muted small">${U.esc($t('room.household', { household: s.profile.household }))}</div></div>
       <button type="button" class="btn btn-sm btn-ghost" data-action="avatar-edit">${UI.avatarEdit ? $t('room.done') : $t('room.dressUp')}</button>
     </div>
     ${UI.avatarEdit ? editor(u) : ''}
@@ -287,10 +287,10 @@ export const Room = (() => {
     <div class="mini-sec"><h4>${$t('room.things')}</h4><div class="things">${things(s)}</div></div>
     <div class="mini-sec"><h4>${$t('room.decor')} <span class="muted">${$t('room.points', { n: s.points })}</span></h4>
       <div class="shop">${shop(s)}</div>
-      <details class="rules"><summary>${$t('room.rulesQ')}</summary>
-        <ul>${DATA.POINT_RULES.map(([r, n]) => `<li><span>${r}</span><b>+${n}</b></li>`).join('')}</ul>
-        <p>${$t('room.rulesNote')}</p>
-      </details>
+      <div class="points-help"><button type="button" class="points-disclosure" data-action="points-rules" aria-expanded="${UI.pointsRules}" aria-controls="pointsRules">${$t('room.rulesQ')} <span aria-hidden="true">${UI.pointsRules ? '⌃' : '⌄'}</span></button>
+        ${UI.pointsRules ? `<div id="pointsRules"><ul>${DATA.POINT_RULES.map(([r, n]) => `<li><span>${r}</span><b>+${n}</b></li>`).join('')}</ul>
+        <p>${$t('room.rulesNote')}</p></div>` : ''}
+      </div>
     </div>`;
   }
 

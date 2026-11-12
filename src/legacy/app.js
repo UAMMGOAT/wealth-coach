@@ -10,6 +10,8 @@ import { Charts } from './charts';
 import { Room } from './room';
 import { Coach } from './coach';
 import { Panel } from './panel';
+import { AttachmentComposer } from './attachment-composer';
+import { ViewPrefs } from './ui-preferences';
 import { CalcUI } from './calc-ui';
 import { inspectProfile, parseFinancialInput } from './data-contract';
 import { applyAll, draftChanges, draftValue, parseAbout, withAll } from './wishes';
@@ -17,7 +19,7 @@ import { actionVersion, DEMO_OWNER, dispatchAction } from './domain-actions';
 
 // 只在页面里用、不需要保存的界面状态
 // draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
-export const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, wishEdit: false, showDone: false, allAreas: false, draft: {} };
+export const UI = { avatar: { x: 205, walking: false, bubble: null }, mtab: 'coach', avatarEdit: false, profileEdit: false, wishEdit: false, showDone: false, allAreas: false, pointsRules: false, panelCustomize: false, draft: {} };
 
 export const App = (() => {
   const $ = id => document.getElementById(id);
@@ -28,6 +30,7 @@ export const App = (() => {
     U.morph($('roomCol'), Room.render(s));
     Coach.render(s);
     U.morph($('planCol'), Panel.render(s));
+    AttachmentComposer.render(s.active);
     $('pointsVal').textContent = s.points;
     $('layout').dataset.mtab = UI.mtab;
     document.querySelectorAll('#mobileTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === UI.mtab));
@@ -201,16 +204,18 @@ export const App = (() => {
 
   function reminderDialog() {
     const dlg = $('dlg'), D = $t('app.dlg');
-    dlg.innerHTML = `<form method="dialog" class="dlg">
-      <h3>${D.title}</h3>
-      <label><span>${D.what}</span><input name="title" required maxlength="40" value="${U.esc(D.default)}"></label>
+    dlg.innerHTML = `<form method="dialog" class="dlg reminder-dlg">
+      <div class="reminder-nav"><button value="cancel" class="reminder-text-btn" formnovalidate>${D.cancel}</button><h3 id="reminderTitle">${D.title}</h3><button value="ok" class="reminder-text-btn reminder-add">${D.save}</button></div>
+      <div class="reminder-heading" aria-hidden="true">≡</div>
+      <div class="reminder-group"><label><span>${D.what}</span><input name="title" required maxlength="40" placeholder="${U.esc(D.default)}" autofocus></label></div><div class="reminder-group">
       <label><span>${D.when}</span><input name="due" type="datetime-local" required value="${U.toInput(U.daysFrom(new Date(), 1, 20))}"></label>
       <label><span>${D.repeat}</span><select name="repeat"><option value="none">${D.none}</option><option value="weekly">${D.weekly}</option><option value="monthly">${D.monthly}</option></select></label>
-      <label class="chk"><input type="checkbox" name="soon"> ${D.soon}</label>
-      <div class="dlg-a"><button value="cancel" class="btn btn-ghost" formnovalidate>${D.cancel}</button><button value="ok" class="btn btn-primary">${D.save}</button></div>
+      </div><details class="reminder-options"><summary>${D.options}</summary><label class="chk"><input type="checkbox" name="soon"> ${D.soon}</label></details>
     </form>`;
+    dlg.setAttribute('aria-labelledby', 'reminderTitle');
     dlg.returnValue = '';
     dlg.onclose = () => {
+      dlg.removeAttribute('aria-labelledby');
       if (dlg.returnValue !== 'ok') return;
       const f = new FormData(dlg.querySelector('form'));
       const due = f.get('soon') ? new Date(Date.now() + 60e3).toISOString() : U.fromInput(f.get('due'));
@@ -265,6 +270,15 @@ export const App = (() => {
     },
     lang: el => I18N.set(el.dataset.lang),
     mtab: el => showTab(el.dataset.tab),
+    'attachment-pick': () => AttachmentComposer.pick(),
+    'attachment-remove': el => AttachmentComposer.remove(el.dataset.id),
+    'points-rules': () => { UI.pointsRules = !UI.pointsRules; render(); },
+    'panel-customize': () => { UI.panelCustomize = !UI.panelCustomize; render(); },
+    'panel-toggle': el => { ViewPrefs.toggle('expanded', el.dataset.id); render(); },
+    'panel-visible': el => { ViewPrefs.toggle('hidden', el.dataset.id); render(); },
+    'panel-move': el => { ViewPrefs.move(el.dataset.id, Number(el.dataset.direction)); render(); },
+    'panel-reset': () => { ViewPrefs.order = [...Panel.ids]; ViewPrefs.hidden = []; ViewPrefs.expanded = []; ViewPrefs.save(); render(); },
+    'close-thread': el => Coach.closeTopic(el.dataset.id),
     thread: el => Coach.switchTo(el.dataset.id),
     'new-thread': () => { Coach.open('overview'); Coach.act('overview', 'hub'); },
     chip: el => Coach.chip(el.dataset.t, el.dataset.m, Number(el.dataset.i)),
@@ -296,7 +310,7 @@ export const App = (() => {
     cgeb: () => runAction('record_task_event', { event: 'cgeb' }),
     transactions: () => runAction('record_task_event', { event: 'transactions' }),
     payday: () => runAction('record_task_event', { event: 'payday' }),
-    'profile-edit': () => { UI.profileEdit = !UI.profileEdit; render(); },
+    'profile-edit': () => { UI.profileEdit = !UI.profileEdit; ViewPrefs.reveal('profile'); render(); },
     // #86: change where the numbers start; the coach says no once that would replace anything the user confirmed
     start: () => { Coach.switchTo('overview'); showTab('coach'); Coach.act('overview', 'ob_start_ask'); },
     'wish-edit': () => { UI.wishEdit = !UI.wishEdit; render(); },
@@ -311,8 +325,6 @@ export const App = (() => {
       U.toast($t('panel.forYou.benefit.reminded'));
     },
     guide: () => { Coach.open('overview'); Coach.act('overview', 'guide'); },
-    // DOC-01: bring in a spreadsheet; the coach explains the format and offers a file or the sample
-    import: () => { Coach.open('overview'); Coach.act('overview', 'import'); },
     // #76: jump past the room; on a phone, switch to that tab first
     skip(el, e) {
       e?.preventDefault();
@@ -416,9 +428,15 @@ export const App = (() => {
       }
       if (el.dataset.change === 'name') Store.set(s => { s.user.name = el.value.trim().slice(0, $t('room.editor.nameMax')) || $t('app.me'); });
     });
-    $('composer').addEventListener('submit', e => {
+    $('composer').addEventListener('submit', async e => {
       e.preventDefault();
-      const v = $('input').value;
+      const v = $('input').value, tid = S().active;
+      if (AttachmentComposer.busy()) return;
+      if (AttachmentComposer.hasFiles(tid)) {
+        const ok = await AttachmentComposer.submit(v, tid);
+        if (ok && S().active === tid && $('input').value === v) $('input').value = '';
+        return;
+      }
       if (!v.trim()) return;
       $('input').value = '';
       Coach.text(v, { ai: true });
@@ -433,6 +451,7 @@ export const App = (() => {
     Charts.bind();
     CalcUI.bind();
     bind();
+    AttachmentComposer.init();
     render();
     Coach.init();
     const recovery = Store.recovery;
