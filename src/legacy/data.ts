@@ -66,11 +66,10 @@ export const DATA = (() => {
     [L('points.review'), 20], [L('points.taxDoc'), 5], [L('points.info'), 5],
   ];
 
+  // Kenney Mini Characters (CC0), pre-rendered in public/room/characters
   const AVATAR = {
-    hair: [['short', L('hair.short')], ['long', L('hair.long')], ['bun', L('hair.bun')]],
-    hairColor: ['#3a2a22', '#151312', '#8a5a3b', '#c9773b', '#a3a3a3'],
-    top: ['#e8775a', '#2f6f66', '#5b84d6', '#e3a21a', '#a77bd6'],
-    skin: ['#f8dcc2', '#f0c39e', '#d39a72', '#8f5c3c'],
+    characters: ['female-a', 'female-b', 'female-c', 'female-d', 'female-e', 'female-f', 'male-a', 'male-b', 'male-c', 'male-d', 'male-e', 'male-f', 'male-g'],
+    default: 'female-f',
   };
 
   // 六类规划：need = [信息项, 是否已知]；信息项的文字按顺序对应下面的判断
@@ -139,7 +138,7 @@ export const DATA = (() => {
       points: 30,
       pointsLog: [{ at: NOW.toISOString(), reason: I.welcome, delta: 30 }],
       awarded: {},
-      user: { name: I.userName, age: 34, hair: 'short', hairColor: '#3a2a22', top: '#e8775a', skin: '#f8dcc2' },
+      user: { name: I.userName, age: 34, character: 'female-f' },
       decor: { owned: [], hidden: [] },
       // 验收夹具：税后月收入 6,000；必付支出 3,700（账单 2,500 + 必要日常 800 + 车贷 400）；可选支出 800；
       // 每月可分配 1,500 = 备用金 500 + 教育金 300 + 购买预算 700。备用金现有 6,000，按用户确认的 3 个月算目标 11,100
