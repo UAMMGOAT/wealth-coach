@@ -50,8 +50,8 @@ describe('previewing and confirming', () => {
     for (const path of ['user.age', 'household', 'kidAge', 'ef.family', 'ef.stability']) expect(html).toContain(`data-path="${path}"`);
 
     UI.draft = { kidAge: null, 'ef.family': 'sole', 'user.age': 40 };
-    html = Panel.render(Store.s);
-    expect(html).toContain('data-k="sec-draft"');
+    html = Panel.saveBar(Store.s);   // #145: the before/after list is in the save bar
+    expect(html).toContain('data-k="save-bar"');
     expect(html).toContain($t('panel.editor.about.noKid'));
     expect(html).toContain(DATA.FAMILY.sole.label);
     expect(Store.s.profile.kidAge).toBe(6);

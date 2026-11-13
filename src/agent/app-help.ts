@@ -19,7 +19,7 @@ import { HELP_TOPICS, type HelpTopic } from '../../shared/tools';
 const q = (key: string, p?: Record<string, unknown>) => `“${$t(key, p)}”`;
 const topicName = (kind: string) => q(`data.kinds.${kind}`);
 const quoted = (xs: string[]) => xs.map(x => `“${x}”`).join(', ');
-const PREVIEWED = 'Previewed first, saved only when confirmed.';
+const PREVIEWED = 'Previewed until saved.';
 
 export interface HelpSection {
   topic: HelpTopic;
@@ -229,7 +229,7 @@ export function appHelp(s: State, topic?: HelpTopic) {
   return {
     layout: `On a computer: ${q('app.colRoom')} on the left, the chat in the middle, ${q('app.colPlan')} on the right (the right-hand panel). `
       + `On a phone these are the tabs ${q('app.tabRoom')}, ${q('app.tabCoach')} and ${q('app.tabPlan')}. `
-      + `Edits in the right-hand panel show ${q('panel.draft.title')} with the impact first; ${q('panel.draft.ok')} saves them, ${q('panel.draft.cancel')} drops them.`,
+      + `Edits in the right-hand panel wait in a bar at its bottom: ${q('panel.draft.ok')} saves them all at once, ${q('panel.draft.cancel')} drops them, ${q('panel.draft.review')} lists them with their impact.`,
     sections: ids.map((id): HelpSection => ({ topic: id, ...SECTIONS[id](s) })),
     ...(topic && { other_topics: HELP_TOPICS.filter(t => t !== topic) }),
     not_in_the_app: NOT_IN_APP,

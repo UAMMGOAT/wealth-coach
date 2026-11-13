@@ -115,8 +115,8 @@ describe('changing wishes and goals in the right panel', () => {
     expect(html).toContain('data-path="cats.edu.target"');
 
     UI.draft = { 'purchase.laptop.price': 1500, 'cats.edu.target': 40000 };
-    html = Panel.render(Store.s);
-    expect(html).toContain('data-k="sec-draft"');
+    html = Panel.saveBar(Store.s);   // #145: the before/after list is in the save bar
+    expect(html).toContain('data-k="save-bar"');
     expect(html).toContain($t('wish.label.price', { name: Store.s.purchases[0].name }));
     expect(html).toContain('$40,000');
     expect(Store.s.purchases[0].price).toBe(1800);   // only previewed

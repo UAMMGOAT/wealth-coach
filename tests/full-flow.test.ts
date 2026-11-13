@@ -137,10 +137,10 @@ describe('the whole flow', () => {
     Store.set(s => { s.onboarded = true; s.profile.ef.months = 3; });
     const before = saved();
     UI.draft = { 'income.0.amount': 2000 };
-    const html = Panel.render(Store.s);
-    expect(html).toContain($t('panel.draft.title'));
+    Panel.render(Store.s);   // drawing the preview saves nothing
+    expect(Panel.saveBar(Store.s)).toContain($t('panel.draft.count', { n: 1 }));
     expect(saved()).toBe(before);
-    UI.draft = {};   // what "Cancel" does
+    UI.draft = {};   // what "Discard" does
     expect(saved()).toBe(before);
   });
 });

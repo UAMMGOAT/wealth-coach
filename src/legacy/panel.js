@@ -268,20 +268,34 @@ export const Panel = (() => {
     if (g === 'debts') return f === 'months' ? [$t('panel.editor.left', { name: item.name }), false] : [$t('panel.editor.monthly', { name: item.name }), true];
     return [item.name, true];
   }
-  function draftBar(s, changes) {
-    const DR = $t('panel.draft');
-    const ready = inspectFinancialData(s).status === 'ready' && inspectFinancialData(withAll(s, changes)).status === 'ready';
-    const impact = ready ? impactOf(s, changes) : [$t('dataQuality.incomplete')];
-    const rows = Object.entries(UI.draft).map(([path, to]) => {
-      const [label, money, month, fmt] = draftLabel(s, path), show = v => (fmt ? U.esc(fmt(v)) : v == null || v === '' ? '—' : money ? M(v) : month ? U.monthLabel(v) : U.esc(v));
-      return `<tr><td>${U.esc(label)}</td><td class="num">${show(draftValue(s, path))}</td><td class="arrow">→</td><td class="num"><b>${show(to)}</b></td></tr>`;
-    }).join('');
-    return `<section class="sec sec-draft" data-k="sec-draft" aria-live="polite">
-      <div class="sec-h"><h3>${DR.title}</h3><span class="muted small">${DR.sub}</span></div>
-      <table class="tbl tbl-compact"><tbody>${rows}</tbody></table>
-      <div class="impact"><div class="impact-h">${DR.impact}</div>${impact.length ? `<ul>${impact.map(l => `<li>${U.md(l)}</li>`).join('')}</ul>` : `<p>${DR.none}</p>`}</div>
-      <p class="fine">${DR.wont}</p>
-      <div class="card-actions"><button type="button" class="btn btn-sm btn-primary" data-action="draft-ok">${DR.ok}</button><button type="button" class="btn btn-sm btn-ghost" data-action="draft-cancel">${DR.cancel}</button></div>
+  /* #145: one save bar in the plan column's footer (#planFoot, below the scrolling panel, so it never covers a field),
+   * for the profile, goals and monthly split alike. It is there from the moment an editor opens, so changing several
+   * values pops nothing up: each change only updates the count, and "Save changes" writes them all at once. The
+   * before/after table and the impact wait behind "Review", which opens above the buttons so they stay put. */
+  function saveBar(s) {
+    const changes = draftChanges(UI.draft);
+    return changes.length || UI.profileEdit || UI.wishEdit ? bar(s, changes) : '';
+  }
+  function bar(s, changes) {
+    const DR = $t('panel.draft'), n = changes.length;
+    let review = '';
+    if (n) {
+      const ready = inspectFinancialData(s).status === 'ready' && inspectFinancialData(withAll(s, changes)).status === 'ready';
+      const impact = ready ? impactOf(s, changes) : [$t('dataQuality.incomplete')];
+      const rows = Object.entries(UI.draft).map(([path, to]) => {
+        const [label, money, month, fmt] = draftLabel(s, path), show = v => (fmt ? U.esc(fmt(v)) : v == null || v === '' ? '—' : money ? M(v) : month ? U.monthLabel(v) : U.esc(v));
+        return `<tr><td>${U.esc(label)}</td><td class="num">${show(draftValue(s, path))}</td><td class="arrow">→</td><td class="num"><b>${show(to)}</b></td></tr>`;
+      }).join('');
+      // keyed, so a redraw keeps it open: U.morph leaves whether a <details> is open to the user
+      review = `<details class="save-bar-review" data-k="save-bar-review"><summary>${DR.review}</summary><div class="save-bar-body">
+        <table class="tbl tbl-compact"><tbody>${rows}</tbody></table>
+        <div class="impact"><div class="impact-h">${DR.impact}</div>${impact.length ? `<ul>${impact.map(l => `<li>${U.md(l)}</li>`).join('')}</ul>` : `<p>${DR.none}</p>`}</div>
+        <p class="fine">${DR.wont}</p>
+      </div></details>`;
+    }
+    return `<section class="save-bar" data-k="save-bar" aria-label="${DR.label}">
+      ${review}
+      <div class="save-bar-row"><p class="save-bar-msg" role="status">${n ? `<b>${DR.count({ n })}</b>` : DR.hint}</p>${n ? `<button type="button" class="link" data-action="draft-cancel">${DR.cancel}</button>` : ''}<button type="button" class="btn btn-sm btn-primary" data-action="draft-ok"${n ? '' : ' disabled'}>${DR.ok}</button></div>
     </section>`;
   }
 
@@ -334,8 +348,8 @@ export const Panel = (() => {
       const expanded = ViewPrefs.expanded.includes(id) || editing;
       return `<section class="panel-banner${expanded ? ' expanded' : ''}" data-k="banner-${id}"><button type="button" class="panel-banner-title" data-action="panel-toggle" data-id="${id}" aria-expanded="${expanded}" aria-controls="panel-body-${id}"><span>${names[id]}</span><span class="panel-chevron" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button><div class="panel-banner-body" id="panel-body-${id}"${expanded ? '' : ' hidden'}>${html}</div></section>`;
     }).join('');
-    return customize + (changes.length ? draftBar(s, changes) : '') + (!ready ? `<p class="fine" role="status">${$t('dataQuality.incomplete')}</p>` : '') + banners + (!banners ? `<p class="empty">${P.empty}</p>` : '') + `<details class="panel-about"><summary>${P.about}</summary>${foot()}</details>`;
+    return customize + (!ready ? `<p class="fine" role="status">${$t('dataQuality.incomplete')}</p>` : '') + banners + (!banners ? `<p class="empty">${P.empty}</p>` : '') + `<details class="panel-about"><summary>${P.about}</summary>${foot()}</details>`;
   }
 
-  return { render, ids: PANEL_IDS };
+  return { render, saveBar, ids: PANEL_IDS };
 })();
