@@ -31,6 +31,7 @@ export const App = (() => {
     U.morph($('roomCol'), Room.render(s));
     Coach.render(s);
     U.morph($('planCol'), Panel.render(s));
+    U.morph($('planFoot'), Panel.saveBar(s));
     AttachmentComposer.render(s.active);
     $('pointsVal').textContent = s.points;
     $('layout').dataset.mtab = UI.mtab;
@@ -346,7 +347,8 @@ export const App = (() => {
     'add-reminder': () => reminderDialog(),
     'export-ics': () => exportICS(),
     'draft-ok': () => confirmDraft(),
-    'draft-cancel': () => { UI.draft = {}; render(); },
+    // #145: Discard drops every change in the save bar and ends the editing, as saving does
+    'draft-cancel': () => { UI.draft = {}; UI.profileEdit = false; UI.wishEdit = false; Store.emit(); },
   };
 
   /* #84: a wish or goal field in the right panel. undefined: not valid (nothing is drafted) */
@@ -386,6 +388,9 @@ export const App = (() => {
     if (after.cats.retire?.age != null && after.cats.retire.age <= after.user.age) { U.toast($t('dataQuality.retireAge')); return; }
     const wishes = changes.some(c => c.op !== 'path' && c.op !== 'user');
     UI.draft = {};
+    // #145: everything was saved at once, so the editors close in the same redraw
+    UI.profileEdit = false;
+    UI.wishEdit = false;
     Store.set(s => applyAll(s, changes));
     U.toast($t('panel.draft.done'));
     Coach.recheckSoon({ reason: $t(wishes ? 'app.reason.wishes' : 'app.reason.profile') });

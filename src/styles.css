@@ -500,8 +500,19 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 /* #84: wishes and goals editor */
 .wish-editor { margin-bottom: 8px; }
 .ed-row input[type="month"] { width: 150px; text-align: left; }
-.sec-draft { position: sticky; top: 0; z-index: 3; border-color: var(--warn); background: var(--warn-soft); box-shadow: var(--shadow-float); }
-.sec-draft .impact { background: var(--surface); }
+/* #145: right-panel edits wait in this bar, the plan column's footer (below the scrolling panel, so it never covers
+ * a field), and are saved together */
+.col-foot { flex: none; }
+.save-bar { padding: 12px 24px; border-top: 1px solid var(--line); background: var(--surface); box-shadow: 0 -6px 16px rgba(0, 0, 0, .04); }
+.save-bar-row { display: flex; align-items: center; gap: 12px; }
+.save-bar-msg { flex: 1 1 0; min-width: 0; margin: 0; font-size: var(--fs-sm); line-height: 1.35; color: var(--ink-2); }
+.save-bar-msg b { color: var(--ink); font-weight: 600; }
+.save-bar-msg b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--warn); vertical-align: 1px; }
+.save-bar-row .link, .save-bar-row .btn { flex: none; }
+.save-bar-review { margin-bottom: 8px; font-size: var(--fs-sm); }
+.save-bar-review summary { cursor: pointer; color: var(--ink-2); }
+.save-bar-body { max-height: 40vh; overflow-y: auto; margin-top: 6px; }
+@media (max-width: 1320px) { .save-bar { padding: 12px 16px; } }
 .stack { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; background: var(--surface); }
 .seg { display: block; min-width: 3px; transition: flex-grow .35s ease; outline: none; }
 .seg:hover, .seg:focus-visible { filter: brightness(1.08) saturate(1.1); }

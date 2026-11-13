@@ -138,7 +138,7 @@ export const en = (() => {
         placed: '{icon} {name} is now in your room',
       },
       snoozed: 'Snoozed 1 day — noted',
-      reason: { profile: 'You confirmed profile changes', wishes: 'You changed your wishes or goals' },
+      reason: { profile: 'You saved profile changes', wishes: 'You changed your wishes or goals' },
       me: 'Me',
     },
 
@@ -909,7 +909,7 @@ export const en = (() => {
         cgebOff: 'The GST/HST credit (CGEB) can’t be estimated for this household anymore',
       },
       edit: 'Edit', done: 'Done',
-      editNote: 'Changes are tried on a copy first and only take effect when you confirm. To add a wish, tell the coach, e.g. “add a bike for $500 in June”.',
+      editNote: 'Changes are previewed on a copy and only take effect when you choose Save changes. To add a wish, tell the coach, e.g. “add a bike for $500 in June”.',
       priceOf: '{name} price', monthOf: '{name} month', bought: '{name}: bought, can’t be changed',
       eduTarget: 'Education savings goal ($)', retireAge: 'Retirement age',
     },
@@ -958,14 +958,17 @@ export const en = (() => {
         income: 'Income / mo', spend: 'Spending / mo', free: 'Surplus / mo',
         breakdown: p => `Bills ${p.fixed} · everyday ${p.daily} · debt ${p.debt} · after tax${p.ccb ? ', incl. CCB' : ''}`,
       },
+      // #145: edits wait in one save bar at the bottom of the panel and are saved together
       draft: {
-        title: '⏳ Changes not saved yet', sub: 'Preview the impact; nothing is saved until you confirm',
+        label: 'Unsaved changes', count: p => `${pl(p.n, 'change')} not saved yet`,
+        hint: 'Change as many values as you like, then save them together.',
+        review: 'Review changes and impact',
         impact: '🔁 Impact on the whole plan', none: 'No other goals are affected ✓',
-        wont: 'Confirming only changes these numbers — no money is moved and your chosen option isn’t switched.',
-        ok: 'Confirm changes', cancel: 'Discard', done: '✅ Profile updated as you confirmed',
+        wont: 'Saving only changes these numbers — no money is moved and your chosen option isn’t switched.',
+        ok: 'Save changes', cancel: 'Discard', done: '✅ Changes saved',
       },
       editor: {
-        note: 'Changes are tried on a copy first and only take effect when you confirm.',
+        note: 'Changes are previewed on a copy and only take effect when you choose Save changes.',
         income: 'Income (monthly, after tax)', fixed: 'Fixed bills', daily: 'Everyday spending', debts: 'Debt payments',
         monthly: '{name} (monthly)', left: '{name} (payments left)', accounts: 'Account balances',
         buffer: 'Kept in chequing as a buffer',
@@ -1127,7 +1130,7 @@ export const en = (() => {
       },
       next: {
         profile: 'Help me complete my financial profile',
-        profileHelp: 'I’ve opened the financial profile editor in your plan panel. Fill in the missing details there and confirm your changes; a blank amount stays unknown.',
+        profileHelp: 'I’ve opened the financial profile editor in your plan panel. Fill in the missing details there and choose Save changes; a blank amount stays unknown.',
         purchases: 'Help me complete the purchase details',
         recheck: 'My plan is out of date — compare the options again',
         task: 'Help me with my due task: {title}',
