@@ -1,8 +1,8 @@
 import { analyzeAssets } from '../legacy/asset-analysis';
-/* 小小的我 —— 工具在浏览器里怎么执行（定义在 shared/tools.ts）
- * 处理函数拿到的是状态的副本，只读、只算：返回给模型的结果，以及要贴进对话的卡片、选项和要打开的事项。
- * 卡片怎么贴、事项怎么打开，由 agent/index.ts 去做；写入只发生在用户点了卡片以后（coach.js 里的确认处理）。
- * 返回给模型的金额都来自 engine，单位是整数加元。
+/* Monetra — how tools run in the browser (defined in shared/tools.ts)
+ * Handlers get a copy of the state and only read and calculate. They return the result for the model, plus any cards, options and topic to open.
+ * agent/index.ts posts the cards and opens the topic; writes happen only after the user taps a card (the confirm handlers in coach.js).
+ * Every amount returned to the model comes from the engine, in whole Canadian dollars.
  */
 import { $t } from '../legacy/i18n';
 import { U } from '../legacy/util';
@@ -21,31 +21,31 @@ import { appHelp } from './app-help';
 export interface Card { type: string; [k: string]: unknown }
 
 export interface ToolContext {
-  /** 状态的副本 */
+  /** A copy of the state */
   state: State;
-  /** 这个事项里最近一次比较用的假设（优先级），没有就用状态里的 */
+  /** Assumptions (priorities) from the latest comparison in this topic; falls back to those in the state */
   assume: Assumptions | null;
 }
 
 export interface ToolOutcome {
-  /** 返回给模型，转成 JSON 文字 */
+  /** Returned to the model as JSON text */
   result: unknown;
-  /** 活动记录（What I just did）里的一行 */
+  /** One line in the activity log (What I just did) */
   trace?: TraceItem;
-  /** 回答之后贴出的卡片 */
+  /** Cards posted after the answer */
   cards?: Card[];
-  /** 挂在回答上的快捷选项 */
+  /** Quick options attached to the answer */
   choices?: string[];
-  /** 回答之后打开的事项 */
+  /** Topic opened after the answer */
   open?: string;
-  /** 这次比较用的假设，记在事项里给后面的工具用 */
+  /** Assumptions used in this comparison, kept in the topic for later tools */
   assume?: Assumptions | null;
 }
 
-/** 模型能看懂、能据此改正的错误：写进工具结果 */
+/** An error the model can understand and correct; written into the tool result */
 export class ToolError extends Error {}
 
-/** 每个工具一个处理函数；少写一个，类型检查就报错 */
+/** One handler per tool; a missing one fails the typecheck */
 export type ToolHandlers = { [N in ToolName]: (input: ToolInput<N>, ctx: ToolContext) => ToolOutcome };
 
 const TR = () => $t('agent.tr');
@@ -112,7 +112,7 @@ function activePurchase(s: State, id: string) {
   return it;
 }
 
-// 补问出的优先级。两个参数都没给，就沿用这个事项上一次的假设
+// Priorities from the clarifying question. If neither argument is given, reuse this topic's last assumptions
 function assumptionsFrom(s: State, input: ToolInput<'compare_purchase_options'>, prev: Assumptions | null): Assumptions | null {
   const { most_urgent, rather_wait } = input;
   if (most_urgent === undefined && rather_wait === undefined) return prev;
@@ -176,7 +176,7 @@ function compareView(s: State, assume: Assumptions | null) {
   };
 }
 
-// 方案比较的简要对比，用在改动前后
+// Short plan comparison, used before and after a change
 function optionsBrief(s: State, assume: Assumptions | null) {
   const c = compareView(s, assume);
   if (!c) return null;
@@ -186,7 +186,7 @@ function optionsBrief(s: State, assume: Assumptions | null) {
   };
 }
 
-/* ---------- 改动：模型的参数 → engine 的 applyChanges ---------- */
+/* ---------- Changes: model arguments → the engine's applyChanges ---------- */
 const ALLOC_KEY = { emergency_fund: 'ef', education: 'edu', retirement: 'retire' } as const;
 
 function checkMonth(month: string) {
@@ -266,7 +266,7 @@ function toOp(c: ChangeInput, s: State) {
   }
 }
 
-// 购买方案受到的影响（engine 的 diff 只在有计划时比较购买）
+// Effect on the purchase plan (the engine's diff compares purchases only when there is a plan)
 function purchaseImpact(before, after) {
   if (!before || !after) return [];
   const I = $t('agent.impact');
@@ -282,7 +282,7 @@ function changeView(op) {
   return { what: op.label, from: op.fromText ?? op.from, to: op.toText ?? op.to };
 }
 
-/* ---------- 处理函数 ---------- */
+/* ---------- Handlers ---------- */
 export const handlers: ToolHandlers = {
   get_asset_analysis(_, { state: s }) {
     return { result: analyzeAssets(s, ymd(DATA.NOW)) };   // the demo's “today”, same as the snapshot
@@ -482,7 +482,7 @@ export const handlers: ToolHandlers = {
   },
 };
 
-/** 执行一个工具：结果都是能放进 tool_result 的文字 */
+/** Run one tool; the result is always text that fits in a tool_result */
 export function runTool<N extends ToolName>(name: N, input: ToolInput<N>, ctx: ToolContext): ToolOutcome {
   return (handlers[name] as (i: ToolInput<N>, c: ToolContext) => ToolOutcome)(input, ctx);
 }

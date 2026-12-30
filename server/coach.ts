@@ -1,6 +1,6 @@
-/* 小小的我 —— /api/coach：校验对话，加上固定的系统提示词和工具定义，转给模型服务商
- * 请求只发 model、max_tokens、system、messages、tools（设了 LLM_THINKING 才加 thinking），三家服务商通用。
- * 服务端不存数据，工具在浏览器里执行（D-05）。和框架无关：本地开发由 vite-plugin.ts 调用，部署由 api/coach.ts 调用。
+/* Monetra — /api/coach: validates the conversation, adds the fixed system prompt and tool definitions, and forwards it to the model provider
+ * Requests carry only model, max_tokens, system, messages and tools (plus thinking when LLM_THINKING is set), which all three providers accept.
+ * The server stores nothing and tools run in the browser (D-05). Framework-independent: called by vite-plugin.ts in development and api/coach.ts when deployed.
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { ATTACHMENT_LIMITS, type AttachmentInput, type AttachmentReply } from '../shared/attachments.ts';
@@ -13,8 +13,8 @@ import { Player, Recorder, readRecording } from './replay.ts';
 import { RequestError, cleanReply, parseCoachRequest } from './validate.ts';
 import { RateLimiter, accessOk } from './guard.ts';
 
-const MAX_TOKENS = 8192;        // 回答很短；部分模型把思考也算在里面，留足余量
-const THINKING_BUDGET = 4096;   // LLM_THINKING=on 时；DeepSeek 忽略这个值
+const MAX_TOKENS = 8192;        // answers are short, but some models count thinking here too, so leave room
+const THINKING_BUDGET = 4096;   // used when LLM_THINKING=on; DeepSeek ignores this value
 const TIMEOUT_MS = 45_000;
 
 export interface CoachResponse { status: number; body: CoachReply | CoachError | CoachStatus | AttachmentReply }
@@ -70,7 +70,7 @@ function getLimiter(c: CoachConfig) {
 /** Tests start each case with fresh counts */
 export function resetLimits() { limiter = null; }
 
-// 先具体后笼统；返回给页面的说明里不带 key
+// Specific errors first, then general ones; messages returned to the page never contain the key
 function upstreamError(e: unknown): CoachResponse {
   if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return fail(502, 'auth', 'The model provider rejected the API key');
   if (e instanceof Anthropic.RateLimitError) return fail(429, 'rate_limited', 'The model provider is limiting requests; try again shortly');
@@ -82,7 +82,7 @@ function upstreamError(e: unknown): CoachResponse {
   return fail(500, 'upstream', 'Unexpected server error');
 }
 
-/** GET 返回是否已配置；POST 转发一轮对话。create 只在测试里替换 */
+/** GET says whether a model is configured; POST forwards one turn. Only tests replace create */
 export async function handleCoach(method: string, rawBody: string | undefined, c: CoachConfig, create?: CreateMessage, meta: RequestMeta = {}): Promise<CoachResponse> {
   const allowed = accessOk(c.accessCode, meta.access);
   if (method === 'GET') {

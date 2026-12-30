@@ -1,7 +1,7 @@
 /* Where the numbers start (SEG-02 #33, #86): the sample family, Sam's sample, or a blank profile.
  *
  * Sam (SEG-02) is 19, has a part-time job and is filing taxes for the first time. Numbers follow FLOWS-AND-ACCEPTANCE
- * §1 "第二个演示 persona": after-tax income 1,800 a month; essentials 1,000 (shares rent and food with family);
+ * §1 "second demo persona": after-tax income 1,800 a month; essentials 1,000 (shares rent and food with family);
  * optional 300; phone and other bills 100; no debt. Free each month 400. Emergency fund 200 now; the user confirms
  * one month of essentials (1,000 + 100 = 1,100) as the target and saves 200 a month, full at the end of month 5.
  * 2025 net income 9,000 (started working in the second half of 2025).

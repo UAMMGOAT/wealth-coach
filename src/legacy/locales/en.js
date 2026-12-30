@@ -1,6 +1,5 @@
-/* 小小的我 · Demo —— English copy (Canadian English: chequing, colour, March Break…)
- * Same structure as zh.js. Values are strings ({name} placeholders) or functions that get a params object.
- * Run I18N.check() in the console to list keys that exist in one language but not the other.
+/* Monetra — English copy (Canadian English: chequing, colour, March Break…)
+ * Values are strings ({name} placeholders) or functions that get a params object.
  */
 'use strict';
 

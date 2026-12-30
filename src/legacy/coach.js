@@ -1,10 +1,10 @@
-/* 小小的我 · Demo —— AI 教练（规则版）
- * 一个教练、多个“事项”：每个事项保留自己的进度，共享同一份财务画像和预算。
- * 回答前用一行白话写出刚才实际做了什么（活动记录）；事项头部显示用户走到哪一步：说清情况 → 看清选项 → 你来决定 → 执行与复盘。
- * 这里的文案按规则生成。接了模型以后（src/agent），输入框的自由文字交给模型，按钮、卡片和建议问题仍走这里；
- * 模型出错时也退回这里。各语言的文案和识别用的关键词在 locales/<语言>.js 的 coach 部分。
+/* Monetra — the coach (rule-based version)
+ * One coach, several topics: each topic keeps its own progress, and all share one financial profile and budget.
+ * Before an answer, one plain line says what was actually done (activity log); the topic header shows the user's step: tell → see options → decide → act and review.
+ * Replies here come from rules. With a model on (src/agent), free text goes to the model, while buttons, cards and suggested questions still come here,
+ * and so does everything when the model fails. Copy and matching keywords are in the coach section of locales/en.js.
  */
-/* Splitting this file (D-23; steps in docs/WORKFLOW.md section 5): when a PR adds a new step, card
+/* Splitting this file (D-23): when a PR adds a new step, card
  * or a few dozen lines to one topic flow in FLOWS, move that topic into src/legacy/coach-<kind>.js
  * in the same PR. Commit the move unchanged first, then the feature. Helpers shared by topics
  * (S, T, post, ensure…) go to coach-core.js; the first split creates it.
@@ -46,7 +46,7 @@ export const Coach = (() => {
   const T = id => Store.s.threads[id];
   const M = n => U.money(n);
   const ML = s => U.monthLabel(s);
-  const TR = $t('coach.tr');   // 步骤标签
+  const TR = $t('coach.tr');   // step labels
   const queues = {};
   let lastSnap = null;
   let lastIncome = null;
@@ -64,7 +64,7 @@ export const Coach = (() => {
     return true;
   }
 
-  /* =================== 事项与消息 =================== */
+  /* =================== Topics and messages =================== */
   function ensure(kind) {
     if (T(kind)) return false;
     Store.set(s => { s.threads[kind] = DATA.newThread(kind); s.threadOrder.push(kind); });
@@ -73,7 +73,7 @@ export const Coach = (() => {
   function delay(m) {
     return m.card ? 650 : U.clamp(240 + (m.text || '').length * 9, 420, 950);
   }
-  // 依次发出消息；教练的消息前面有“正在输入”
+  // Post messages in turn; the coach's come after a typing indicator
   function post(tid, list) {
     list = (Array.isArray(list) ? list : [list]).filter(Boolean);
     const run = async () => {
@@ -142,8 +142,8 @@ export const Coach = (() => {
     post(t.id, { text: $t('coach.resumeAsk'), chips: hubChips() });
   }
 
-  /* =================== 输入：文字、快捷选项、卡片 =================== */
-  const INTENTS = $t('coach.intents');   // [事项, 关键词正则]；按出现次数打分
+  /* =================== Input: text, quick options, cards =================== */
+  const INTENTS = $t('coach.intents');   // [topic, keyword regex]; scored by number of matches
   function detect(txt, cur) {
     let best = null, score = 0;
     for (const [k, re] of INTENTS) {
@@ -164,7 +164,7 @@ export const Coach = (() => {
   const hubChips = () => hubList().map(x => ({ label: x, act: 'ask', arg: x })).concat([{ label: $t('coach.sixChip'), act: 'six' }]);
   const back = () => ({ label: $t('coach.backOverview'), act: 'goto', arg: 'overview' });
 
-  // o.ai：来自输入框的自由文字，模型开着时交给模型；失败了再按规则回答
+  // o.ai: free text from the composer; goes to the model when it is on, and to the rules if that fails
   function text(raw, o = {}) {
     const txt = String(raw).trim();
     if (!txt) return;
@@ -205,12 +205,12 @@ export const Coach = (() => {
     Store.emit();
     return post(t.id, { text: $t('coach.next.profileHelp') });
   }
-  // 模型没开（没配 key）就直接按规则回答
+  // Without a model (no key), answer by rules directly
   function askAI(t, txt) {
     if (!Agent.enabled()) return rules(t, txt);
     Agent.ask(t.id, txt).then(ok => { if (!ok) rules(T(t.id), txt); });
   }
-  // 规则流程：先交给当前事项，再按关键词识别意图
+  // Rule-based flow: the current topic goes first, then intent by keywords
   function rules(t, txt) {
     if (needsInfo(t.id)) return;
     // #84: "add a bike for $500 in June" adds a wish from any conversation, after a confirm
@@ -276,7 +276,7 @@ export const Coach = (() => {
     const f = cardFlow(t, m.card);
     if (f.input) f.input(t, m, el.dataset.op, el.dataset.arg, el.type === 'checkbox' ? el.checked : el.value, live);
   }
-  // 卡片的操作按卡片类型找流程：模型可能在任何事项里贴方案卡和确认卡
+  // Card actions find their flow by card type: the model may post plan and confirmation cards in any topic
   function cardFlow(t, c) {
     if (c.type === 'scenarios' || c.type === 'purchases' || (c.type === 'confirm' && c.what === 'purchase')) return PU;
     if (c.type === 'confirm' && c.what === 'ef') return EF;
@@ -289,10 +289,10 @@ export const Coach = (() => {
     return flowOf(t);
   }
 
-  /* =================== 通用动作 =================== */
+  /* =================== Shared actions =================== */
   const GLOBAL = {
     ask: (t, txt) => text(txt, { echo: false }),
-    ai: (t, txt) => askAI(t, txt),   // 模型给的选项：点了就把选项文字交回给模型
+    ai: (t, txt) => askAI(t, txt),   // an option offered by the model: tapping it sends its text back to the model
     goto: (t, kind) => open(kind),
     noop: () => {},
     keep: t => post(t.id, { text: $t('coach.keep') }),
@@ -381,7 +381,7 @@ export const Coach = (() => {
     post(t.id, { text: $t('coach.task.go') });
   }
 
-  /* =================== 重新检查整个计划 =================== */
+  /* =================== Re-check the whole plan =================== */
   function resnap() {
     const ready = inspectFinancialData(S()).status === 'ready';
     lastSnap = ready ? Engine.snapshot(S()) : null;
@@ -479,7 +479,7 @@ export const Coach = (() => {
     else recheck({ tid: t.id, force: true, reason: $t('coach.recheck.confirmed'), intro: $t('coach.recheck.intro') });
   }
 
-  /* =================== 总览 + 开场 3 问 =================== */
+  /* =================== Overview and the opening questions =================== */
   const OB = {
     // ⓪ Which guide fits (SEG-01). It picks the wording and which areas show first; it changes no numbers.
     q0(t) {
@@ -564,7 +564,7 @@ export const Coach = (() => {
       post(t.id, { text: $t(`coach.ob.fam.${k}`) });
       OB.q4(t);
     },
-    // ④ 月数由用户确认：建议值只是起点（验收夹具里用户确认的是 3 个月）
+    // ④ The user confirms the months: the suggestion is only a starting point (the acceptance fixture confirms 3)
     q4(t) {
       const ef = S().profile.ef, rec = DATA.STABILITY[ef.stability].base + DATA.FAMILY[ef.family].add;
       post(t.id, { text: $t('coach.ob.q4', { rec }), chips: [
@@ -590,7 +590,7 @@ export const Coach = (() => {
       }
       const e = Engine.ef(S().profile);
       Store.set(s => { s.onboarded = true; });
-      resnap();   // 开场几问改了备用金的设置：之后的“重新检查”从这里比，不再列出开场前的数字
+      resnap();   // the opening questions changed the emergency fund settings: later re-checks compare from here, not from before the opening
       post(t.id, [
         { trace: [{ k: 'read', label: TR.read, detail: $t('coach.ob.readDetail', { cur: M(e.current), monthly: M(e.monthly) }) }, { k: 'calc', label: TR.calc, detail: $t('coach.ob.calcDetail', { months: e.months, amt: M(e.necessary) }) }],
           text: $t('coach.ob.gap', { skipped }), card: { type: 'gap' }, stage: 2,
@@ -696,7 +696,7 @@ export const Coach = (() => {
     return $t('coach.prefs.summary', { tradeoff: $t(`coach.prefs.tradeoff.${c.tradeoff ?? 'none'}`), depth: $t(`coach.prefs.depth.${c.depth}`) });
   };
 
-  /* =================== 多项购买 =================== */
+  /* =================== Several purchases =================== */
   function focusLine(it) {
     const price = it.plannedPrice ?? it.price;
     const when = it.bought ? $t('coach.pu.whenBought')
@@ -772,7 +772,7 @@ export const Coach = (() => {
       { text: recText(sc), chips: chooseChips(sc), stage: 4 },
     ]);
   }
-  // assume：AI 比较方案时用的假设（优先级），跟着卡片走，确认时才写进状态
+  // assume: priorities the AI compared under; they travel with the card and are saved only on confirm
   function choose(t, id, assume) {
     const s = Engine.withAssumptions(S(), assume), sc = Engine.scenarios(s), x = sc && sc.list.find(v => v.id === id);
     if (!x) return post(t.id, { text: $t('coach.pu.noOption', { id }), chips: [{ label: $t('coach.compareAgain'), act: 'compare' }] });
@@ -782,7 +782,7 @@ export const Coach = (() => {
       return post(t.id, { text: $t('coach.mem.blocked', { id, rule: $t(`memory.rule.${r.key}`), topic: DATA.KINDS[r.thread]?.title ?? r.thread, date: U.fmtDate(r.confirmedAt) }),
         chips: [...chooseChips(sc).filter(c => c.arg !== id), { label: $t('coach.mem.retireChip'), act: 'mem_retire', arg: r.key }] });
     }
-    // 原预算做不到的方案不能选，也不会悄悄动备用金去补
+    // A plan the budget can't cover can't be chosen, and the emergency fund is never quietly used to fill the gap
     if (!x.feasible) return post(t.id, { text: cantPick(x), chips: chooseChips(sc) });
     Store.set(() => {
       t.ctx.chosen = id;
@@ -809,7 +809,7 @@ export const Coach = (() => {
       first = claimOnce(st, `confirm:${m.id}`, 'confirm-purchase', { basis: m.card.basis, ref: x.id });
       if (!first) return;
       m.card.done = 'confirmed';
-      if (a) { st.priority = s.priority; st.urgency = s.urgency; }   // 用户确认了，比较时的优先级才算数
+      if (a) { st.priority = s.priority; st.urgency = s.urgency; }   // priorities from the comparison count only once the user confirms
       st.plan = { scenario: x.id, name: x.name, mode: x.mode, prices: x.prices, efCut: x.efCut, sched: x.sched, confirmedAt: new Date().toISOString() };
       st.purchases.forEach(p => { const i = x.items.find(v => v.id === p.id); if (i) { p.status = 'planned'; p.plannedMonth = i.month; p.plannedPrice = i.price; } });
       st.tasks = st.tasks.filter(k => k.group !== 'purchase-plan' || k.status === 'done');
@@ -999,7 +999,7 @@ export const Coach = (() => {
     },
   };
 
-  /* =================== 备用金 =================== */
+  /* =================== Emergency fund =================== */
   const efChips = () => [{ label: $t('coach.ef.faster'), act: 'faster' }, { label: $t('coach.ef.why6'), act: 'why6' }, { label: $t('coach.ef.set'), act: 'set' }, memChip('no-ef-cut')].filter(Boolean);
   const EF = {
     start(t) {
@@ -1034,9 +1034,9 @@ export const Coach = (() => {
       if (f) f();
     },
     faster(t) {
-      // 已确认的方案可能临时少存备用金：补齐月份按当前计划算，和目标、检查一致
+      // A confirmed plan may save less into the emergency fund for a while: use the current plan's fill month, as the goal and checks do
       const s = S(), p = s.profile, e = Engine.currentEf(s), debt = p.debts.find(d => d.months > 0);
-      // 办法①只在“债务还完后转进备用金”真能让它早点补齐时才提
+      // Offer option ① only when moving the freed-up debt payment really fills the fund sooner
       let ad = null;
       if (debt && !p.ef.afterDebt) {
         const c = JSON.parse(JSON.stringify(s)); c.profile.ef.afterDebt = true;
@@ -1103,7 +1103,7 @@ export const Coach = (() => {
     resume(t) { post(t.id, { text: $t('coach.ef.resume'), card: { type: 'gap' }, chips: efChips() }); },
   };
 
-  /* =================== 月度复盘 =================== */
+  /* =================== Monthly review =================== */
   const OBT = $t('coach.obst');   // label / reply / steps
   const OBST = {
     busy:    { ...OBT.busy, changes: [['d1', 1250], ['d3', 250]] },
@@ -1176,7 +1176,7 @@ export const Coach = (() => {
     },
   };
 
-  /* =================== 报税（加拿大 · CRA） =================== */
+  /* =================== Taxes (Canada · CRA) =================== */
   const provChips = () => DATA.PROVINCES.map(([k, n]) => ({ label: n, act: 'prov', arg: k }));
   const blocking = s => s.tax.docs.filter(d => !d.optional && d.status !== 'pending' && d.status !== 'verified' && d.status !== 'na');
   const TX = {
@@ -1267,7 +1267,7 @@ export const Coach = (() => {
     text(t, txt) {
       if ($t('coach.re.taxDocs').test(txt)) { TX.act(t, 'show'); return true; }
       if ($t('coach.re.draft').test(txt)) { TX.draft(t); return true; }
-      // 省名（不分大小写）或省份缩写（ON、BC……大写、单独成词）
+      // Province name (any case) or abbreviation (ON, BC…; uppercase, a separate word)
       const pv = DATA.PROVINCES.find(([k, n]) => txt.toLowerCase().includes(n.toLowerCase()) || new RegExp(`\\b${k}\\b`).test(txt));
       if (pv && pv[0] !== 'OT') { TX.act(t, 'prov', pv[0]); return true; }
       return false;
@@ -1278,8 +1278,8 @@ export const Coach = (() => {
     },
   };
 
-  /* =================== 六类规划 =================== */
-  // 快捷选项：文字来自文案，值按顺序对应
+  /* =================== Six planning areas =================== */
+  // Quick options: text comes from the copy, values match by order
   const catChips = (key, values) => $t(`coach.cat.${key}.chips`).map((label, i) => [label, values[i]]);
   const impactCard = (t, title, changes, text) => post(t.id, { trace: [{ k: 'recheck', label: TR.recheck, detail: $t('coach.onCopy') }], text,
     card: { type: 'adjust', title, changes, impact: Engine.preview(S(), changes), group: 'cat', okLabel: $t('coach.raise') }, stage: 5, status: 'waiting' });
@@ -1400,7 +1400,7 @@ export const Coach = (() => {
   const FLOWS = { overview: OV, purchase: PU, emergency: EF, review: RV, tax: TX, category: CT };
   const flowOf = t => FLOWS[t.kind.startsWith('cat-') ? 'category' : t.kind];
 
-  /* =================== 渲染：事项标签、头部、消息、建议 =================== */
+  /* =================== Rendering: topic tabs, header, messages, suggestions =================== */
   const STATUS = $t('coach.status');
   const FACE = $t('coach.face');
   function titleOf(t) {
@@ -1433,7 +1433,7 @@ export const Coach = (() => {
     const title = U.esc(titleOf(t));
     return `<div class="th-row"><span class="th-i">${t.icon}</span><b class="th-t" title="${title}">${title}</b><span class="badge badge-${t.status}">${STATUS[t.status]}</span><span class="th-ctx">${U.esc(ctxLine(t, s))}</span></div>${stepper}`;
   }
-  // 活动记录：一行白话写出刚才实际做了什么（读了什么、算了什么），每一项都来自这次真的跑过的计算
+  // Activity log: one plain line on what was actually done (read, calculated); every item comes from a calculation that really ran
   function traceHTML(tr) {
     const sep = $t('fmt.detail');
     return `<div class="trace"><span class="tr-h">🗒 ${$t('coach.did')}</span>${tr.map(x => `<span class="tr tr-${x.k}"><b>${U.esc(x.label)}</b>${x.detail ? `${sep}${U.esc(x.detail)}` : ''}</span>`).join(`<span class="tr-sep" aria-hidden="true">${$t('fmt.semi')}</span>`)}</div>`;
@@ -1449,7 +1449,7 @@ export const Coach = (() => {
     const cls = anim ? ' msg-new' : '';
     if (m.role === 'user') return `<div class="msg msg-user${cls}" data-k="${m.id}"><div class="bubble">${m.attachments?.length ? `<div class="message-attachments">${m.attachments.map(file => `<span>▧ ${U.esc(file.name)}</span>`).join('')}</div>` : ''}${U.esc(m.text)}</div></div>`;
     if (m.role === 'note') return `<div class="msg msg-note${cls}" data-k="${m.id}">${U.md(m.text)}</div>`;
-    // 模型写的文字标 “AI”
+    // Text written by the model is tagged "AI"
     const ai = m.ai ? `<span class="ai-tag" data-tip="${U.esc($t(m.replay ? 'agent.tagReplayTip' : 'agent.tagTip'))}" tabindex="0">${$t(m.replay ? 'agent.tagReplay' : 'agent.tag')}</span>` : '';
     return `<div class="msg msg-coach${cls}" data-k="${m.id}"><div class="coach-face" aria-hidden="true">${FACE}</div><div class="msg-body">
       ${m.trace && m.trace.length ? traceHTML(m.trace) : ''}
@@ -1458,7 +1458,7 @@ export const Coach = (() => {
       ${m.chips && m.chips.length ? chipsHTML(t, m, live) : ''}
     </div></div>`;
   }
-  // 只有“刚到的”消息做入场动画；切换事项时已有的消息直接显示
+  // Only newly arrived messages animate in; existing ones show at once when switching topics
   const staticIds = new Set(), animIds = new Set();
   function render(s) {
     const t = s.threads[s.active];
@@ -1481,7 +1481,7 @@ export const Coach = (() => {
     if (switched) {
       box.scrollTop = box.scrollHeight;
     } else if (sig !== prev) {
-      // 新消息到来：滚到底部，但不让用户刚问的那句被顶出视野（长卡片时停在提问处）
+      // On a new message, scroll to the bottom without pushing the user's question out of view (stop at the question for long cards)
       const grewMsg = Number(prev.split(':')[1]) !== t.messages.length;
       const lastIsUser = t.messages.length && t.messages[t.messages.length - 1].role === 'user';
       if (nearBottom || (grewMsg && lastIsUser)) {

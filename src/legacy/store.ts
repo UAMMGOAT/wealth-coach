@@ -1,15 +1,14 @@
-/* 小小的我 · Demo —— 共享状态（保存在浏览器 localStorage，刷新后可以接着聊）
- * 每种语言各存一份：中文沿用原来的 key，旧进度不受影响。
+/* Monetra — shared state (saved in the browser's localStorage, so the conversation continues after a refresh)
+ * The storage key keeps the project's old name, so existing progress isn't lost.
  */
 'use strict';
 
-import { I18N } from './i18n';
 import { DATA } from './data';
 import type { State } from './types';
 import { restoreState, type RestoreNotice } from './state-restore';
 
 export const Store = (() => {
-  const KEY = I18N.lang === 'zh' ? 'xiaoxiaodewo-demo' : `xiaoxiaodewo-demo-${I18N.lang}`;
+  const KEY = 'xiaoxiaodewo-demo-en';
   let state: State | null = null;
   let queued = false;
   const listeners: ((s: State) => void)[] = [];

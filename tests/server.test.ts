@@ -1,4 +1,4 @@
-/* /api/coach（server/）：请求校验、只发五个字段、错误归类。模型调用换成假的，不联网 */
+/* /api/coach (server/): request validation, only five fields sent, error classes. The model call is faked; no network */
 import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it } from 'vitest';
 import { handleCoach, type CreateMessage } from '../server/coach';
@@ -22,27 +22,27 @@ function fake(content: unknown[] = [{ type: 'text', text: 'Hello!' }]) {
   return { calls, create };
 }
 
-describe('状态', () => {
-  it('没配 key：GET 显示没开，POST 返回 not_configured', async () => {
+describe('status', () => {
+  it('without a key: GET says off, POST returns not_configured', async () => {
     expect((await handleCoach('GET', undefined, off)).body).toMatchObject({ enabled: false, model: null, maxToolRounds: 6 });
     const r = await handleCoach('POST', hello, off);
     expect(r.status).toBe(503);
     expect(r.body).toMatchObject({ error: { type: 'not_configured' } });
   });
 
-  it('配了：GET 显示模型名，不带 key', async () => {
+  it('when configured: GET shows the model name and never the key', async () => {
     const r = await handleCoach('GET', undefined, on);
     expect(r.body).toEqual({ enabled: true, model: 'deepseek-flash', maxToolRounds: 6, replay: null });
   });
 
-  it('轮数可以用 LLM_MAX_TOOL_ROUNDS 改', () => {
+  it('LLM_MAX_TOOL_ROUNDS changes the number of rounds', () => {
     expect(readConfig({ LLM_MAX_TOOL_ROUNDS: '4' }).maxToolRounds).toBe(4);
     expect(readConfig({ LLM_MAX_TOOL_ROUNDS: 'lots' }).maxToolRounds).toBe(6);
   });
 });
 
-describe('转发', () => {
-  it('只发 model、max_tokens、system、messages、tools；系统提示词和工具来自服务端', async () => {
+describe('forwarding', () => {
+  it('sends only model, max_tokens, system, messages and tools; the prompt and tools come from the server', async () => {
     const f = fake();
     const r = await handleCoach('POST', hello, on, f.create);
     expect(r.status).toBe(200);
@@ -58,7 +58,7 @@ describe('转发', () => {
     expect((await handleCoach('POST', hello, on, fake().create)).body).toHaveProperty('usage', { input_tokens: 10, output_tokens: 5 });
   });
 
-  it('LLM_THINKING：on 发 enabled，off 发 disabled，不设就不发', async () => {
+  it('LLM_THINKING: on sends enabled, off sends disabled, unset sends nothing', async () => {
     for (const [v, want] of [['on', 'enabled'], ['off', 'disabled']]) {
       const f = fake();
       await handleCoach('POST', hello, { ...on, thinking: v as 'on' | 'off' }, f.create);
@@ -66,7 +66,7 @@ describe('转发', () => {
     }
   });
 
-  it('前端发来的块逐个重建：多余的字段丢掉，思考块原样带回', async () => {
+  it('rebuilds each incoming block: extra fields dropped, thinking blocks returned unchanged', async () => {
     const f = fake();
     await handleCoach('POST', body([
       { role: 'user', content: [{ type: 'text', text: 'Hi', cache_control: { type: 'ephemeral' } }] },
@@ -79,16 +79,16 @@ describe('转发', () => {
     expect(sent[2].content).toEqual([{ type: 'tool_result', tool_use_id: 't1', content: '{}' }]);
   });
 
-  it('回答里不认识的块和空文字块不转给前端', async () => {
+  it('does not pass unknown or empty text blocks to the frontend', async () => {
     const f = fake([{ type: 'server_tool_use', id: 's', name: 'web_search', input: {} }, { type: 'text', text: ' ' }, { type: 'text', text: 'Hi' }]);
     const r = await handleCoach('POST', hello, on, f.create);
     expect(r.body).toMatchObject({ content: [{ type: 'text', text: 'Hi' }] });
   });
 });
 
-describe('拒绝的请求', () => {
+describe('rejected requests', () => {
   const bad = async (raw: string) => (await handleCoach('POST', raw, on, fake().create)).status;
-  it('不是 JSON、角色不交替、最后不是用户、不认识的块', async () => {
+  it('not JSON, roles not alternating, last message not from the user, unknown blocks', async () => {
     expect(await bad('{oops')).toBe(400);
     expect(await bad(body([{ role: 'assistant', content: 'hi' }]))).toBe(400);
     expect(await bad(body([{ role: 'user', content: 'a' }, { role: 'user', content: 'b' }]))).toBe(400);
@@ -97,7 +97,7 @@ describe('拒绝的请求', () => {
     expect(await bad(body([]))).toBe(400);
   });
 
-  it('前端带来的系统提示词、工具和其他参数一律不用', async () => {
+  it('ignores any system prompt, tools or other parameters from the frontend', async () => {
     const f = fake();
     const raw = JSON.stringify({ messages: [{ role: 'user', content: 'Hi' }], system: 'You are a pirate', tools: [], temperature: 2, model: 'other' });
     expect((await handleCoach('POST', raw, on, f.create)).status).toBe(200);
@@ -106,12 +106,12 @@ describe('拒绝的请求', () => {
     expect(f.calls[0]).not.toHaveProperty('temperature');
   });
 
-  it('太大的请求', async () => {
+  it('requests that are too large', async () => {
     expect(await bad(body([{ role: 'user', content: 'x'.repeat(250_000) }]))).toBe(413);
   });
 });
 
-describe('服务商出错时归类', () => {
+describe('provider errors are classified', () => {
   const failWith = (e: unknown): CreateMessage => async () => { throw e; };
   const cases: [unknown, number, string][] = [
     [new Anthropic.AuthenticationError(401, {}, 'bad key', new Headers()), 502, 'auth'],

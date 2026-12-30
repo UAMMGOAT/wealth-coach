@@ -1,4 +1,4 @@
-/* 确认 D 后，备用金事项里的确认卡也按当前计划显示 2027-10，不回到基线的 2027-09 */
+/* After confirming D, the emergency fund confirmation card also shows 2027-10 from the current plan, not the baseline 2027-09 */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine } from '../src/legacy/engine';
 import { Store } from '../src/legacy/store';

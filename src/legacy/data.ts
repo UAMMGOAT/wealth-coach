@@ -1,6 +1,6 @@
-/* 小小的我 · Demo —— 虚构数据与常量
- * 地区：加拿大。金额单位：加元（CAD）。所有数字均为示例。
- * 文字取自 js/locales/<语言>.js（data 部分），页面加载时按当前语言生成。
+/* Monetra — fictional data and constants
+ * Region: Canada. Amounts are in Canadian dollars (CAD). All numbers are examples.
+ * Text comes from the data section of locales/en.js.
  */
 'use strict';
 
@@ -11,15 +11,15 @@ import { DATASET_VERSION, FINANCIAL_CONTEXT, STATE_SCHEMA_VERSION } from './data
 
 export const DATA = (() => {
   const L = k => $t(`data.${k}`);
-  const VERSION = STATE_SCHEMA_VERSION;   // v4：明确币种、单位、税后月收入口径与夹具版本；v3 原值无损升级
-  const NOW = new Date(2026, 9, 27, 10, 0);   // 演示里的“今天”，与讨论稿同日
-  const START = '2026-11';                     // 方案从下个月开始排
+  const VERSION = STATE_SCHEMA_VERSION;   // v4: states currency, unit, after-tax monthly income basis and fixture version; v3 values upgrade unchanged
+  const NOW = new Date(2026, 9, 27, 10, 0);   // "today" in the demo
+  const START = '2026-11';                     // plans start next month
   const BASE_YEAR = 2026;
   const COACH = L('coach');
-  const HORIZON = 18;                          // 图表展示的月数
+  const HORIZON = 18;                          // months shown on charts
   const REGION = { country: L('country'), currency: 'CAD', taxYear: 2026, fileBy: '2027-04-30' };
 
-  // 对话里的“事项”。每个事项保留自己的进度，共享同一份财务画像。
+  // Topics in the conversation. Each keeps its own progress; all share one financial profile.
   const KINDS = {
     overview:      { title: L('kinds.overview'), icon: '🏠' },
     purchase:      { title: L('kinds.purchase'), icon: '🛒' },
@@ -33,12 +33,12 @@ export const DATA = (() => {
     'cat-invest':  { title: L('kinds.cat-invest'), icon: '🌱' },
   };
 
-  // 事项头部的进度：站在用户这边看还差几步做决定。
-  // 事项内部的 stage（0–6）对应到这 4 步：0–1 说清情况，2–3 看清选项，4–5 你来决定，6 执行与复盘
+  // Progress in the topic header: how many steps the user still has before deciding.
+  // A topic's internal stage (0–6) maps to these 4 steps: 0–1 tell, 2–3 see options, 4–5 decide, 6 act and review
   const PHASES = L('phases');
   const PHASE_OF = [0, 0, 1, 1, 2, 2, 3];
 
-  // label / short / why 来自文案
+  // label, short and why come from the copy
   const STABILITY = {
     stable:   { ...L('stability.stable'), base: 3 },
     variable: { ...L('stability.variable'), base: 4 },
@@ -50,7 +50,7 @@ export const DATA = (() => {
     sole: { ...L('family.sole'), add: 2 },
   };
 
-  // 按用途定策略：只讲账户类型和通用原则，不推荐具体产品（emergency / short / education / retirement）
+  // Strategy by purpose: account types and general principles only, no specific products (emergency / short / education / retirement)
   const PURPOSE = L('purpose');
 
   const DECOR = [
@@ -72,7 +72,7 @@ export const DATA = (() => {
     default: 'female-f',
   };
 
-  // 六类规划：need = [信息项, 是否已知]；信息项的文字按顺序对应下面的判断
+  // Six planning areas: need = [item, known or not]; item text matches the checks below by order
   const C = L('cats');
   const need = (key, known) => C[key].need.map((label, i) => [label, known[i]]);
   const CATEGORIES = [
@@ -90,7 +90,7 @@ export const DATA = (() => {
       need: need('invest', [() => true, () => true, s => s.cats.invest.answer != null, () => false]), decide: C.invest.decide },
   ];
 
-  // 10 月流水（示例）：日常消费的实际金额，以及转进各长期目标的钱
+  // October transactions (sample): actual everyday spending, and money moved to each long-term goal
   const REVIEW = {
     month: '2026-10', label: L('review.label'), txCount: 74,
     actual: { d1: 900, d2: 140, d3: 380, d4: 230, d5: 210 },
@@ -98,8 +98,8 @@ export const DATA = (() => {
     notes: L('review.notes'),
   };
 
-  // 2026 税务年度资料（2027 年春季申报）。申报渠道未定，所以只做整理、核对和草稿。
-  // fields / sample 是 [文字, 值]；报税草稿按位置取值（见 cards.js 的 taxDraft），不依赖文字
+  // 2026 tax year documents (filed in spring 2027). The app only organizes, checks and drafts.
+  // fields / sample are [text, value]; the tax draft reads by position (taxDraft in cards.js), not by text
   const X = L('tax');
   const TAX_DOCS = [
     { id: 'noa', name: X.noa, status: 'extracted',
@@ -140,8 +140,8 @@ export const DATA = (() => {
       awarded: {},
       user: { name: I.userName, age: 34, character: 'female-f' },
       decor: { owned: [], hidden: [] },
-      // 验收夹具：税后月收入 6,000；必付支出 3,700（账单 2,500 + 必要日常 800 + 车贷 400）；可选支出 800；
-      // 每月可分配 1,500 = 备用金 500 + 教育金 300 + 购买预算 700。备用金现有 6,000，按用户确认的 3 个月算目标 11,100
+      // Acceptance fixture: after-tax income 6,000 a month; must-pay 3,700 (bills 2,500 + essentials 800 + car loan 400); optional spending 800;
+      // 1,500 a month to allocate = emergency fund 500 + education 300 + purchases 700. The emergency fund holds 6,000; the target is 11,100 at the 3 months the user confirms
       profile: {
         currency: FINANCIAL_CONTEXT.currency,
         amountUnit: FINANCIAL_CONTEXT.amountUnit,
@@ -171,12 +171,12 @@ export const DATA = (() => {
         debts: [{ id: 'b1', name: N.b1, monthly: 400, months: 24 }],
         accounts: { checking: 3000, ef: 6000, edu: 9000, retire: 30000 },
         accountNames: { ...I.accounts },
-        bufferMin: 3000,   // 支票账户里留着周转、不拿来买东西的钱；夹具里专门的购买资金从 0 开始
+        bufferMin: 3000,   // kept in chequing for day-to-day cash, not for purchases; the fixture's purchase fund starts at 0
         ef: { stability: 'stable', family: 'kids', months: null, necessary: null, afterDebt: false },
         alloc: { ef: 500, edu: 300, retire: 0 },
       },
-      // 夹具：电脑第 3 月、旅行和扫地机器人第 6 月（从 2026 年 11 月算起），都有固定日期，买完没有额外月费；
-      // 只有电脑有便宜一档（1,200）
+      // Fixture: laptop in month 3, trip and robot vacuum in month 6 (from November 2026), all fixed dates with no ongoing monthly cost;
+      // only the laptop has a cheaper version (1,200)
       purchases: [
         { id: 'laptop', name: P.laptop.name, icon: '💻', price: 1800, monthly: 0, monthlyNote: P.laptop.monthlyNote, wantBy: '2027-01', flexible: false,
           why: P.laptop.why, cheaper: { price: 1200, note: P.laptop.cheaper }, status: 'intent' },

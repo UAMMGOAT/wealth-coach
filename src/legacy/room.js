@@ -1,5 +1,5 @@
-/* Monetra —— 我的房间（预渲染的等距房间 + 实时叠加层 + 小人精灵图）
- * 房间里的东西都对应一个事项：点它，小人走过去，教练带着上下文开聊。
+/* Monetra — My room (pre-rendered isometric room, live overlays and character sprites)
+ * Everything in the room maps to a topic: tap it, the character walks over, and the coach starts with that context.
  */
 'use strict';
 
@@ -38,7 +38,7 @@ export const Room = (() => {
   const hot = (id, label, tip) => `class="hot" data-action="room" data-hot="${id}" tabindex="0" role="button" aria-label="${U.esc(label)}" data-tip="${U.esc(tip)}"`;
   const area = key => `<polygon class="room-hot" points="${META.hot[key]}"/>`;
 
-  /* ---------- 场景 ---------- */
+  /* ---------- Scene ---------- */
   function scene(s) {
     const owned = id => s.decor.owned.includes(id) && !s.decor.hidden.includes(id);
     const e = Engine.ef(s.profile);
@@ -123,7 +123,7 @@ export const Room = (() => {
     </g>`;
   }
 
-  /* ---------- 房间下方：装扮、事项列表、装饰商店 ---------- */
+  /* ---------- Below the room: customizing, topic list, decor shop ---------- */
   function side(s) {
     const u = s.user;
     return `
@@ -181,7 +181,7 @@ export const Room = (() => {
     return `<div class="room-scene">${scene(s)}</div>${side(s)}`;
   }
 
-  /* ---------- 小人动作 ---------- */
+  /* ---------- Character movement ---------- */
   let bubbleTimer = null, walkTimer = null;
   function walkTo(id) {
     const x = spotOf(id) ?? HOME_X;

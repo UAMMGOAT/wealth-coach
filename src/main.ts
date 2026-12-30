@@ -1,4 +1,4 @@
-/* 入口：按原 demo 的加载顺序导入各模块，然后启动。 */
+/* Entry point: imports the modules in the original demo's load order, then starts the app. */
 import { I18N, $t } from './legacy/i18n';
 import { U } from './legacy/util';
 import { DATA } from './legacy/data';
@@ -13,10 +13,10 @@ import { App, UI } from './legacy/app';
 import { Agent } from './agent';
 import { getFinancialSnapshot } from './legacy/financial-snapshot';
 
-// 调试和冒烟测试用：控制台里用 LM.App.render()、LM.Store.s、LM.I18N.check() 等。
-// 放在 LM 下面而不是直接挂到 window，漏写的 import 才会报错，不会被全局变量掩盖。
+// For debugging and smoke tests: LM.App.render(), LM.Store.s and so on in the console.
+// Kept under LM rather than on window, so a missing import fails instead of being hidden by a global.
 Object.assign(window, { LM: { I18N, $t, U, DATA, Engine, Store, Charts, Room, Cards, Coach, Panel, App, UI, Agent, getFinancialSnapshot } });
 
 App.init();
-// 问一下服务端模型开了没有；开了以后输入框的文字才交给模型
+// Ask the server whether a model is on; only then does composer text go to it
 Agent.init();

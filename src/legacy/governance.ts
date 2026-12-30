@@ -1,4 +1,4 @@
-/* Action levels (GOV-01 #22; PRD 8.5, technical contract §1 "行动分级").
+/* Action levels (GOV-01 #22; PRD 8.5, technical contract §1 "action levels").
  * - auto: the coach does it on its own: read, calculate, draft, explain. Shown as a line in "What I just did".
  * - confirm: changes the user's plan, budget, memory or facts. Only a click on a confirmation card does it, and the
  *   card says what will change and what won't.

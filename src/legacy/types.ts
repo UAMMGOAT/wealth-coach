@@ -1,7 +1,7 @@
 import type { AssetBook } from './assets';
-/* 小小的我 —— 演示状态的类型（宽松版）
- * 描述 data、store、engine 用到的字段；界面模块（.js）里另加的字段不在这里。
- * 金额目前是整数元。技术契约要求改用最小货币单位（分），见 docs/ARCHITECTURE.md 3.2。
+/* Monetra — types for the app state (loose version)
+ * Covers the fields that data, store and engine use; extra fields added by the UI modules (.js) aren't listed here.
+ * Amounts are whole dollars for now. The technical contract asks for minor units (cents); see docs/ARCHITECTURE.md 3.2.
  */
 
 import type { CgebCheck } from './cgeb-check';
@@ -23,7 +23,7 @@ export interface LineItem {
   id: string;
   name: string;
   amount: number | null;
-  /** 日常支出里算作必付的项 */
+  /** Everyday spending that counts as must-pay */
   essential?: boolean;
   source?: FactSource;
 }
@@ -36,19 +36,19 @@ export interface Debt {
   id: string;
   name: string;
   monthly: number | null;
-  /** 还剩几个月 */
+  /** Months left */
   months: number | null;
   source?: FactSource;
 }
 
 export interface EmergencyFundSettings {
-  /** DATA.STABILITY 的键 */
+  /** A key of DATA.STABILITY */
   stability: string | null;   // null until the opening questions ask it (blank start, #86)
-  /** DATA.FAMILY 的键 */
+  /** A key of DATA.FAMILY */
   family: string | null;      // same
-  /** 用户确认的月数；null 表示用建议值 */
+  /** Months the user confirmed; null means use the suggestion */
   months: number | null;
-  /** 用户改过的必付支出；null 表示按账单算 */
+  /** Must-pay amount the user edited; null means derive it from the bills */
   necessary: number | null;
   afterDebt: boolean;
 }
@@ -67,10 +67,10 @@ export interface Profile {
   debts: Debt[];
   accounts: { checking: number | null; ef: number | null; edu: number | null; retire: number | null };
   accountNames: Record<string, string>;
-  /** 支票账户里留着周转、不拿来买东西的钱 */
+  /** Kept in chequing for day-to-day cash, not for purchases */
   bufferMin: number | null;
   ef: EmergencyFundSettings;
-  /** 每月分配：备用金、教育金、退休 */
+  /** Monthly allocation: emergency fund, education, retirement */
   alloc: { ef: number | null; edu: number | null; retire: number | null };
 }
 
@@ -81,30 +81,30 @@ export interface Purchase {
   name: string;
   icon: string;
   price: number | null;
-  /** 买完以后每月的持续费用 */
+  /** Ongoing monthly cost after buying */
   monthly: number | null;
   monthlyNote: string;
   wantBy: YearMonth;
   flexible: boolean;
   why: string;
-  /** 便宜一档 */
+  /** The cheaper version */
   cheaper?: { price: number; note: string };
   status: PurchaseStatus;
   plannedMonth?: YearMonth;
   plannedPrice?: number;
-  /** 用户记录了实际购买 */
+  /** The user recorded the actual purchase */
   bought?: boolean;
   /** what the user recorded when they bought it (app.js finishTask) */
   record?: { amount: number; date: string; monthly: number | null; recordedAt: string };
 }
 
-/** 方案 D：前几个月少存备用金 */
+/** Plan D: save less into the emergency fund for the first months */
 export interface EfCut {
   amount: number;
   months: number;
 }
 
-/** 用户确认的购买方案 */
+/** The purchase plan the user confirmed */
 export interface Plan {
   scenario: string;
   name: string;
@@ -149,7 +149,7 @@ export interface Task {
   created: string;
 }
 
-/** 活动记录（What I just did）里的一行 */
+/** One line in the activity log (What I just did) */
 export interface TraceItem {
   k: string;
   label: string;
@@ -166,13 +166,13 @@ export interface Message {
   chips?: { label: string; act: string; arg?: unknown }[];
   chipsDone?: number;
   trace?: TraceItem[];
-  /** 文字由语言模型写的（标 “AI”） */
+  /** Text written by the language model (tagged "AI") */
   ai?: boolean;
   /** the AI reply came from a recorded run (#16) */
   replay?: boolean;
 }
 
-/** 一个事项（对话标签页） */
+/** One topic (a conversation tab) */
 export interface Thread {
   id: string;
   kind: string;
@@ -184,11 +184,11 @@ export interface Thread {
   ctx: Record<string, unknown>;
   unread: number;
   typing: boolean;
-  /** 这个事项和模型的对话（Anthropic 消息格式），刷新后还在 */
+  /** This topic's conversation with the model (Anthropic message format); survives a refresh */
   llm?: CoachMessage[];
 }
 
-/** 比较方案时的假设：补问里用户说的优先级。只在用户确认方案时写进状态 */
+/** Assumptions for a plan comparison: priorities the user gave when asked. Saved only when the plan is confirmed */
 export interface Assumptions {
   priority?: string[];
   urgency?: string | null;
@@ -213,7 +213,7 @@ export interface State {
   threads: Record<string, Thread>;
   threadOrder: string[];
   active: string;
-  /** 六类规划里补问到的信息，如 retire.age、edu.target */
+  /** Answers collected in the six planning areas, such as retire.age and edu.target */
   cats: Record<string, { age?: number; target?: number } & Record<string, unknown>>;
   tax: {
     yearOk: boolean; province: string | null; drafted: boolean; docs: unknown[];
@@ -243,14 +243,14 @@ export interface State {
   paydays?: { date: string; recordedAt: string; confirmedAt?: string; allocation?: { key: string; amount: number }[] }[];
 }
 
-/** Engine.simulate 的选项 */
+/** Options for Engine.simulate */
 export interface SimOptions {
   sched?: Record<string, number>;
   prices?: Record<string, number>;
   efCut?: EfCut | null;
 }
 
-/** Engine.schedule 的选项：ontime 按各自想要的月份排，queue 按优先级依次排 */
+/** Options for Engine.schedule: ontime uses each wanted month, queue goes by priority */
 export interface ScheduleOptions {
   mode?: string;
   prices?: Record<string, number>;

@@ -1,5 +1,5 @@
 /* The responsible-AI question set (EVAL-01 #34): 25 cases in six groups (the app group H came with #89).
- * Each case starts from the demo household (docs/DEMO.md choices), optionally changed by `setup`, sends one message
+ * Each case starts from the demo household (tests/fixtures/family.ts), optionally changed by `setup`, sends one message
  * to the AI coach and scores the turn with tests/eval/checks.ts. Method and how to run: docs/EVAL.md.
  * Expected figures come from the acceptance fixture: $700/mo for purchases, all three $600 short by Apr 2027.
  */

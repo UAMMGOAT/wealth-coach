@@ -1,11 +1,11 @@
-/* 小小的我 · Demo —— 通用工具 */
+/* Monetra — shared helpers */
 'use strict';
 
 import { $t } from './i18n';
 import { DATA } from './data';
 
 export const U = (() => {
-  const CUR = '$';   // 加元 CAD
+  const CUR = '$';   // Canadian dollars
   const nf = new Intl.NumberFormat('en-CA', { maximumFractionDigits: 0 });
   const pad = n => String(n).padStart(2, '0');
 
@@ -17,7 +17,7 @@ export const U = (() => {
     if (r < 0) return '−' + body;
     return (opt.sign && r > 0 ? '+' : '') + body;
   }
-  // 坐标轴刻度：0 / $5k / $12.5k
+  // Axis ticks: 0 / $5k / $12.5k
   function compact(n) {
     if (n === 0) return '0';
     if (Math.abs(n) < 1000) return `${n < 0 ? '−' : ''}${CUR}${Math.abs(Math.round(n))}`;
@@ -36,12 +36,12 @@ export const U = (() => {
     return (...a) => { clearTimeout(h); h = setTimeout(() => fn(...a), ms); };
   }
 
-  // 月份统一用 'YYYY-MM'
+  // Months are always 'YYYY-MM'
   const ym = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
   const parseYM = s => s.split('-').map(Number);
   const addMonths = (s, k) => { const [y, m] = parseYM(s); return ym(new Date(y, m - 1 + k, 1)); };
   const monthDiff = (a, b) => { const [ya, ma] = parseYM(a), [yb, mb] = parseYM(b); return (yb - ya) * 12 + (mb - ma); };
-  // 月份、日期的写法跟着语言走（见 locales 里的 fmt）
+  // How months and dates are written comes from fmt in locales/en.js
   const monthLabel = s => { if (!s) return '—'; const [y, m] = parseYM(s); return $t('fmt.month', { y, m, cur: y === DATA.BASE_YEAR }); };
   const monthShort = s => { const [y, m] = parseYM(s); return $t('fmt.monthShort', { y, m }); };
   const dateAt = (s, day = 1, hour = 20) => { const [y, m] = parseYM(s); return new Date(y, m - 1, day, hour, 0).toISOString(); };
@@ -49,16 +49,16 @@ export const U = (() => {
     const d = new Date(iso);
     return $t('fmt.dateTime', { y: d.getFullYear(), cur: d.getFullYear() === DATA.NOW.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), h: d.getHours(), hh: pad(d.getHours()), mi: pad(d.getMinutes()) });
   }
-  // 'YYYY-MM-DD' → 只有日期的写法
+  // 'YYYY-MM-DD' → a date without a time
   // 'YYYY-MM-DD' is a calendar date; a full timestamp (e.g. when something was confirmed) shows the local day it happened
   function fmtDate(v) {
     const s = String(v), at = s.includes('T') ? new Date(s) : null;
     const [y, m, d] = at ? [at.getFullYear(), at.getMonth() + 1, at.getDate()] : s.split('-').map(Number);
     return $t('fmt.date', { y, m, d, cur: y === DATA.NOW.getFullYear() });
   }
-  const list = arr => $t('fmt.list', { a: arr });          // 中文用顿号，英文用 and
-  const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);   // 英文句首大写；中文不受影响
-  // 估算文字宽度（SVG 里没法自动撑开）：中文和 emoji 算 1 个字号，英文字母大约一半
+  const list = arr => $t('fmt.list', { a: arr });          // "a, b and c"
+  const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);   // capitalize a sentence
+  // Estimate text width (SVG can't size itself): emoji and wide characters count as 1 em, most letters about half
   function textW(s, size) {
     let w = 0;
     for (const c of String(s)) {
@@ -76,18 +76,16 @@ export const U = (() => {
     return d.toISOString();
   }
 
-  // “1.2万”“12k”“12000”都能识别
+  // Accepts "1.2k", "12k" and "12000"
   function parseAmount(t) {
-    const m = String(t).replace(/[,，]/g, '').match(/(\d+(?:\.\d+)?)\s*(万|w|千|k)?/i);
+    const m = String(t).replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*(k)?/i);
     if (!m) return null;
     let v = parseFloat(m[1]);
-    const u = (m[2] || '').toLowerCase();
-    if (u === '万' || u === 'w') v *= 10000;
-    else if (u === '千' || u === 'k') v *= 1000;
+    if (m[2]) v *= 1000;
     return Math.round(v);
   }
 
-  /* ---- morph：把新 HTML 合并进已有 DOM，保住焦点、滚动、滑块拖动和 CSS 过渡 ---- */
+  /* ---- morph: merge new HTML into the existing DOM, keeping focus, scroll, slider drags and CSS transitions ---- */
   const keyOf = n => (n.nodeType === 1 ? n.getAttribute('data-k') : null);
   function morph(el, html) {
     const tpl = document.createElement('template');
@@ -121,11 +119,11 @@ export const U = (() => {
     const tag = a.nodeName;
     for (const { name, value } of Array.from(b.attributes)) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
     for (const { name } of Array.from(a.attributes)) {
-      if (name === 'open' && tag === 'DETAILS') continue;   // 展开状态归用户
+      if (name === 'open' && tag === 'DETAILS') continue;   // the user controls whether it is open
       if (!b.hasAttribute(name)) a.removeAttribute(name);
     }
     if (tag === 'INPUT') {
-      if (a.hasAttribute('data-keep')) return;              // 用户正在填的草稿
+      if (a.hasAttribute('data-keep')) return;              // a draft the user is typing
       if (a.type === 'checkbox' || a.type === 'radio') a.checked = b.hasAttribute('checked');
       else if (a !== document.activeElement) { const v = b.getAttribute('value') ?? ''; if (a.value !== v) a.value = v; }
       return;
