@@ -1,29 +1,29 @@
-name: 功能（Feature）
-description: 用户能感知的功能
+name: Feature
+description: Something users will notice
 labels: []
 body:
   - type: input
     id: backlog
     attributes:
-      label: BACKLOG 编号
-      description: wealth-coach-product 里的编号，如 AGENT-01；没有就留空。有编号的，也写在标题最前面。
+      label: Backlog ID
+      description: For example AGENT-01; leave empty if there is none. If there is one, start the title with it too.
   - type: textarea
     id: why
     attributes:
-      label: 背景
-      description: 为什么要做，对应哪个用户问题或文档章节
+      label: Why
+      description: The user problem this solves
     validations:
       required: true
   - type: textarea
     id: what
     attributes:
-      label: 要做什么
+      label: What to build
     validations:
       required: true
   - type: textarea
     id: done
     attributes:
-      label: 验收标准
+      label: Acceptance criteria
       value: |
         - [ ] 
     validations:
@@ -31,5 +31,4 @@ body:
   - type: textarea
     id: links
     attributes:
-      label: 相关文档
-      description: PRD、FLOWS-AND-ACCEPTANCE、TECHNICAL-CONTRACT 的章节链接
+      label: Related docs

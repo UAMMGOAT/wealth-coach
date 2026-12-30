@@ -1,5 +1,5 @@
 # When an issue is assigned, move it to "In progress" on the team Project and fill in Start
-# (docs/WORKFLOW.md section 4: whoever takes an issue assigns it to themselves).
+# (whoever takes an issue assigns it to themselves).
 # The Project belongs to the organization, which the default GITHUB_TOKEN can't write to,
 # so this uses a fine-grained token saved as the repository secret PROJECT_TOKEN
 # (organization UAMMGOAT, permission Projects: read and write). Without the secret the job is skipped.
