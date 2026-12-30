@@ -1,5 +1,5 @@
-/* ENG-01 #18 其余边界：债务结束、全部无解、极端金额、超出推演期的月份。
- * 周转底线规则本身见 buffer-floor.test.ts。
+/* ENG-01 #18, other edges: debt ending, nothing affordable, extreme amounts, months outside the simulation.
+ * The buffer rule itself is in buffer-floor.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import { Engine } from '../src/legacy/engine';
@@ -10,14 +10,14 @@ import { confirmedFamily } from './fixtures/family';
 const by = (s: State, id: string) => Engine.scenarios(s).list.find(x => x.id === id);
 const pots = (s: State, n = 6) => Engine.simulate(s).series.slice(0, n).map(v => v.pot);
 
-describe('债务结束', () => {
-  it('还完以后，月供 400 回到结余；不再计入还款', () => {
+describe('debt ending', () => {
+  it('once paid off, the 400 payment returns to the surplus and is no longer counted', () => {
     const s = confirmedFamily();
     s.profile.debts[0].months = 3;
-    s.profile.accounts.ef = 20000;   // 备用金已满，结余全部进购买资金，方便看
+    s.profile.accounts.ef = 20000;   // emergency fund full, so all surplus goes to purchases and is easy to read
     expect(pots(s)).toEqual([1200, 2400, 3600, 5200, 6800, 8400]);
   });
-  it('选了“还完转进备用金”：多出的 400 进备用金，购买资金不变', () => {
+  it('with "move it to the emergency fund afterwards", the extra 400 goes there and the purchase fund is unchanged', () => {
     const s = confirmedFamily();
     s.profile.debts[0].months = 3;
     s.profile.ef.afterDebt = true;
@@ -27,8 +27,8 @@ describe('债务结束', () => {
   });
 });
 
-describe('全部无解', () => {
-  it('三年内一样都买不起：A 不可行，B 全部排不进，没有方案可行，也不推荐任何方案 (#92)', () => {
+describe('nothing affordable', () => {
+  it('nothing fits within three years: A infeasible, B can place none, no plan is feasible or recommended (#92)', () => {
     const s = confirmedFamily();
     s.purchases.forEach(p => { p.price = 200000; delete p.cheaper; });
     const sc = Engine.scenarios(s);
@@ -42,15 +42,15 @@ describe('全部无解', () => {
   });
 });
 
-describe('极端金额', () => {
-  it('价格为 0：A 可行并推荐，不需要 B/C/D', () => {
+describe('extreme amounts', () => {
+  it('price 0: A is feasible and recommended, no B/C/D needed', () => {
     const s = confirmedFamily();
     s.purchases.forEach(p => { p.price = 0; });
     const sc = Engine.scenarios(s);
     expect(sc.list.map(x => x.id)).toEqual(['A']);
     expect(sc.rec.id).toBe('A');
   });
-  it('价格极大：缺口仍是有限数，不出现 NaN 或 Infinity', () => {
+  it('huge price: the shortfall stays finite, never NaN or Infinity', () => {
     const s = confirmedFamily();
     s.purchases.find(p => p.id === 'laptop').price = 1e9;
     const sc = Engine.scenarios(s), A = by(s, 'A');
@@ -61,21 +61,21 @@ describe('极端金额', () => {
   });
 });
 
-describe('想要的月份', () => {
-  it('推演期最后一个月是 2029-10；在这之内照常计算', () => {
+describe('wanted months', () => {
+  it('the last simulated month is 2029-10, and months up to it calculate normally', () => {
     expect(lastPlanMonth()).toBe('2029-10');
     const s = confirmedFamily();
     s.purchases.find(p => p.id === 'robot').wantBy = '2029-10';
     expect(inspectFinancialData(s).status).toBe('ready');
     expect(by(s, 'A').items.find(i => i.id === 'robot').month).toBe('2029-10');
   });
-  it('超出推演期：标为无效、阻止计算，不会悄悄不计入或报 TypeError', () => {
+  it('a month past the simulation is invalid and blocks the calculation instead of being ignored or throwing a TypeError', () => {
     const s = confirmedFamily();
     s.purchases.find(p => p.id === 'robot').wantBy = '2030-01';
     expect(inspectFinancialData(s)).toMatchObject({ status: 'invalid', invalidFields: ['purchases.robot.wantBy'] });
     expect(() => Engine.scenarios(s)).toThrow(FinancialDataError);
   });
-  it('已经过去的月份：从第一个月开始安排，不排到过去', () => {
+  it('a month already past is scheduled from the first month, never in the past', () => {
     const s = confirmedFamily();
     s.purchases.find(p => p.id === 'laptop').wantBy = '2026-05';
     const A = by(s, 'A');

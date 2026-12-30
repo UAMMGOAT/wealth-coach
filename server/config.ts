@@ -1,14 +1,14 @@
-/* 小小的我 —— 模型服务商的配置，全部从环境变量读（ARCHITECTURE 2.7）
- * 本地放 .env.local（不进仓库），部署时放部署平台的环境变量。换服务商只改这里读到的值。
+/* Monetra — model provider settings, all read from environment variables (ARCHITECTURE 2.7)
+ * Locally they live in .env.local (not committed), when deployed on the hosting platform. Switching providers only changes the values read here.
  */
 
 export interface CoachConfig {
   baseURL: string | undefined;
   apiKey: string | undefined;
   model: string | undefined;
-  /** on：发 thinking enabled；off：发 thinking disabled；不设：不发 thinking 字段 */
+  /** on: send thinking enabled; off: send thinking disabled; unset: leave the thinking field out */
   thinking: 'on' | 'off' | undefined;
-  /** 前端工具循环最多几轮 */
+  /** Most rounds the browser's tool loop may take */
   maxToolRounds: number;
   /** LLM_REPLAY (#16): record the model's replies to a file, or play them back without calling the provider */
   replay: 'record' | 'replay' | undefined;

@@ -1,5 +1,5 @@
 import { assetPanel } from './asset-ui';
-/* 小小的我 · Demo —— 右栏：当前计划与任务 */
+/* Monetra — right panel: current plan and tasks */
 'use strict';
 
 import { ViewPrefs, PANEL_IDS } from './ui-preferences';
@@ -248,7 +248,7 @@ export const Panel = (() => {
   // #98: both texts are rendered; the page shows the one for the coach that is actually on (body[data-coach])
   const foot = () => `<p class="boundary foot-rules">${$t('panel.foot')}</p><p class="boundary foot-ai">${$t('panel.footAi')}</p>`;
 
-  /* ---------- 还没确认的改动：预览影响，确认后才写进画像 ---------- */
+  /* ---------- Unconfirmed edits: preview the effect, write to the profile after confirming ---------- */
   function draftLabel(s, path) {
     // #87: "About you" values are words or plain numbers
     const A = $t('panel.editor.about');

@@ -1,6 +1,5 @@
-# 下面这些路径要另一个人审过再合（docs/WORKFLOW.md 第 5 节）。
-# 三人里作者以外任意一人批准即可。
-# 免费组织计划下，仓库公开并开启分支保护后才强制执行；私有时靠约定。
+# Changes to these paths need a review from someone other than the author.
+# Any one of the other owners can approve.
 
 /src/legacy/engine.ts   @gtodr @Gaviinnn @jennyyu009
 /src/legacy/data.ts     @gtodr @Gaviinnn @jennyyu009

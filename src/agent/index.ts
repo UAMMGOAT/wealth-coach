@@ -1,7 +1,7 @@
-/* 小小的我 —— 真实 AI 教练：输入框的文字交给模型，工具在浏览器里执行（ARCHITECTURE 2.2）
- * 按钮、卡片和建议问题照旧走规则流程（coach.js）。模型出错或超时：提示一句，退回规则流程。
- * 每个事项各自保留和模型的对话（thread.llm），跟着状态存在 localStorage 里，刷新后还在。
- * 回答标 “AI”；工具贴的卡片由 engine 画，用户点了卡片才写入（coach.js），点了什么也告诉模型。
+/* Monetra — the live AI coach: composer text goes to the model, tools run in the browser (ARCHITECTURE 2.2)
+ * Buttons, cards and suggested questions still use the rule-based flow (coach.js). If the model fails or times out, say so and fall back to that flow.
+ * Each topic keeps its own conversation with the model (thread.llm), saved with the state in localStorage, so it survives a refresh.
+ * Answers are tagged "AI"; cards posted by tools are drawn from the engine and only write when the user taps them (coach.js). The model is told what was tapped.
  */
 import { attachmentContext, type AttachmentReport } from '../../shared/attachments';
 import { $t } from '../legacy/i18n';
@@ -19,7 +19,7 @@ import { LoopError, appendUser, runTurn, trimHistory, type Executed, type TurnRe
 import { FinancialDataError } from '../legacy/data-contract';
 import { ToolError, needsInfoResult, runTool, type Card } from './tools';
 
-// 用户在界面上做了什么，告诉模型（发给模型的文字，不是界面文案）
+// Tell the model what the user did in the UI (text for the model, not UI copy)
 const EVENTS = {
   applied: (p: { title: string }) => `The user applied the changes on the card "${p.title}".`,
   filled: (p: { title: string }) => `The user applied "${p.title}" and the data is complete now. Answer the question they asked before.`,
@@ -37,7 +37,7 @@ export type AgentEvent = keyof typeof EVENTS;
 export const Agent = (() => {
   let status: CoachStatus = { enabled: false, model: null, maxToolRounds: 6 };
   const queues: Record<string, Promise<unknown>> = {};
-  // 同一个事项里的请求排队，不并发
+  // Requests in the same topic are queued, never concurrent
   function enqueue<T>(tid: string, job: () => Promise<T>): Promise<T> {
     const p = (queues[tid] || Promise.resolve()).then(job, job);
     queues[tid] = p.catch(() => {});
@@ -58,7 +58,7 @@ export const Agent = (() => {
     }
   }
 
-  // 每轮开头一行：用户在哪个事项里（系统提示词里解释了 [app] 行）
+  // First line of each turn: which topic the user is in (the system prompt explains [app] lines)
   const contextLine = (t: Thread): TextBlock => ({ type: 'text', text: `[app] Topic: ${t.icon} ${t.title} (${t.kind})` });
 
   // #95: one turn works from one snapshot of the data, taken when it starts. Tools compute from it and the cards it
@@ -76,7 +76,7 @@ export const Agent = (() => {
     const parsed = parseToolInput(name, raw);
     if ('error' in parsed) return { content: `Error: invalid input for ${name}.\n${parsed.error}`, isError: true };
     try {
-      // 工具拿到的是副本：模型的工具写不了真实数据
+      // Tools get a copy: the model's tools can't write real data
       const outcome = runTool(name, parsed.input, { state: structuredClone(ctx.snap), assume: ctx.assume });
       if (outcome.assume !== undefined) ctx.assume = outcome.assume;
       return { content: JSON.stringify(outcome.result), isError: false, outcome };
@@ -89,14 +89,14 @@ export const Agent = (() => {
     }
   }
 
-  // 一模一样的卡片只贴一次：重写回答时模型可能把同一个工具再调一遍
+  // Post identical cards only once: a rewrite may call the same tool again
   function unique(cards: Card[]) {
     const seen = new Set<string>();
     return cards.filter(c => { const k = JSON.stringify(c); if (seen.has(k)) return false; seen.add(k); return true; });
   }
   const CARD_STEP = { scenarios: { stage: 3 }, cashflow: { stage: 4 }, confirm: { stage: 5, status: 'waiting' }, adjust: { stage: 5, status: 'waiting' } };
 
-  // 回答、卡片和对话在同一次 Store.set 里写进去：中途刷新也不会出现“模型说了、页面没显示”
+  // Write the answer, cards and conversation in one Store.set, so a refresh midway never leaves an answer the model gave but the page didn't show
   function present(tid: string, r: TurnResult, assume: Assumptions | null, snap: State) {
     if (!memoryCurrent(snap)) return;
     const trace = r.outcomes.flatMap(o => (o.trace ? [o.trace] : []));
@@ -116,7 +116,7 @@ export const Agent = (() => {
       t.llm = r.messages;
       t.typing = false;
       if (assume) t.ctx.aiAssume = assume;
-      // 和规则流程一样维护事项的界面状态：新的方案比较可以重新选；新的确认卡替换还没处理的旧卡
+      // Keep the topic's UI state as the rule-based flow does: a new comparison can be chosen from again; a new confirmation card replaces an unhandled one
       if (cards.some(c => c.type === 'scenarios')) Object.assign(t.ctx, { compared: true, chosen: null, confirmed: false });
       const confirm = cards.find(c => c.type === 'confirm');
       if (confirm) {
@@ -145,7 +145,7 @@ export const Agent = (() => {
     });
   }
 
-  /** 交给模型回答；返回 false 表示失败了，调用方退回规则流程 */
+  /** Let the model answer; false means it failed and the caller falls back to the rule-based flow */
   function ask(tid: string, text: string, reports: AttachmentReport[] = []): Promise<boolean> {
     const requestedContext = memoryContext(Store.s), requestedOwner = Store.s.memoryOwnerId;
     return enqueue(tid, async () => {
@@ -158,7 +158,7 @@ export const Agent = (() => {
       const ctx: TurnCtx = { assume: (t.ctx.aiAssume as Assumptions | undefined) ?? null, snap: structuredClone(Store.s) };
       Store.set(s => { s.threads[tid].typing = true; });
       try {
-        // 给这一轮留出余地：最多十几条消息、几十 KB 的工具结果
+        // Leave room for this turn: at most a dozen or so messages and tens of KB of tool results
         const history = trimHistory(t.llm || [], LIMITS.messages - 16, LIMITS.bodyBytes * 0.6);
         const r = await runTurn(history, [contextLine(t), ...documents.map(report => ({ type: 'text' as const, text: attachmentContext([report]) })), { type: 'text', text }], {
           call: msgs => {
@@ -184,7 +184,7 @@ export const Agent = (() => {
     });
   }
 
-  /** 用户点了 AI 贴的卡片：记进这个事项的对话，下一轮模型就知道 */
+  /** The user tapped a card the AI posted: record it in this topic's conversation so the model knows next turn */
   function event<E extends AgentEvent>(tid: string, e: E, p?: Parameters<(typeof EVENTS)[E]>[0]) {
     if (!Store.s.threads[tid]?.llm?.length) return;
     const context = memoryContext(Store.s);

@@ -1,15 +1,15 @@
-/* engine 对照验收夹具：wealth-coach-product 的 FLOWS-AND-ACCEPTANCE 第 1 节。
- * 夹具：税后月收入 6,000；自由结余 1,500 = 备用金 500 + 教育金 300 + 购买预算 700；
- * 备用金现有 6,000，用户确认按 3 个月算，目标 11,100；
- * 电脑 1,800 第 3 个月、旅行 2,400 和扫地机器人 600 第 6 个月（从 2026-11 算起）。
- * 夹具数字改了，先改文档，再改这里。
+/* The engine against the acceptance fixture (FLOWS-AND-ACCEPTANCE §1 in the team's product spec).
+ * Fixture: after-tax income 6,000 a month; free surplus 1,500 = emergency fund 500 + education 300 + purchases 700;
+ * the emergency fund holds 6,000 and the user confirms 3 months, so the target is 11,100;
+ * laptop 1,800 in month 3, trip 2,400 and robot vacuum 600 in month 6 (from 2026-11).
+ * If a fixture number changes, change the spec first, then this file.
  */
 import { describe, expect, it } from 'vitest';
 import { Engine } from '../src/legacy/engine';
 import { confirmedFamily as fixture } from './fixtures/family';
 
-describe('收支与分配', () => {
-  it('自由结余 1,500，必付支出 3,700，购买预算 700', () => {
+describe('income, spending and allocation', () => {
+  it('free surplus 1,500, must-pay 3,700, purchase budget 700', () => {
     const s = fixture();
     const cf = Engine.cashflow(s.profile);
     expect(cf.income).toBe(6000);
@@ -21,8 +21,8 @@ describe('收支与分配', () => {
   });
 });
 
-describe('备用金', () => {
-  it('目标 11,100，缺口 5,100，2027-09 补齐（第 11 个月）', () => {
+describe('emergency fund', () => {
+  it('target 11,100, gap 5,100, full in 2027-09 (month 11)', () => {
     const e = Engine.ef(fixture().profile);
     expect(e.target).toBe(11100);
     expect(e.gap).toBe(5100);
@@ -30,29 +30,29 @@ describe('备用金', () => {
   });
 });
 
-describe('方案 A–D', () => {
+describe('plans A–D', () => {
   const sc = Engine.scenarios(fixture());
   const by = (id: string) => sc.list.find(x => x.id === id);
   const plan = (id: string) => Object.fromEntries(by(id).items.map(i => [i.id, `${i.price}@${i.month}`]));
 
-  it('A 原预算全部按期：2027-04 差 600，不可行', () => {
+  it('A, same budget and all on time: 600 short in 2027-04, infeasible', () => {
     const A = by('A');
     expect(A.feasible).toBe(false);
     expect(A.short).toBe(600);
     expect(A.shortMonth).toBe('2027-04');
   });
 
-  it('B 延后：扫地机器人晚 1 个月', () => {
+  it('B, delay: robot vacuum one month later', () => {
     expect(by('B').feasible).toBe(true);
     expect(plan('B')).toEqual({ laptop: '1800@2027-01', trip: '2400@2027-04', robot: '600@2027-05' });
   });
 
-  it('C 降低预算：电脑 1,200，三项按期', () => {
+  it('C, lower budget: laptop at 1,200, all three on time', () => {
     expect(by('C').feasible).toBe(true);
     expect(plan('C')).toEqual({ laptop: '1200@2027-01', trip: '2400@2027-04', robot: '600@2027-04' });
   });
 
-  it('D 调整分配：前 6 个月备用金每月少存 100，三项按期，补齐晚 1 个月', () => {
+  it('D, adjusted split: 100 less into the emergency fund for 6 months, all on time, full one month later', () => {
     const D = by('D');
     expect(D.feasible).toBe(true);
     expect(D.efCut).toEqual({ amount: 100, months: 6 });
@@ -61,11 +61,11 @@ describe('方案 A–D', () => {
     expect(D.efTargetMonth).toBe('2027-10');
   });
 
-  it('任何方案都不动用现有的备用金', () => {
+  it('no plan takes money out of the existing emergency fund', () => {
     for (const x of sc.list) expect(x.efMin).toBeGreaterThanOrEqual(6000);
   });
 
-  it('不推荐不可行的方案', () => {
+  it('never recommends an infeasible plan', () => {
     expect(by(sc.rec.id).feasible).toBe(true);
   });
 });

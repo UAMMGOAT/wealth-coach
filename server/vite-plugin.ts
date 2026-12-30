@@ -1,5 +1,5 @@
-/* 小小的我 —— 本地开发时由 Vite 提供 /api/coach（npm run dev 和 npm run preview 都有）
- * 环境变量在启动时读一次：改了 .env.local 要重启开发服务器。
+/* Monetra — serves /api/coach from Vite during local development (both npm run dev and npm run preview)
+ * Environment variables are read once at startup: restart the dev server after changing .env.local.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Connect, Plugin } from 'vite';
@@ -8,7 +8,7 @@ import { handleCoach } from './coach.ts';
 import { readConfig } from './config.ts';
 import { ACCESS_HEADER, clientOf } from './guard.ts';
 
-// 读请求体；超过上限就不再读，交给 handleCoach 按大小拒绝
+// Read the request body; stop past the limit and let handleCoach reject it by size
 function readBody(req: IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];

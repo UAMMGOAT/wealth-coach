@@ -1,15 +1,15 @@
-/* 小小的我 —— 一轮对话的工具循环（ARCHITECTURE 2.2）
- * 发对话 → 模型要调工具就执行、把结果发回 → 直到模型写出回答，最多 maxRounds 轮。
- * 回答里的金额要能在这一轮的工具结果或用户这句话里找到；对不上就让模型重写一次，还对不上就不显示文字。
- * 这里不碰界面和状态：模型调用和工具执行都由调用方传进来，测试里用假模型跑。
- * 对话只往后追加，不改已经发给模型的内容（部分模型会校验思考块之前的历史）。
+/* Monetra — the tool loop for one turn (ARCHITECTURE 2.2)
+ * Send the conversation → run any tools the model calls and send results back → until the model writes an answer, at most maxRounds rounds.
+ * Amounts in the answer must appear in this turn's tool results or the user's message; if not, the model rewrites once, and if it still fails the text is withheld.
+ * No UI or state here: the model call and tool execution are passed in by the caller, so tests run it with a fake model.
+ * The conversation is append-only; nothing already sent to the model is changed (some models verify the history before a thinking block).
  */
 import type { CoachMessage, CoachReply, ToolResultBlock, UserBlock } from '../../shared/coach-api';
 import { numbersIn, numbersInText, unverified } from './numbers';
 import type { Card, ToolOutcome } from './tools';
 
 export interface Executed {
-  /** 发回给模型的结果文字 */
+  /** Result text sent back to the model */
   content: string;
   isError: boolean;
   outcome?: ToolOutcome;
@@ -21,27 +21,27 @@ export interface LoopDeps {
 }
 
 export interface TurnResult {
-  /** 这一轮之后的完整对话，调用方存起来 */
+  /** The full conversation after this turn, for the caller to store */
   messages: CoachMessage[];
-  /** 模型最后的回答；withheld 时是空的 */
+  /** The model's final answer; empty when withheld */
   text: string;
   verdict: 'ok' | 'rewritten' | 'withheld';
-  /** 这一轮执行过的工具，按顺序 */
+  /** Tools run this turn, in order */
   outcomes: ToolOutcome[];
-  /** 最后一次没通过校验的金额 */
+  /** Amounts that failed the last check */
   unknown: string[];
 }
 
 export class LoopError extends Error {}
 
-// 发给模型的提示：这些不是界面文案，所以不放在 en.js
+// Notes for the model: these aren't UI copy, so they don't live in en.js
 export const APP = {
   limit: 'Error: tool limit reached for this reply. Answer the user now with what you already have.',
   recheck: (bad: string[]) => `[app] Number check: ${bad.join(', ')} ${bad.length === 1 ? 'is' : 'are'} not in this turn’s tool results, so the reply wasn’t shown. Rewrite it using only amounts from tool results (call a tool if you need one), or leave the amounts out.`,
   withheld: '[app] Your last reply wasn’t shown to the user: it still had amounts that aren’t in the tool results.',
 };
 
-/** 往对话末尾加用户这边的内容；末尾已经是用户消息就并进去，保持一问一答交替（Qwen 要求） */
+/** Append user-side content; merge into the last message if it is already the user's, so roles keep alternating (Qwen requires it) */
 export function appendUser(messages: CoachMessage[], blocks: UserBlock[]): CoachMessage[] {
   const last = messages[messages.length - 1];
   if (last && last.role === 'user') {
@@ -50,7 +50,7 @@ export function appendUser(messages: CoachMessage[], blocks: UserBlock[]): Coach
   return [...messages, { role: 'user', content: blocks }];
 }
 
-/** 对话太长时从前面截掉，截在用户自己说话的地方（不能从工具结果开始） */
+/** When the conversation is too long, cut from the front at a point where the user spoke (it can't start with a tool result) */
 export function trimHistory(messages: CoachMessage[], maxMessages: number, maxChars: number): CoachMessage[] {
   const size = (m: CoachMessage[]) => JSON.stringify(m).length;
   let out = messages;
@@ -74,7 +74,7 @@ export async function runTurn(history: CoachMessage[], user: UserBlock[], deps: 
 
   for (;;) {
     const reply = await deps.call(messages);
-    // 空的回答也要占一个位置，否则下一轮会出现两条连着的用户消息
+    // An empty answer still takes a slot, or the next turn would have two user messages in a row
     messages = [...messages, { role: 'assistant', content: reply.content.length ? reply.content : [{ type: 'text', text: '(no reply)' }] }];
     const said = textOf(reply);
     if (said) shown.push(said);
@@ -86,7 +86,7 @@ export async function runTurn(history: CoachMessage[], user: UserBlock[], deps: 
         if (overLimit) throw new LoopError(`still calling tools after ${maxRounds} rounds`);
         overLimit = true;
       }
-      // 一次回答里的多个工具调用，结果放在同一条用户消息里发回
+      // Several tool calls in one reply: their results go back in a single user message
       const results: ToolResultBlock[] = uses.map(u => {
         if (overLimit) return { type: 'tool_result', tool_use_id: u.id, content: APP.limit, is_error: true };
         const r = deps.exec(u.name, u.input);
@@ -104,7 +104,7 @@ export async function runTurn(history: CoachMessage[], user: UserBlock[], deps: 
     }
 
     const text = shown.join('\n\n');
-    // 选项按钮和确认卡标题也是模型写的，一起校验
+    // Option buttons and confirmation card titles are also written by the model, so check them too
     const bad = unverified([text, ...modelTexts(outcomes)], sources);
     if (!bad.length) return { messages, text, verdict: rewrote ? 'rewritten' : 'ok', outcomes, unknown: [] };
     scrub(outcomes, sources);
@@ -122,7 +122,7 @@ export async function runTurn(history: CoachMessage[], user: UserBlock[], deps: 
 const titleOf = (c: Card) => (typeof c.title === 'string' ? [c.title] : []);
 const modelTexts = (outcomes: ToolOutcome[]) => outcomes.flatMap(o => [...(o.choices || []), ...(o.cards || []).flatMap(titleOf)]);
 
-// 没通过校验的选项不再显示（要的话模型重写时再给）；卡片标题换回默认标题
+// Options that fail the check are dropped (the model can offer them again when rewriting); card titles fall back to the default
 function scrub(outcomes: ToolOutcome[], sources: Set<number>) {
   for (const o of outcomes) {
     if (o.choices && unverified(o.choices, sources).length) delete o.choices;

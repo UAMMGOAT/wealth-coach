@@ -1,5 +1,5 @@
-/* 小小的我 —— /api/coach 的部署入口（Vercel Functions，Web 标准的 Request／Response）
- * 部署见 #29；本地开发走 server/vite-plugin.ts。环境变量放部署平台，不进仓库。
+/* Monetra — deployment entry for /api/coach (Vercel Functions, web-standard Request/Response)
+ * Local development goes through server/vite-plugin.ts (#29). Environment variables live on the hosting platform, not in the repo.
  */
 import { handleCoach } from '../server/coach.ts';
 import { readConfig } from '../server/config.ts';

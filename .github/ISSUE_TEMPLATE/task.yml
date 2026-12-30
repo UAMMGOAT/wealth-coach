@@ -1,23 +1,23 @@
-name: 任务（Task）
-description: 工程、文档、调研、决定
+name: Task
+description: Engineering, docs, research or a decision
 labels: []
 body:
   - type: input
     id: backlog
     attributes:
-      label: BACKLOG 编号
-      description: 有就填，没有留空
+      label: Backlog ID
+      description: Leave empty if there is none
   - type: textarea
     id: what
     attributes:
-      label: 要做什么
-      description: 需要团队拍板的，加 decision 标签；待考察／拓展的，加 explore 标签，并写清先考察什么
+      label: What to do
+      description: Add the decision label when the team has to decide, or the explore label for ideas to look into (say what to check first)
     validations:
       required: true
   - type: textarea
     id: done
     attributes:
-      label: 完成标准
+      label: Done when
       value: |
         - [ ] 
     validations:
@@ -25,4 +25,4 @@ body:
   - type: textarea
     id: links
     attributes:
-      label: 相关文档
+      label: Related docs

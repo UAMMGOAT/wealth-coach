@@ -1,6 +1,6 @@
-/* 小小的我 · Demo —— 计算引擎
- * 所有数字都在这里算：教练只负责解释（参考 Networthy：计算工具管数字，AI 管解释）。
- * 时间估算不计利息、投资收益和通胀。
+/* Monetra — calculation engine
+ * Every number is calculated here; the coach only explains (as in Networthy: tools own the numbers, AI explains them).
+ * Projections leave out interest, investment returns and inflation.
  */
 'use strict';
 
@@ -25,11 +25,11 @@ export interface TextFormat {
 }
 
 export const Engine = (() => {
-  const H = PLAN_HORIZON_MONTHS;   // 模拟 36 个月，图表只画前 18 个月；想要的月份超出范围时 data-contract 判为无效
+  const H = PLAN_HORIZON_MONTHS;   // simulate 36 months, chart the first 18; data-contract marks a wanted month outside this range invalid
   const M = (n: number, o?: { sign?: boolean }) => U.money(n, o);
   const PLAIN: TextFormat = { amt: v => M(v), text: s => s };
 
-  /* ---------- 现金流 ---------- */
+  /* ---------- Cash flow ---------- */
   const debtPay = (p, m) => U.sum(p.debts.filter(d => m < d.months), d => d.monthly);
   const debtEnded = (p, m) => U.sum(p.debts.filter(d => m >= d.months), d => d.monthly);
 
@@ -47,7 +47,7 @@ export const Engine = (() => {
     return p.alloc.ef + (p.ef.afterDebt ? debtEnded(p, m) : 0);
   }
 
-  /* ---------- 个性化备用金 ---------- */
+  /* ---------- Personalized emergency fund ---------- */
   function ef(p: Profile) {
     requireReady(inspectProfile(p));
     const cf = cashflow(p);
@@ -78,7 +78,7 @@ export const Engine = (() => {
   }
   const doneText = d => (d === 'done' ? $t('engine.done.reached') : d ? $t('engine.done.by', { month: U.monthLabel(d) }) : $t('engine.done.never'));
 
-  /* ---------- 每月分配 ---------- */
+  /* ---------- Monthly allocation ---------- */
   function allocation(s: State) {
     requireReady(inspectProfile(s.profile));
     const p = s.profile, cf = cashflow(p);
@@ -97,7 +97,7 @@ export const Engine = (() => {
     };
   }
 
-  /* ---------- 购买：模拟与排期 ---------- */
+  /* ---------- Purchases: simulation and scheduling ---------- */
   const active = s => s.purchases.filter(x => x.status === 'intent' || x.status === 'planned');
   function ordered(s: State) {
     const idx = id => { const k = s.priority.indexOf(id); return k < 0 ? 99 : k; };
@@ -105,10 +105,10 @@ export const Engine = (() => {
   }
   const wantIdx = it => U.monthDiff(DATA.START, it.wantBy);
   const earliest = it => (it.flexible ? 0 : Math.max(0, wantIdx(it)));
-  // 支票账户里超出周转底线的部分；低于底线时为负，后面的结余要先补上
+  // Chequing above the buffer; negative when below it, and later surplus has to refill it first
   const potStart = p => { requireReady(inspectProfile(p)); return p.accounts.checking - p.bufferMin + extraFunding(p).fund; };
 
-  // 按月推演：购买基金（活期里可动用的钱 + 每月没分配的结余）与备用金余额。备用金从不自动挪去买东西
+  // Month by month: the purchase fund (available chequing + unallocated surplus) and the emergency fund balance. The emergency fund is never used for purchases automatically
   function simulate(s: State, o: SimOptions = {}) {
     requireReady(inspectFinancialData(s));
     const p = s.profile, cf = cashflow(p), target = ef(p).target;
@@ -123,7 +123,7 @@ export const Engine = (() => {
       const free = cf.income - cf.fixed - cf.daily - debtPay(p, m);
       let efC = efContribution(p, m);
       if (o.efCut && m < o.efCut.months) { const c = Math.min(efC, o.efCut.amount); efC -= c; paused += c; }
-      if (efBal >= target) efC = 0;   // 补齐后不再存入，钱自动留给其他用途
+      if (efBal >= target) efC = 0;   // once full, stop adding; the money stays free for other uses
       pot += free - efC - p.alloc.edu - p.alloc.retire - subs;
       efBal += efC;
       if (efTargetIdx == null && efBal >= target) efTargetIdx = m;
@@ -142,11 +142,11 @@ export const Engine = (() => {
     return { series, minPot, efMin, paused, efTargetIdx, subs, target };
   }
 
-  // 周转底线规则（A 的缺口、B/C/D 的排期、购买清单和计划检查都用这一条）：
-  // 购买只能用支票账户里超出周转底线的钱。逐月比较“有购买”和“不买”两条线：
-  // 有购买时购买资金不能低于 0；如果不买这个月也低于 0（底线还没补回，比如刚买过东西或结余为负），
-  // 购买不能让它更低。返回最大的缺口和第一次不够的月份。
-  // none：同样设置下什么都不买的推演
+  // Buffer rule (used for A's shortfall, B/C/D scheduling, the purchase list and plan checks):
+  // purchases may only use chequing above the buffer. Compare "with purchases" and "without" month by month:
+  // with purchases, the fund can't go below 0; if it is below 0 even without them (buffer not refilled yet, e.g. just after a purchase or with a negative surplus),
+  // the purchase can't push it lower. Returns the largest shortfall and the first month it appears.
+  // none: the simulation with the same settings and no purchases
   function bufferGap(run: ReturnType<typeof simulate>, none: ReturnType<typeof simulate>) {
     let short = 0, at = null;
     run.series.forEach((v, m) => {
@@ -157,8 +157,8 @@ export const Engine = (() => {
     return { short: Math.round(short), shortMonth: at };
   }
 
-  // 排期。ontime：每一项都按想要的月份买，钱不够就算出缺口（不延期、不动备用金）；
-  // queue：按优先级，每一项找最早的、按周转底线规则没有缺口的月份（更优先的项目已经排好，不会被挤掉）
+  // Scheduling. ontime: buy everything in its wanted month and report any shortfall (no delay, emergency fund untouched);
+  // queue: by priority, find each item's earliest month with no shortfall under the buffer rule (higher-priority items are already placed and never pushed out)
   function schedule(s: State, o: ScheduleOptions = {}) {
     const items = ordered(s);
     const sched = {}, none = simulate(s, { ...o, sched: {} });
@@ -188,8 +188,8 @@ export const Engine = (() => {
     return { ...r, sched, prices, efCut: o.efCut || null, mode: o.mode || 'queue', items: out, short, shortMonth };
   }
 
-  /* ---------- 方案对比（带缓存） ---------- */
-  // 比较时的假设（补问里用户说的优先级）：浅拷贝一份换掉 priority、urgency，不动真实状态。确认方案时才写进去
+  /* ---------- Plan comparison (cached) ---------- */
+  // Assumptions for the comparison (priorities the user gave when asked): a shallow copy with priority and urgency swapped, so the real state is untouched. Saved only when the plan is confirmed
   function withAssumptions(s: State, a?: Assumptions | null): State {
     if (!a) return s;
     return { ...s, priority: a.priority ?? s.priority, urgency: a.urgency !== undefined ? a.urgency : s.urgency };
@@ -210,14 +210,14 @@ export const Engine = (() => {
     items.forEach(it => { if (it.cheaper && it.cheaper.price < it.price) cheaper[it.id] = it.cheaper.price; });
     const base = simulate(s, {});
     const SC = $t('engine.sc');
-    // A 原预算全部按期（钱不够就标出缺口，不能选）；B 原预算、存够再买；C 便宜一档；D 临时少存一点备用金
+    // A: same budget, everything on time (shows any shortfall and then can't be chosen); B: same budget, buy once saved; C: cheaper version; D: save a little less into the emergency fund for a while
     const A = schedule(s, { mode: 'ontime' }), B = schedule(s, { mode: 'queue' });
     const raw = [['A', SC.A.name, SC.A.sub, A]];
     if (A.short > 0) raw.push(['B', SC.B.name, SC.B.sub, B]);
     if (Object.keys(cheaper).length) raw.push(['C', SC.C.name, SC.C.sub, schedule(s, { mode: 'queue', prices: cheaper })]);
     const bOnTime = B.items.every(x => x.late === 0);
     if (!bOnTime && p.alloc.ef > 0) {
-      // 备用金每月少存多少（50 的倍数）、持续几个月（最多 6 个月）能全部按时：先比少存的总额，一样时选每月少存得最少的
+      // How much less to save each month (multiples of 50) and for how long (at most 6 months) to keep everything on time: smallest total first, then the smallest monthly cut
       const amounts = [];
       for (let a = 50; a < p.alloc.ef; a += 50) amounts.push(a);
       amounts.push(p.alloc.ef);
@@ -260,7 +260,7 @@ export const Engine = (() => {
     };
   }
 
-  // 英文是小写开头（常放在句中），单独成句时用 U.cap
+  // Starts lowercase since it is often used mid-sentence; use U.cap when it stands alone
   const cutText = (cut, p, f: TextFormat = PLAIN, ref: string | null = null) =>
     $t(cut.amount >= p.alloc.ef ? 'engine.cut.pause' : 'engine.cut.less', { amt: f.amt(cut.amount, ref), months: cut.months });
 
@@ -327,7 +327,7 @@ export const Engine = (() => {
     if (A) return { id: 'A', why: $t('engine.rec.A') };
     if (B && B.onTime) return { id: 'B', why: $t('engine.rec.B'), settled: true };
     if (B && s.urgency === 'wait') return { id: 'B', why: $t('engine.rec.wait'), alt: C && C.onTime ? 'C' : null, settled: true };
-    // 代价最小优先：备用金只晚一两个月补齐，比降配置更容易接受
+    // Lowest cost first: filling the emergency fund a month or two later is easier to accept than a cheaper version
     if (D && D.efDelay <= 2) return { id: 'D', why: $t('engine.rec.D', { cut: cutText(D.efCut, s.profile), delay: D.efDelay }), alt: C && C.onTime ? 'C' : B ? 'B' : null };
     if (C && C.onTime) return { id: 'C', why: $t('engine.rec.C'), alt: D ? 'D' : B ? 'B' : null };
     if (D) return { id: 'D', why: $t('engine.rec.D2', { cut: cutText(D.efCut, s.profile) }), alt: B ? 'B' : null };
@@ -335,14 +335,14 @@ export const Engine = (() => {
     return { id: 'C', why: $t('engine.rec.Clate'), alt: null };
   }
 
-  // “分别问三次买得起吗” vs “放在一起看”
+  // "Can I afford it?" asked three times separately vs all together
   function individual(s, base) {
     const items = ordered(s);
     // Each purchase is checked in the month the user wants it (not month 0), the same way option A schedules it
     const at = it => Math.min(H - 1, Math.max(0, wantIdx(it)));
-    // 单独买一样：同一条周转底线规则（包括买完以后的月费）
+    // One item alone: the same buffer rule, including ongoing monthly costs
     const each = items.map(it => ({ id: it.id, icon: it.icon, name: it.name, ok: !bufferGap(simulate(s, { sched: { [it.id]: at(it) } }), base).short }));
-    // 一起买：全部按想要的月份放进一次推演，和方案 A 用同一条规则（含月费），所以缺口和 A 一致
+    // All together: everything in its wanted month in one simulation, under the same rule as plan A (with monthly costs), so the shortfall matches A
     const sched = Object.fromEntries(items.map(it => [it.id, at(it)]));
     const together = bufferGap(simulate(s, { sched }), base);
     const dl = Math.max(...items.map(at));
@@ -357,7 +357,7 @@ export const Engine = (() => {
   }
   const totals = items => ({ oneOff: U.sum(items, x => x.price), monthly: U.sum(items, x => x.monthly || 0) });
 
-  // 已确认的方案，按最新画像重新排一次
+  // Reschedule the confirmed plan against the latest profile
   function replan(s) {
     if (!s.plan) return null;
     return schedule(s, { mode: s.plan.mode, prices: s.plan.prices, efCut: s.plan.efCut });
@@ -386,7 +386,7 @@ export const Engine = (() => {
       doneMonth: doneIdx == null ? null : doneIdx < 0 ? 'done' : U.addMonths(DATA.START, doneIdx) };
   }
 
-  /* ---------- 整体检查：改了任何一项，都重新跑一遍 ---------- */
+  /* ---------- Whole-plan check: rerun after any change ---------- */
   function checks(s) {
     const p = s.profile, a = allocation(s), e = currentEf(s);
     const out = [];
@@ -405,7 +405,7 @@ export const Engine = (() => {
         const moved = re.items.filter(x => s.plan.sched[x.id] !== undefined && x.m !== s.plan.sched[x.id]);
         const added = re.items.filter(x => s.plan.sched[x.id] === undefined);
         const how = x => $t(x.m == null ? 'engine.chk.cant' : x.m > s.plan.sched[x.id] ? 'engine.chk.later' : 'engine.chk.earlier', { name: x.name, month: U.monthLabel(x.month) });
-        // 已确认的方案按最新数据会挪用周转底线（例如实际花得比计划多）：不能再说“按计划进行”
+        // With the latest data the confirmed plan would dip into the buffer (say, more was spent than planned), so it is no longer "on track"
         if (re.short > 0) out.push({ lv: 'risk', text: $t('engine.chk.belowBuffer', { id: s.plan.scenario, amt: M(re.short), month: U.monthLabel(re.shortMonth) }), kind: 'purchase' });
         if (moved.length) out.push({ lv: 'warn', text: $t('engine.chk.moved', { list: moved.map(how).join($t('fmt.semi')) }), kind: 'purchase' });
         else if (!re.short && !rule) out.push({ lv: 'ok', text: $t('engine.chk.onTrack', { id: s.plan.scenario }), kind: 'purchase' });
@@ -422,7 +422,7 @@ export const Engine = (() => {
     return out;
   }
 
-  /* ---------- 快照与差异：用来说明“改了这一项，整个计划怎么变” ---------- */
+  /* ---------- Snapshots and diffs: explain how one change moves the whole plan ---------- */
   function snapshot(s) {
     const cf = cashflow(s.profile), e = currentEf(s), a = allocation(s);
     const sn = { free: cf.free, remainder: a.remainder, efTarget: e.target, efDone: e.doneMonth, over: a.over ? -a.remainder : 0, edu: s.profile.alloc.edu, retire: s.profile.alloc.retire, items: {} };
@@ -446,7 +446,7 @@ export const Engine = (() => {
     }
     return L;
   }
-  // 画像里的路径，比如 'income.0.amount'、'alloc.ef'
+  // A path in the profile, such as 'income.0.amount' or 'alloc.ef'
   const getPath = (o, path) => path.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
   function setPath(o, path, v) {
     const keys = path.split('.');
@@ -464,19 +464,19 @@ export const Engine = (() => {
       else if (c.op === 'purchase') { const it = s.purchases.find(x => x.id === c.id); if (it) it[c.key] = c.to; }
     }
   }
-  // 在副本上套用改动（右栏预览用），不动真实数据
+  // Apply changes to a copy (right-panel preview); real data is untouched
   function withChanges(s, changes) {
     const clone = JSON.parse(JSON.stringify(s));
     applyChanges(clone, changes);
     return clone;
   }
-  // 预览一组改动对整个计划的影响（在副本上算，不动真实数据）
+  // Preview how a set of changes affects the whole plan (on a copy; real data is untouched)
   function preview(s, changes) {
     const clone = withChanges(s, changes);
     return diff(snapshot(s), snapshot(clone), clone);
   }
 
-  /* ---------- 月度复盘 ---------- */
+  /* ---------- Monthly review ---------- */
   function review(s, budgets, alloc) {
     requireReady(inspectProfile(s.profile));
     const R = DATA.REVIEW;
@@ -486,7 +486,7 @@ export const Engine = (() => {
       return { id: d.id, name: d.name, budget, actual, over: actual - budget, note: R.notes[d.id] || '' };
     });
     const top = rows.slice().sort((a, b) => b.over - a.over)[0];
-    // 长期目标：计划每月存多少，对比示例流水里实际转了多少（计划为 0 的不算）
+    // Long-term goals: planned monthly saving against what the sample transactions really moved (skipped when the plan is 0)
     const plan = alloc || s.profile.alloc;
     const goals = ['ef', 'edu', 'retire'].filter(k => plan[k] > 0).map(k => {
       const actual = R.saved[k] ?? 0;
@@ -495,7 +495,7 @@ export const Engine = (() => {
     return { rows, top, totalBudget: U.sum(rows, r => r.budget), totalActual: U.sum(rows, r => r.actual), goals, goalsOk: goals.filter(g => g.ok).length };
   }
 
-  /* ---------- 目标与“按用途定策略” ---------- */
+  /* ---------- Goals and strategy by purpose ---------- */
   function goals(s) {
     const p = s.profile, e = currentEf(s);
     const eduTarget = s.cats.edu.target ?? null;
@@ -511,7 +511,7 @@ export const Engine = (() => {
     return p.kidAge == null ? list.filter(g => g.id !== 'edu') : list;
   }
 
-  // 教育金：RESP + CESG（按供款 20% 补助，每年最多 $500，终身最多 $7,200；假设过去每年都拿满）
+  // Education: RESP + CESG (20% of contributions, up to $500 a year and $7,200 lifetime; assumes the full grant was received every past year)
   function eduPlan(s, target) {
     requireReady(inspectProfile(s.profile));
     const p = s.profile, years = Math.max(1, 18 - p.kidAge), months = years * 12;

@@ -1,6 +1,6 @@
-/* 小小的我 · Demo —— 图表（纯 SVG / HTML，无依赖）
- * 颜色跟着“对象”走：备用金=蓝 s1，教育金=橙 s2，退休=青 s3，购买基金=黄 s4。
- * 文字一律用墨色，不用系列色；每个数值都能在图旁文字或悬停提示里读到。
+/* Monetra — charts (plain SVG/HTML, no dependencies)
+ * Colour follows the subject: emergency fund = blue s1, education = orange s2, retirement = teal s3, purchase fund = yellow s4.
+ * Text always uses ink colours, never series colours; every value can be read beside the chart or in a tooltip.
  */
 'use strict';
 
@@ -10,7 +10,7 @@ import { U } from './util';
 export const Charts = (() => {
   const reg = new Map();
 
-  /* ---------- 悬停提示 ---------- */
+  /* ---------- Tooltip ---------- */
   const Tip = {
     get el() { return document.getElementById('tip'); },
     text(t, x, y) { this.el.textContent = t; this.place(x, y); },
@@ -28,7 +28,7 @@ export const Charts = (() => {
     hide() { this.el.classList.remove('on'); },
   };
 
-  /* ---------- 堆叠条：每月怎么分 ---------- */
+  /* ---------- Stacked bar: the monthly split ---------- */
   function stack(items, opts = {}) {
     const total = opts.total ?? U.sum(items, x => x.amount);
     const segs = items.filter(x => x.amount > 0).map(x => {
@@ -38,11 +38,11 @@ export const Charts = (() => {
     return `<div class="stack" role="img" aria-label="${U.esc(opts.aria || '')}">${segs || '<span class="seg seg-rest" style="flex:1 1 0"></span>'}</div>`;
   }
 
-  /* ---------- 进度条：未填部分用同色的浅色 ---------- */
+  /* ---------- Progress bar: the unfilled part is a lighter tint ---------- */
   const meter = (pct, color, label = '') =>
     `<div class="meter" style="--c:${color}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct * 100)}" aria-label="${U.esc(label)}"><span style="width:${(U.clamp(pct, 0, 1) * 100).toFixed(1)}%"></span></div>`;
 
-  /* ---------- 横向条：实际 vs 预算 ---------- */
+  /* ---------- Horizontal bars: actual vs budget ---------- */
   function hbars(rows) {
     const max = Math.max(...rows.map(r => Math.max(r.value, r.ref))) * 1.12 || 1;
     return `<div class="hbars">
@@ -56,7 +56,7 @@ export const Charts = (() => {
     </div>`;
   }
 
-  /* ---------- 迷你走势：方案对比里的备用金余额 ---------- */
+  /* ---------- Sparkline: emergency fund balance in the plan comparison ---------- */
   function spark(values, ref, yMax, opts = {}) {
     const W = 120, Ht = 34, P = 4, n = values.length;
     const X = i => P + (i * (W - 2 * P)) / (n - 1);
@@ -70,7 +70,7 @@ export const Charts = (() => {
     </svg>`;
   }
 
-  /* ---------- 折线：18 个月现金流 ---------- */
+  /* ---------- Line chart: 18 months of cash flow ---------- */
   function niceStep(range, count) {
     const raw = range / count;
     const p = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -79,7 +79,7 @@ export const Charts = (() => {
   }
   function line(id, o) {
     const n = o.labels.length;
-    // 右边留给末端标签（“名称 金额”）；英文标签更长，按估算宽度加宽
+    // Room on the right for end labels ("name amount"), widened by estimated text width
     const endW = Math.max(...o.series.map(s => U.textW(`${s.label} ${U.money(s.values[n - 1])}`, 11)));
     const W = 540, Ht = 220, L = 40, R = Math.max(116, Math.ceil(endW) + 22), T = 20, B = 28;
     const vals = o.series.flatMap(s => s.values).concat(o.ref ? [o.ref.value] : []);
@@ -98,7 +98,7 @@ export const Charts = (() => {
       g += `<line class="ref" x1="${L}" x2="${W - R}" y1="${Y(o.ref.value)}" y2="${Y(o.ref.value)}"/>`;
       g += `<text class="ref-t" x="${L + 4}" y="${Y(o.ref.value) - 6}">${U.esc(o.ref.label)}</text>`;
     }
-    // 颜色写在 style 里：SVG 属性里不一定认 var()
+    // Colours go in style: SVG attributes don't always resolve var()
     for (const s of o.series) {
       g += `<path class="ln" style="stroke:${s.color}" d="${s.values.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('')}"/>`;
     }

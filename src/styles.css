@@ -1,4 +1,4 @@
-/* 小小的我 · Demo —— 样式 */
+/* Monetra — styles */
 /* Visual language (2026-11): white and light-gray surfaces, dark text, generous spacing, thin dividers.
  * Colours, type sizes, radii and shadows come from the variables below; component rules should use them
  * instead of hard-coding values. */
@@ -27,13 +27,13 @@
   --gold-ink: #6e4b00;
   --gold-soft: #fdf3d9;
   --gold-line: #f0d79a;
-  /* 状态色：只表示状态，并且总配图标和文字 */
+  /* Status colours: only for status, always with an icon and text */
   --good: #0ca30c; --good-ink: #1e7a34; --good-soft: #e6f4e6; --good-line: #bfe0c3;
   --warn: #fab219; --warn-ink: #855700; --warn-soft: #fff3d6;
   --serious: #ec835a; --serious-ink: #a8481f; --serious-soft: #fde9df;
   --risk: #d03b3b; --risk-ink: #a52a2a; --risk-soft: #fde6e4; --risk-line: #f3c3bd;
   --info-ink: #3a5f9a; --info-soft: #e7eefa;
-  /* 图表系列色（对象固定）：备用金、教育金、退休、购买基金 */
+  /* Chart series colours (fixed per subject): emergency fund, education, retirement, purchase fund */
   --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s7: #6250d6;
   --track: #ebebeb;
   --grid: #efefef;
@@ -62,7 +62,7 @@ b, strong { font-weight: 600; }
 .small { font-size: var(--fs-xs); }
 :focus-visible { outline: 2px solid var(--coach); outline-offset: 2px; }
 
-/* ---------- 按钮 ---------- */
+/* ---------- Buttons ---------- */
 .btn {
   border: 1px solid var(--line-2); background: var(--surface); border-radius: var(--r-sm); padding: 9px 16px; line-height: 1.25;
   font-weight: 500; transition: background .15s, border-color .15s, transform .1s; white-space: nowrap;
@@ -83,7 +83,7 @@ b, strong { font-weight: 600; }
 .icon-btn { border: 0; background: none; padding: 3px 5px; border-radius: 8px; font-size: var(--fs-sm); opacity: .7; }
 .icon-btn:hover { background: var(--sunk); opacity: 1; }
 
-/* ---------- 顶栏 ---------- */
+/* ---------- Top bar ---------- */
 /* One 56px row with the tagline beside the name: the height goes to the conversation */
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 6px 24px; flex: none; background: var(--surface); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -104,12 +104,8 @@ body[data-coach="ai"] .foot-rules { display: none; }
 .points { font-size: var(--fs-sm); padding: 5px 12px; border-radius: var(--r-pill); background: var(--surface); border: 1px solid var(--line); color: var(--ink); font-variant-numeric: tabular-nums; }
 .points.pop { animation: pop .6s ease; }
 @keyframes pop { 30% { transform: scale(1.18); } 100% { transform: scale(1); } }
-.lang-switch { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); flex: none; }
-.lang-switch button { border: 0; background: none; border-radius: 999px; padding: 2px 9px; font-size: var(--fs-xs); line-height: 1.5; color: var(--ink-2); }
-.lang-switch button:hover:not(.on) { background: var(--sunk); color: var(--ink); }
-.lang-switch button.on { background: var(--ink); color: #fff; }
 
-/* ---------- 三栏布局：我的房间 | 与教练对话 | 当前计划与任务 ---------- */
+/* ---------- Three columns: my room | conversation with the coach | current plan and tasks ---------- */
 .mtabs { display: none; }
 .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 328px minmax(0, 1fr) 388px; }
 .col { background: var(--surface); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
@@ -118,7 +114,7 @@ body[data-coach="ai"] .foot-rules { display: none; }
 .col-h h2 { margin: 0; font-size: var(--fs-h); font-weight: 600; letter-spacing: -.2px; line-height: 1.3; }
 .col-scroll { overflow-y: auto; padding: 8px 24px 32px; flex: 1; min-height: 0; scrollbar-width: thin; }
 
-/* ---------- 我的房间 ---------- */
+/* ---------- My room ---------- */
 .room-scene { border-radius: var(--r-xl); overflow: hidden; background: #EFEBE4; box-shadow: inset 0 0 0 1px rgba(60, 50, 35, .08); }   /* the room art keeps its own palette */
 .room-svg { display: block; width: 100%; height: auto; }
 .room-svg text { font-family: var(--font); pointer-events: none; }
@@ -192,7 +188,7 @@ body[data-coach="ai"] .foot-rules { display: none; }
 .pill-btn { border: 1px solid var(--line-2); background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: var(--fs-xs); }
 .pill-btn.on { background: var(--coach); color: #fff; border-color: var(--coach); }
 
-/* ---------- 对话区 ---------- */
+/* ---------- Conversation ---------- */
 .col-coach { background: var(--surface); }
 .ttabs { display: flex; align-items: stretch; gap: 4px; min-height: 48px; padding: 0 24px; overflow-x: auto; flex: none; scrollbar-width: none; border-bottom: 1px solid var(--line); }
 .ttabs::-webkit-scrollbar { display: none; }
@@ -269,7 +265,7 @@ body[data-coach="ai"] .foot-rules { display: none; }
 .composer-row { display: flex; flex-direction: column; }
 #input { flex: 1; min-width: 0; border: 0; padding: 10px 8px; background: transparent; outline: none; }
 
-/* ---------- 卡片 ---------- */
+/* ---------- Cards ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; width: 100%; max-width: 560px; }
 .card-wide { max-width: 100%; }
 /* The options sit straight in the conversation: one frame per option, none around the group */
@@ -323,7 +319,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .ok-chip.ok { border-color: var(--good-line); }
 .ok-chip.no { border-color: var(--risk-line); }
 
-/* 方案对比 */
+/* Plan comparison */
 .sc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .sc { border: 1px solid var(--line); border-radius: var(--r); padding: 16px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); transition: border-color .15s, box-shadow .15s; min-width: 0; }
 .sc-rec { border-color: var(--coach); box-shadow: 0 0 0 1px var(--coach) inset; }
@@ -358,7 +354,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .sc-picked { font-size: var(--fs-sm); color: var(--good-ink); font-weight: 600; text-align: center; padding: 8px 0; }
 .sc-no { font-size: var(--fs-sm); font-weight: 600; color: var(--risk-ink); text-align: center; padding: 8px 0; }
 
-/* 折线图 */
+/* Line chart */
 .legend-row { display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--fs-xs); color: var(--ink-2); margin-bottom: 4px; align-items: center; }
 .legend-row span { display: inline-flex; align-items: center; gap: 5px; }
 .key-line { width: 16px; height: 2px; border-radius: 2px; display: inline-block; }
@@ -378,7 +374,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .line-chart .xh.on { opacity: .7; }
 .line-chart .hit { fill: transparent; cursor: crosshair; }
 
-/* 确认与调整 */
+/* Confirmations and changes */
 .card-confirm { border-color: var(--line-2); box-shadow: var(--shadow-float); }
 .card-confirm.is-done { border-color: var(--line); box-shadow: none; }
 .todo-list { margin: 0; padding-left: 18px; font-size: var(--fs-sm); display: grid; gap: 4px; }
@@ -397,7 +393,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .steps em { font-style: normal; font-size: var(--fs-xs); color: var(--ink-3); white-space: nowrap; }
 .steps li.done span { text-decoration: line-through; color: var(--ink-3); }
 
-/* 状态标签（总配文字或图标） */
+/* Status labels (always with text or an icon) */
 .st { display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-xs); font-weight: 600; border-radius: var(--r-pill); padding: 1px 8px; white-space: nowrap; font-style: normal; }
 .st-good { background: var(--good-soft); color: var(--good-ink); }
 .st-info { background: var(--info-soft); color: var(--info-ink); }
@@ -406,7 +402,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .st-risk { background: var(--risk-soft); color: var(--risk-ink); }
 .st-muted { background: var(--sunk); color: var(--ink-3); }
 
-/* 复盘横条 */
+/* Review bars */
 .hbars { display: grid; gap: 6px; margin: 4px 0 8px; }
 .hb-legend { display: flex; gap: 14px; font-size: var(--fs-xs); color: var(--ink-3); justify-content: flex-end; }
 .hb-legend span { display: inline-flex; align-items: center; gap: 5px; }
@@ -422,7 +418,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .goals-done { list-style: none; padding: 0; margin: 4px 0 0; display: flex; gap: 12px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--good-ink); }
 .goals-done li.short { color: var(--risk-ink); }
 
-/* 报税 */
+/* Taxes */
 .docs { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
 .doc { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; }
 .doc-extracted { border-color: var(--line-2); background: var(--sunk); }
@@ -452,7 +448,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .checklist label { display: flex; gap: 7px; align-items: flex-start; cursor: pointer; }
 .checklist input { margin-top: 3px; accent-color: var(--coach); }
 
-/* 六类规划 */
+/* Six planning areas */
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .two h5 { margin: 0 0 4px; font-size: var(--fs-xs); color: var(--ink-3); font-weight: 500; }
 .need, .decide { list-style: none; margin: 0; padding: 0; font-size: var(--fs-sm); display: grid; gap: 3px; }
@@ -472,7 +468,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .rem li em { display: block; font-style: normal; font-size: var(--fs-xs); color: var(--ink-3); }
 .rem-a { display: flex; gap: 4px; }
 
-/* ---------- 右栏 ---------- */
+/* ---------- Right panel ---------- */
 .sec { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px; margin-bottom: 12px; }
 .sec-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .sec-h h3 { margin: 0; font-size: var(--fs-body); font-weight: 600; }
@@ -564,7 +560,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .empty { font-size: var(--fs-sm); color: var(--ink-3); margin: 4px 0; }
 .boundary { font-size: var(--fs-xs); color: var(--ink-3); margin: 4px 4px 0; line-height: 1.6; }
 
-/* ---------- 提示、通知、对话框 ---------- */
+/* ---------- Tooltips, notices, dialogs ---------- */
 .toasts { position: fixed; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; z-index: 50; max-width: 340px; }
 .toast { background: var(--ink); color: #fff; border-radius: 12px; padding: 12px 16px; font-size: var(--fs-sm); box-shadow: var(--shadow-pop); animation: toastIn .2s ease-out; }
 .toast.out { animation: toastOut .2s ease-in forwards; }
@@ -621,7 +617,7 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 .dlg-a { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .dlg-note { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); max-width: 340px; }
 
-/* ---------- 英文界面：英文字体优先，给更长的标签多留些宽度 ---------- */
+/* ---------- English fonts and widths for longer labels ---------- */
 :root:lang(en) { --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 :lang(en) .av-row > span { width: 76px; }
 :lang(en) .lg-row { grid-template-columns: 12px 112px 62px 1fr; }
@@ -629,10 +625,10 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
 :lang(en) .thing b { white-space: normal; line-height: 1.25; }
 :lang(en) .tile span { white-space: nowrap; }
 @media (min-width: 900px) and (max-width: 1320px) {
-  :lang(en) .accts { grid-template-columns: 1fr; }   /* 右栏变窄时，英文改成单列 */
+  :lang(en) .accts { grid-template-columns: 1fr; }   /* one column when the right panel gets narrow */
 }
 
-/* ---------- 响应式 ----------
+/* ---------- Responsive ----------
  * Wide (1200px and up): three panes. Medium (900-1199px): the conversation plus one side panel, the room or the
  * plan, switched by the two tabs above it. Narrow (under 900px): one section at a time behind the three tabs. */
 @media (max-width: 1320px) {
@@ -680,11 +676,10 @@ input[type=range] { accent-color: var(--coach); width: 100%; }
   .topbar { padding: 8px 12px; gap: 8px; }
   .brand-sub { display: none; }
   .brand-name { white-space: nowrap; }
-  /* 手机上顶栏放得下：积分、语言切换、重置按钮都收紧一点 */
+  /* Fit the top bar on phones: tighter points and reset button */
   .brand { gap: 8px; }
   .topbar-r { gap: 4px; flex-wrap: nowrap; }
   .points { padding: 4px 8px; white-space: nowrap; }
-  .lang-switch button { padding: 2px 6px; }
   .topbar-r .btn { padding: 6px 8px; font-size: var(--fs-xs); }
   /* Too narrow for the steps beside the title: they go under it, full width */
   .thead { grid-template-columns: minmax(0, 1fr); }

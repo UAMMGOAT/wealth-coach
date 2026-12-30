@@ -1,279 +1,198 @@
-# 工程架构
+# Architecture
 
-本文件记录“Monetra”应用的工程架构：现在是什么样，目标是什么样，每一部分什么时候升级。
+How Monetra is built today, where it is heading, and when each part gets upgraded. Decisions are in [DECISIONS.md](DECISIONS.md); units, data rules and saved state are in [DATA-CONTRACT.md](DATA-CONTRACT.md). "Technical contract", "PRD" and "FLOWS-AND-ACCEPTANCE" refer to the team's product spec, which is kept separately. IDs such as `NUM-01` are backlog items.
 
-- 产品需求、数据契约和验收标准以 [wealth-coach-product](https://github.com/UAMMGOAT/wealth-coach-product) 为准（PRD、TECHNICAL-CONTRACT、FLOWS-AND-ACCEPTANCE）。
-- 工程决策记在 [DECISIONS.md](DECISIONS.md)；协作方式见 [WORKFLOW.md](WORKFLOW.md)；里程碑见 [ROADMAP.md](ROADMAP.md)。
-- 任务和进度以 GitHub 项目路线图为准。
+## 1. Principles
 
-M1 的具体数据口径、AGENT-01 只读快照和 v3 → v4 存档升级见 [DATA-CONTRACT](DATA-CONTRACT.md)。未知关键数值会阻止方案计算，不能按零继续。
+1. **Numbers come only from deterministic code.** The engine calculates every amount, date and shortfall; the language model never produces new numbers.
+2. **The model can only read, calculate and propose.** Only a user action in the UI can write to the profile, plan, tasks or memory. There are no tools for transfers, tax filing or trades, only steps and checklists.
+3. **Providers are replaceable.** Model calls go through one server module; the address, key and model name come from environment variables.
+4. **Working first, abstraction later.** Postponed parts state what triggers them.
+5. **The UI is English only.** All copy lives in `src/legacy/locales/en.js`.
 
-架构有变化时，在同一个 PR 里更新本文件和 DECISIONS.md。
+## 2. Today
 
-## 1. 原则
-
-1. **数字只来自确定性代码。** 金额、日期、缺口都由 engine 计算，语言模型不产生新数字（技术契约第 9 节）。
-2. **模型只能读、算、提议。** 写入画像、计划、任务和记忆，只能由用户在界面上的操作触发（技术契约第 1、3 节的 auto／confirm／user_only 分级）。转账、报税、交易没有对应工具，只给步骤和清单。
-3. **服务商可替换。** 模型调用集中在服务端一个模块；地址、key、模型名都从环境变量读。
-4. **先跑通，再抽象。** 延后的部分写明升级时机，到了再做，不提前搭空架子。
-5. **界面只有英文。** 新文案只加在 `en.js`；`zh.js` 停在 2026-10-29 的版本。
-
-## 2. 现在：demo + 真实 LLM
-
-### 2.1 结构
+### 2.1 Structure
 
 ```
-浏览器                                  服务端                   模型服务商
-┌──────────────────────────────┐      ┌──────────────────┐     ┌────────────┐
-│ 原 demo（ES 模块）              │      │ /api/coach        │     │ DeepSeek   │
-│   engine · store · 卡片 · 房间  │      │   固定系统提示词    │ ──► │ Qwen       │
-│ src/agent/                     │ ──►  │   固定工具定义      │     │ 可切 Claude │
-│   工具循环，工具在这里执行        │ ◄──  │   请求校验、转发    │ ◄── │            │
-└──────────────────────────────┘      └──────────────────┘     └────────────┘
+Browser                                 Server                    Model provider
+┌──────────────────────────────┐      ┌───────────────────┐     ┌─────────────┐
+│ App (ES modules)             │      │ /api/coach        │     │ DeepSeek    │
+│   engine · store · cards     │      │   system prompt   │ ──► │ Qwen        │
+│ src/agent/                   │ ──►  │   tool definitions│     │ Claude      │
+│   tool loop; tools run here  │ ◄──  │   checks, forwards│ ◄── │             │
+└──────────────────────────────┘      └───────────────────┘     └─────────────┘
 ```
 
-API key 只在服务端；服务端不存数据。没配 key 时，`GET /api/coach` 返回没开，页面全部走规则流程，顶栏写 “Rule-based coach”；配了就写 “AI coach”。
+The API key stays on the server, and the server stores nothing. Without a key, `GET /api/coach` reports "off", the page uses rule-based flows throughout and the top bar says "Rule-based coach"; with one it says "AI coach".
 
-### 2.2 一次自由输入怎么走
+### 2.2 What happens to free text
 
-1. 输入框的文字交给 `src/agent/`。按钮、卡片和建议问题照旧走 demo 的规则流程：结果确定，也不花钱。规则流程正在等用户输入一个数（开场的“自己填”）时，也交给规则流程。
-2. agent 把当前事项的对话发给 `/api/coach`，每轮开头加一行 `[app] Topic: …` 说明用户在哪个事项。服务端校验对话，加上系统提示词和工具定义后转给模型。
-3. 模型要调工具时，工具在浏览器里执行，因为状态和 engine 都在浏览器。处理函数拿到的是状态的副本，只返回结果和要贴的卡片，不写数据。每执行一次，就写进活动记录（What I just did）。
-4. 工具结果发回模型，最多 6 轮（`LLM_MAX_TOOL_ROUNDS`），然后模型写出回答。到了上限先在结果里让模型停下，还不停就算失败。
-5. 数字校验：回答、选项按钮和卡片标题里的金额，必须能在这一轮的工具结果或用户这句话里找到。对不上就让模型重写一次；还对不上，不显示文字，只显示卡片（D-17）。
-6. 回答标上 “AI”，和卡片、对话一起写进状态。模型出错、超时或断网，提示一句，这一轮的对话作废，退回规则流程。
-7. 用户点了 AI 贴的卡片（选方案、确认保存、应用改动、暂不），以 `[app]` 开头记进这个事项的对话，模型下一轮就知道（D-18）。
+1. Composer text goes to `src/agent/`. Buttons, cards and suggested questions still use the rule-based flows: the result is certain and costs nothing. So does text typed while a rule-based flow is waiting for a number.
+2. The agent sends the topic's conversation to `/api/coach`, starting each turn with an `[app] Topic: …` line. The server validates it, adds the system prompt and tool definitions, and forwards it.
+3. Tools run in the browser, because the state and engine are there. Handlers get a copy of the state and return a result and any cards to post; they never write. Each run is added to the activity log (What I just did).
+4. Results go back to the model, for at most 6 rounds (`LLM_MAX_TOOL_ROUNDS`). At the limit the model is told to stop; if it doesn't, the turn fails.
+5. Number check: every amount in the answer, option buttons and card titles must appear in this turn's tool results or the user's message. If not, the model rewrites once; if it still fails, the text is withheld and only the cards are shown (D-17).
+6. The answer is tagged "AI" and saved with its cards and conversation. On an error, timeout or lost connection the turn is discarded, the user is told, and the rule-based flow takes over.
+7. Taps on cards the AI posted are recorded in the conversation with an `[app]` prefix, so the model knows next turn (D-18).
 
-### 2.3 目录
+### 2.3 Folders
 
 ```
-wealth-coach/
-├── index.html
-├── src/
-│   ├── legacy/          原 demo 的模块；engine、data、store 已转 TS，types.ts 描述状态
-│   ├── agent/
-│   │   ├── index.ts     接界面：交给模型、贴回答和卡片、退回规则流程、记下用户点了什么
-│   │   ├── loop.ts      工具循环，不碰界面，测试里用假模型跑
-│   │   ├── tools.ts     工具的处理函数：拿状态副本，只读、只算
-│   │   ├── numbers.ts   数字校验
-│   │   └── api.ts       调用 /api/coach
-│   ├── main.ts          入口；调试用的对象挂在 window.LM 下
-│   └── styles.css
-├── shared/
-│   ├── tools.ts         工具定义，服务端和前端共用
-│   └── coach-api.ts     /api/coach 的请求和回答格式
-├── server/
-│   ├── coach.ts         校验、加提示词和工具、调 SDK、归类错误
-│   ├── prompt.ts        系统提示词
-│   ├── validate.ts      请求校验
-│   ├── config.ts        读环境变量
-│   ├── replay.ts        录制和回放模型的回答（#16）
-│   └── vite-plugin.ts   npm run dev 时提供 /api/coach
-├── api/coach.ts         部署入口，Vercel Functions（#29 接部署）
-├── tests/               engine、工具、工具循环、服务端的测试，不调真实模型
-├── docs/                架构、决策、协作流程、路线图
-└── .github/             CI、issue 和 PR 模板、CODEOWNERS
+src/legacy/     app modules: engine, data, store, cards, rule-based coach, copy
+src/agent/      index.ts (UI bridge), loop.ts (tool loop, no UI), tools.ts (handlers),
+                numbers.ts (number check), api.ts (calls /api/coach)
+src/main.ts     entry; debug handles are on window.LM
+shared/         tool definitions and the /api/coach format
+server/         coach.ts, prompt.ts, validate.ts, config.ts, guard.ts (access code, rate limit),
+                replay.ts (record and replay), vite-plugin.ts (dev server)
+api/coach.ts    deployment entry (Vercel Functions)
+tests/          engine, tools, tool loop, server and UI flows; no real model calls
 ```
 
-### 2.4 技术选型
+### 2.4 Technology
 
-| 层 | 选择 | 说明 |
+| Layer | Choice | Notes |
 |---|---|---|
-| 语言 | TypeScript 6.0 | 新代码一律 TS；engine、data、store 已转，其余改到时再转。暂不升 7：typescript-eslint 还不支持（D-14） |
-| 前端构建 | Vite | demo 先改成 ES 模块再打包，逻辑不动 |
-| 模型接入 | `@anthropic-ai/sdk` 加各家的 Anthropic 兼容接口 | DeepSeek、Qwen 起步，换服务商只改环境变量；SDK 只在服务端，不打进前端 |
-| 工具输入 | zod | 同一份定义生成发给模型的 JSON schema、前端处理函数的类型和运行时校验（D-15） |
-| 状态 | 浏览器 localStorage（demo 原有的 Store） | 只放虚构数据 |
-| 测试 | Vitest | engine 以验收夹具为标准答案；工具循环和服务端用假模型测 |
-| CI | GitHub Actions | 类型检查、lint、测试、构建；不调真实模型。lint 对 TS 用 typescript-eslint，对旧 JS 只查未定义的变量（漏写的 import） |
-| 部署 | Vercel | 免费版不能部署组织的私有仓库，等仓库公开后再接 |
+| Language | TypeScript 6.0 | New code is TS; older JS is converted when touched. Not on 7 until typescript-eslint supports it (D-14) |
+| Build | Vite | |
+| Model access | `@anthropic-ai/sdk` with each provider's Anthropic-compatible API | Switching providers only changes environment variables; the SDK is server-only |
+| Tool inputs | zod | One definition gives the JSON schema, handler types and runtime validation (D-15) |
+| State | Browser localStorage | Fictional data only |
+| Tests | Vitest | The acceptance fixture is the reference for the engine; the tool loop and server use a fake model |
+| CI | GitHub Actions | Typecheck, lint, test, build; no real model calls |
+| Deployment | Vercel | |
 
-### 2.5 第一版工具
+### 2.5 Tools
 
-| 工具 | 做什么 | 级别 |
+| Tool | What it does | Level |
 |---|---|---|
-| `get_financial_snapshot` | 读收支、分配、备用金、账户、债务、目标和已确认的计划，以及演示里的“今天” | auto |
-| `list_purchases` | 读购买清单、价格、期望时间、便宜一档；单看和合起来买不买得起 | auto |
-| `compare_purchase_options` | 跑方案 A–D 比较，在对话里贴出方案卡。补问出的优先级（`most_urgent`、`rather_wait`）作为假设传进来（D-16） | auto |
-| `preview_change` | 在副本上试算改动，返回前后对比。能改：购买预算、购买月份、每月存多少、日常开销、备用金月数 | auto |
-| `choose_option` | 贴出现金流图和确认卡，用户点“Confirm & save”才保存；做不到的方案不能选 | 提议 |
-| `propose_change` | 贴出改动卡，写明前后和对整个计划的影响，用户点了才写入。除了预算、日期和每月储蓄，也能增删改购买心愿（名称、价格、月份、后续月费、日期能否推迟）和设长期目标（教育金目标、退休年龄），和右栏、规则流程用同一套 `applyAll`／`impactOf`（#84） | 提议 |
-| `open_topic` | 打开备用金、月度复盘、报税、六类规划等事项，那里有规则流程接着走 | auto |
-| `offer_choices` | 补问时给出 2–5 个可点的选项，点了就把选项文字交回给模型 | auto |
-| `app_help` | 用户问 app 本身怎么用时查：每个功能做什么、在页面哪里、怎么操作，以及 app 做不到的事（#89）。按话题返回（房间、积分、画像、预算、心愿、任务、算式、事项、六类规划、报税、My coach、数据），不传话题就全部返回。按钮和区域名取自 `en.js`，积分、装饰、房间里的东西和引导取自当前状态，所以和页面一致；不含任何金额，不能替回答里的数字作证 | auto |
+| `get_financial_snapshot` | Reads income, spending, allocation, emergency fund, accounts, debts, goals, the confirmed plan and the demo's "today" | auto |
+| `list_purchases` | Reads the purchase list and whether items are affordable alone and together | auto |
+| `compare_purchase_options` | Compares plans A–D and posts plan cards. Priorities from a clarifying question are passed as assumptions (D-16) | auto |
+| `preview_change` | Tries a change on a copy and returns before and after | auto |
+| `choose_option` | Posts the cash-flow chart and a confirmation card; saving takes "Confirm & save". Infeasible plans can't be chosen | propose |
+| `propose_change` | Posts a change card with before, after and the effect on the whole plan: budgets, dates, monthly saving, wishes and long-term goals | propose |
+| `open_topic` | Opens a topic such as the emergency fund, monthly review or taxes | auto |
+| `offer_choices` | Offers 2–5 tappable options with a clarifying question | auto |
+| `app_help` | Looks up how the app itself works. Contains no amounts, so it can't back up a number in an answer | auto |
+| `get_asset_analysis` | Read-only net worth, data gaps and money set aside for goals (2.8) | auto |
 
-工具定义只有一份，在 `shared/tools.ts`：服务端发给模型，前端按名字执行。前端少写一个处理函数，类型检查就会报错。模型传错参数时，校验错误写进工具结果，模型可以自己改。
+Definitions exist once, in `shared/tools.ts`; a missing handler fails the typecheck. Invalid arguments come back as a readable error so the model can correct itself. Propose-level tools don't write either: they post a card, and the user's tap is the write. Tests run the tools on a frozen state. Names, schemas and the read-only flag map directly to MCP (3.13).
 
-“提议”级的工具也不写数据，只贴卡片；写入是用户点卡片触发的 confirm 级动作（技术契约第 3 节）。所以这 9 个工具都标只读，处理函数拿到的是状态副本，测试里在冻结的状态上逐个跑过。工具名、JSON schema 和只读标记可以原样转成 MCP 的工具格式（3.13）。
+### 2.6 Provider differences
 
-### 2.6 服务商差异
-
-| 服务商 | 地址和模型 | 注意 |
+| Provider | Address and model | Watch for |
 |---|---|---|
-| DeepSeek | `https://api.deepseek.com/anthropic`，`deepseek-flash` | 模型名只认 `deepseek-flash` 和 `deepseek-v4-pro`，写版本名（如 `DeepSeek-V4.1-Flash-1017`）会被拒；忽略工具结果的 `is_error`，错误要写进结果文本；忽略 `anthropic-version` 和 `budget_tokens`；对话里不收 `redacted_thinking` |
-| Qwen（阿里云百炼，新加坡） | `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/apps/anthropic`，如 `qwen3.7-plus` | 部分模型默认开思考；多轮工具调用时把思考块原样带回（`signature` 是空字符串）；用户和教练必须严格交替 |
-| Claude | 官方地址，如 `claude-opus-5-5` | 不接受 temperature 等采样参数；Opus 5.5 的 `thinking` 不能设 enabled 或 disabled，`LLM_THINKING` 留空 |
+| DeepSeek | `https://api.deepseek.com/anthropic`, `deepseek-flash` | Only accepts `deepseek-flash` and `deepseek-v4-pro` as names; ignores `is_error`, so errors go in the result text; ignores `budget_tokens`; rejects `redacted_thinking` |
+| Qwen (Alibaba Cloud Model Studio, Singapore) | `https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/apps/anthropic`, e.g. `qwen3.7-plus` | Some models think by default; thinking blocks must be returned unchanged; roles must strictly alternate |
+| Claude | Official address, e.g. `claude-opus-5-5` | No sampling parameters; leave `LLM_THINKING` unset for Opus 5.5 |
 
-请求只发 `model`、`max_tokens`、`system`、`messages`、`tools`，三家通用；思考模式用 `LLM_THINKING` 单独开。SDK 1.3 默认发 `anthropic-version: 2026-10-21`，这一版只是不再接受采样参数，我们本来也不发。为了兼容：对话只往后追加，空文字块不放回对话，连着的用户内容合成一条。来源：[DeepSeek](https://api-docs.deepseek.com/guides/anthropic_api)、[阿里云百炼](https://www.alibabacloud.com/help/en/model-studio/anthropic-api-messages)，2026-10-30 核对。
+Requests carry only `model`, `max_tokens`, `system`, `messages` and `tools`. For compatibility the conversation is append-only, empty text blocks are left out, and consecutive user content is merged. Checked 2026-10-30 against the [DeepSeek](https://api-docs.deepseek.com/guides/anthropic_api) and [Alibaba Cloud](https://www.alibabacloud.com/help/en/model-studio/anthropic-api-messages) docs.
 
-### 2.7 环境变量
+### 2.7 Environment variables
 
-| 变量 | 用途 |
+| Variable | Purpose |
 |---|---|
-| `LLM_BASE_URL` | 服务商地址 |
-| `LLM_API_KEY` | key，只放 `.env.local` 和部署平台 |
-| `LLM_MODEL` | 模型名 |
-| `LLM_THINKING` | 可选，`on` 或 `off`；不设就不发 `thinking` |
-| `LLM_MAX_TOOL_ROUNDS` | 可选，一次回答最多几轮工具调用，默认 6 |
-| `LLM_REPLAY` | 可选，`record` 或 `replay`，见 3.10（#16） |
-| `LLM_REPLAY_FILE` | 可选，录制文件的位置，默认 `recordings/demo.json` |
-| `LLM_ACCESS_CODE` | 可选，公开部署时的访问码（#29）。设了以后，请求要在 `x-coach-access` 头里带上它；用 `LLM_` 开头，本地开发的 Vite 才会读到 |
-| `LLM_RATE_PER_MIN` | 可选，每个访问地址每分钟最多调几次模型，默认 30（#29） |
-| `LLM_RATE_PER_DAY` | 可选，整个服务每天最多调几次模型，默认 1000，UTC 零点清零（#29） |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Provider address, key and model. The key belongs only in `.env.local` or the hosting platform |
+| `LLM_THINKING` | Optional, `on` or `off`; unset sends no `thinking` field |
+| `LLM_MAX_TOOL_ROUNDS` | Optional, default 6 |
+| `LLM_REPLAY`, `LLM_REPLAY_FILE` | Optional, record or replay model replies (3.10) |
+| `LLM_ACCESS_CODE` | Optional, access code for a public deployment (3.11) |
+| `LLM_RATE_PER_MIN`, `LLM_RATE_PER_DAY` | Optional, model calls per visitor per minute (default 30) and per day for the server (default 1000, resets at 00:00 UTC) |
 
-`.env.example` 写了三家的地址和模型。本地复制成 `.env.local` 填 key，改了要重启 `npm run dev`。
+### 2.8 Net worth and assets
 
-## 3. 目标架构
+`src/legacy/assets.ts` holds savings, investment accounts, holdings, physical assets and loan principal the user entered, in `profile.assetBook`. Chequing, emergency, education and retirement balances keep a single source in the profile. Investment accounts count either a total balance or holdings plus cash, never both; foreign currency uses a dated rate the user gives; loans count at outstanding principal. Unknown principal and valuation dates stay unknown.
+
+Extra accounts can be earmarked for the emergency fund, education, retirement or purchases, up to the user's share. The emergency and purchase funds require money marked as available now, and physical assets never enter cash flow. Earmarks don't move money. `asset-analysis.ts` gives the read-only result; saving an update asks the AI coach for a summary when a model is on. There is no bank connection, live pricing or interest accrual.
+
+## 3. Target
 
 ```
-浏览器：首页事项卡 · 方案卡 · 任务 · 对话 · 数字解释
-        │  domain action（带 expectedVersion、幂等键）
+Browser: topic cards · plan cards · tasks · conversation · number explanations
+        │  domain actions (expectedVersion, idempotency key)
         ▼
-服务端
-  ├─ 教练：模型调用和工具循环，按事项限定工具
-  ├─ 业务层：确认写入、版本校验、事件日志
-  ├─ engine（前后端共用）：确定性计算，结果带 calcRef
-  ├─ 记忆：提议 → 确认 → 检索，可删除
-  ├─ 主动事件：规则触发、去重、生命周期
-  └─ MCP server：把只读工具开放给外部 agent
+Server
+  ├─ coach: model calls and tool loop, tools limited by topic
+  ├─ business layer: confirmed writes, version checks, event log
+  ├─ engine (shared with the browser): deterministic, results carry calcRef
+  ├─ memory: propose → confirm → retrieve, deletable
+  ├─ proactive events: rules, deduplication, lifecycle
+  └─ MCP server: read-only tools for external agents
         │
-存储（Postgres + 登录）· 评测与录制回放 · 调用追踪
+Storage (Postgres + sign-in) · evaluation and replay · call tracing
 ```
 
-下面逐项写现在、目标、什么时候升级，以及对应的 BACKLOG 编号。
+### 3.1 Frontend
 
-### 3.1 前端
+Native modules with a small DOM-morph renderer. Topics move out of `coach.js` into their own files as they are touched (D-23). Whether to adopt a framework is decided at the next redesign (D-11).
 
-- **现在：** demo 的三栏界面，改成 ES 模块后逐个转 TS。11/13 前不换框架；`coach.js` 跟着 issue 按事项拆成单独的文件（D-23）。
-- **目标：** 按 v0.8 的设计改首页（最多 3 张事项卡），统一非对话入口（首页事项卡、方案卡、任务）；组件化。要不要引入 React 一类的框架，等界面重做时再定（D-11）。
-- **什么时候：** HOME-01、ACTION-01 开工前。
-- **对应：** HOME-01、ACTION-01、ROOM-01（待定）。
+### 3.2 Engine and rule data
 
-### 3.2 Engine 与规则数据
+Today the engine mixes some copy into calculations and uses whole dollars. Target: a pure calculation module that returns numbers and structure only, in minor units, with a calcRef on every result and regional rules (RRSP, RESP, CGEB) stored as dated, sourced data. calcRef exists already; the rest waits until the server needs to run the engine.
 
-- **现在：** engine.js 转 TS（宽松模式）。计算里混着约 60 处文案调用（`$t`），金额是整数元。
-- **目标：** 独立的纯计算模块：
-  - 只返回数字和结构，文案在界面层生成；
-  - 金额用最小货币单位的整数（技术契约第 2 节）；
-  - 每个结果带 calcRef：哪个工具算的、版本、口径、用了哪些输入，数字解释和数字校验都靠它；
-  - 加入“我的财务未来”的计算（技术契约第 10 节）；
-  - 地区规则（RRSP、RESP、CGEB 等）存成带年度和来源的数据，不写死在代码里，以后加地区不用改代码。
-- **什么时候：** calcRef 在 M1 做，数字解释要用；拆成独立包、移出文案、改用分，等服务端需要执行 engine 时再做。
-- **对应：** ENG-01、DATA-01、NUM-01、BEN-01、FI-01、FI-02、PURCHASE-01。
+### 3.3 Model access and coach
 
-### 3.3 模型接入与教练
+No streaming; one system prompt; every topic shares all tools. Next: streaming when waits get noticeable, tools and context limited by topic at around 15 tools, prompt caching where supported ([TOKEN-COST.md](TOKEN-COST.md)), and cheaper models for simple tasks. Multiple agents are to be explored, starting with latency, cost and stability (D-13).
 
-- **现在：** 服务端转发，不流式；一份系统提示词（`server/prompt.ts`，v1）；所有事项共用全部 9 个工具。问 app 本身怎么用的问题由 `app_help` 按需查功能说明（#89），提示词里只留一条规则，不把整份说明放进每次请求。
-- **目标：**
-  - 流式输出：先显示活动记录，再逐字显示回答；
-  - 按事项限定工具和上下文；
-  - 服务商支持时开提示词缓存；
-  - 交易分类、文件读取这类简单任务换更便宜的模型。
-- **多 agent（A2A，总控 agent 加细分 agent）：** 待考察／拓展。先考察延迟、成本、演示稳定性，以及和“一个教练、多个事项”怎么对应（D-13）。
-- **什么时候：** 回答等待明显变长时做流式；工具超过 15 个左右时按事项拆。
-- **对应：** AGENT-01。
+### 3.4 Governance and confirmation
 
-### 3.4 治理与确认
+Every action has a level (`src/legacy/governance.ts`):
 
-- **现在：** 模型的工具只能读、算、贴确认卡；写入沿用 demo 的确认卡。处理函数拿状态副本，测试在冻结的状态上逐个跑过；补问出的优先级也是确认方案时才写入（D-16）。
-- **行动分级（GOV-01 #22，`src/legacy/governance.ts`）：** 每个动作都标了级别：auto（读、算、起草、解释）、confirm（改计划、预算、记忆、事实，只能由确认卡上的点击触发）、user_only（转账、报税、交易，产品里没有执行它们的工具或按钮，只给带日期的步骤）。模型的工具只有 auto 和 propose 两种，propose 也只是贴卡，真正的写入是卡片背后的 confirm 动作。方案、备用金和改动建议这几张确认卡都会写明“会改什么”和“不会动什么”；往购买基金转账那一步在预览和任务列表里标为 “You do this”。右栏的手动修改（画像、目标、每月分配）不每改一项就贴卡：改动都进同一份草稿，右栏照常预览；右栏底部的保存栏（`#planFoot`）写着还有几项没存，“Review changes and impact” 里是改动前后、对整个计划的影响和“不会动什么”，点 “Save changes” 才一次写入（#145）。
-- **目标：** 每个工具和 domain action 标明 auto、confirm 或 user_only。confirm 类写入必须带界面产生的确认事件，由业务层校验后才写入；模型生成的 `confirmation=true` 无效（技术契约第 3 节）。确认卡写明会改什么、不会动什么。
-- **对应：** GOV-01、ACTION-01。
+- **auto:** read, calculate, draft, explain.
+- **confirm:** change plans, budgets, memory or facts; triggered only by a tap on a confirmation card.
+- **user_only:** transfers, tax filing, trades. The product has no tool or button for them, only dated steps labelled "You do this".
 
-### 3.5 数字可信
+Confirmation cards state what will change and what won't. Manual edits in the right panel collect in one draft, with a preview of the effect on the whole plan, and are written together on "Save changes" (#145). Target: the business layer requires a confirmation event from the UI, so a model-generated `confirmation=true` has no effect.
 
-- **现在：**
-  - 事后校验：回答、选项按钮和卡片标题里的金额必须出现在这一轮的工具结果或用户这句话里；对不上重写一次，还对不上只显示卡片（D-17）。
-  - 点数字看算式（NUM-01 第一部分，D-21、D-22）：方案比较、购买清单、现金流、确认卡、备用金卡、画像卡，以及右栏的画像和每月分配，上面的金额都能点开，看到算式、输入、假设、截至日期和口径；输入还能再点开，用户自己给的数显示来源（导入的表格写明文件和行列）。AI 贴的卡片按卡片上的假设解释。
-- **还没接的金额，和什么时候接：**
-  - 对话文字里的金额（AI 的回答和规则流程的消息）：NUM-01 第二部分，工具结果带引用、模型按引用写数字（D-08 的目标）。
-  - 复盘卡、对账卡、投资波动卡、报税卡、改动建议卡（改了之后的数是在副本上算的）、整体检查的文字：做 REVIEW-01 或 NUM-02 的报告数字时；演示需要点开其中某个数时提前做。
-  - 目标卡上的数：整张卡是打开事项的按钮，里面不能再放按钮，界面重做时（HOME-01）一起改。
-  - 还没有 key 的几个数：车贷还清后每月进购买基金的钱、车贷剩余总额、方案执行期间备用金少存后的月存额。要用到时在 calc-explain 里加 key。
-  - 图表上的数字、图表转数据表：NUM-02（技术契约第 9 节第 5 条）。
-- **目标：** 数字引用。模型在回答里引用 calcRef，界面用 engine 的结果把数字填进去，点开就能看到算式、输入和假设。报告里的数字按技术契约第 9 节处理。
-- **对应：** NUM-01、NUM-02、TRUST-01、TRUST-02。
+### 3.5 Trustworthy numbers
 
-### 3.6 状态与存储
+- **Check after writing:** see 2.2, step 5.
+- **Tap a number to see its calculation** (D-21, D-22): amounts on plan, purchase, cash-flow, confirmation, emergency fund and profile cards, and in the right panel, open the formula, inputs, assumptions, date and basis.
+- **Not covered yet:** amounts in conversation text, the review, reconciliation, stress, tax and change cards, goal cards, and charts.
+- **Target:** the model cites a calcRef and the UI fills in the engine's number (D-08).
 
-- **现在：** 浏览器 localStorage，单用户，没有版本和幂等。
-- **目标：**
-  - 存储接口，浏览器存储和服务端数据库都能接；
-  - 实体带 ownerId 和 version；写入带 expectedVersion 和幂等键；画像更新后，旧方案标为过期（技术契约第 5 节）；
-  - 事件日志，决策日志和对账都基于它；
-  - 接真实数据之前：登录、权限、数据隔离、保留和删除。
-- **什么时候：** 版本和幂等随 STATE-01 做；服务端数据库和登录在接真实用户之前做。
-- **对应：** STATE-01、LOG-01。
+### 3.6 State and storage
 
-### 3.7 记忆
+Single-user localStorage. Confirmation cards expire when their inputs change, and confirmed writes run once ([DATA-CONTRACT.md](DATA-CONTRACT.md)). Target: a storage interface for browser and database, ownerId and version on entities, and sign-in, isolation, retention and deletion before any real data.
 
-- **现在：** 第一部分已做（MEM-01 #39，`src/legacy/memory.ts`）：用户在某个事项里确认的规则存在 `state.memories`，所有事项都会读取。方案比较排除违反规则的方案，并写明规则来自哪个事项、哪天确认的。只有点确认卡才会写入，记忆里不存金额。查看、纠正、删除和家庭范围留给 MEM-02。
-- **目标：** 按技术契约第 7 节。模型只能提议记忆，用户确认后才写入；按事项检索；能查看、纠正、删除、暂停；删除后不会从摘要或旧对话里恢复。
-- **对应：** MEM-01、MEM-02。
+### 3.7 Memory
 
-### 3.8 主动事件与提醒
+Rules the user confirms in one topic are read by all topics (`src/legacy/memory.ts`); plans that break a rule are excluded, with its source and date shown. Writing always takes a tap on a card, and memories hold no amounts. The model can't write memory. Target: retrieval by topic, and deletion that also covers summaries and old conversations.
 
-- **现在：** demo 的本地提醒，网页开着时弹出，可以导出 .ics。
-- **目标：** 规则触发（发工资、消费前、月底），带去重键，经历“未读 → 已读 → 忽略”；正文用模板，卡片上放“和教练聊聊”。后台推送和失败重试之后再做。
-- **对应：** PROACT-01、REVIEW-02、STORY-01。
+### 3.8 Proactive events and reminders
 
-### 3.9 文件读取与流水对账
+Local reminders that pop up while the page is open, with .ics export. Target: rule triggers with deduplication and a read/dismissed lifecycle; background push comes after that.
 
-- **目标：** 表格先用确定性解析，规则分不出的交易再交给模型，并标为待确认；图片读取放在 P1。读出的值确认前不参与计算，来源位置可查。文件里的文字只当数据，不当指令。
-- **对应：** DOC-01、RECON-01、BEN-01。
+### 3.9 Files
 
-### 3.10 评测与录制回放
+Attachments (PDF, image, text) in the composer are analyzed read-only and never change the profile (D-26). Text inside files is treated as data, never as instructions. Target: match extracted transactions against planned tasks.
 
-- **评测：** 10–20 道题，覆盖数字追溯、产品推荐、AI 标注和提示注入；手动或定时跑，不放进 PR 的 CI，因为要花钱，结果也不固定。
-- **录制回放：** 把模型的请求和回答录下来，按顺序重放。前端开发时不花 API 费用；汇报时网络或模型出问题，也能放录好的版本。各家服务商都不保证同样的输入得到同样的回答，所以要靠回放。
-  - 已实现（#16，`server/replay.ts`）：`LLM_REPLAY=record` 时照常调用模型，每轮的请求哈希、用户说的话和模型回答追加写进录制文件；`LLM_REPLAY=replay` 时不调用模型、不需要 key，按请求哈希找录好的回答。工具在浏览器里对固定的演示数据运行，同样的点击和输入会发出同样的请求。对不上（偏离了录制时的脚本）就按顺序放下一条并在服务端日志里提示；放完了按“服务商不可用”处理，页面退回规则教练。重新从第一句开始会从头放。
-  - 回放时顶栏写“AI coach (recorded replay)”，每条回答标“AI · replay”，悬停说明是录好的回答，不是现场生成；金额照常和计算结果核对。
-  - 录制文件只存请求的哈希，不存完整对话，也不含 key。录制会覆盖同一个文件；开发服务器启动后才读录制文件，换了文件要重启。
-- **对应：** EVAL-01、TEST-01。
+### 3.10 Evaluation and replay
 
-### 3.11 部署与安全
+- **Evaluation:** see [EVAL.md](EVAL.md). Run by hand, not in CI, since it costs money and results vary.
+- **Record and replay** (`server/replay.ts`): `LLM_REPLAY=record` saves each reply with a hash of its request; `LLM_REPLAY=replay` plays them back with no key and no model calls. Requests off the recorded script get the next reply in order, with a note in the server log; when replies run out, the page falls back to the rule-based coach. Replayed answers are labelled "AI · replay". Recordings contain no full requests and no keys.
 
-- **现在：** 只在本地运行。`/api/coach` 已有访问码和限流（`server/guard.ts`，#29）：
-  - 设了 `LLM_ACCESS_CODE` 时，没带对访问码的 GET 返回“AI 没开”（页面用规则教练，也不显示模型名），POST 返回 401。分享链接写成 `…/?access=<访问码>`，页面读到后存进这个浏览器，并从地址栏去掉。
-  - 限流按访问地址（`x-forwarded-for` 第一个）每分钟一个窗口，另有全服务的每日总数；只算会调到模型的请求，回放不算。计数在内存里，每个 serverless 实例各算各的，所以只能挡住脚本和卡住的循环，花费的硬上限靠服务商后台。
-- **目标：** 仓库公开后部署到 Vercel。key 只放部署平台的环境变量；在服务商后台设花费上限；打开 GitHub secret scanning 的推送保护。
-- **数据：** 只发虚构数据。用真实数据之前，先核对服务商的数据存放地区，以及会不会拿请求训练模型。
+### 3.11 Deployment and security
 
-### 3.12 可观测性
+- With `LLM_ACCESS_CODE` set, requests without the code get the rule-based coach. A shared link carries it as `?access=<code>`; the page stores it and removes it from the address bar.
+- The rate limit counts only calls that reach the model. Counts are in memory, per serverless instance, so they stop scripts and runaway loops; the hard spending cap is the provider's.
+- Only fictional data is sent. Before using real data, check where the provider stores it and whether it trains on requests.
 
-- **现在：** 工具调用写进活动记录和浏览器控制台；服务端每次模型调用打一行日志：模型、耗时、token、停止原因、调了哪些工具，出错时写错误类别。
-- **目标：** 记录每次模型调用的耗时、token、工具和错误；需要时接 Langfuse 一类的追踪工具。
+### 3.12 Observability
 
-### 3.13 对外接口
+The server logs one line per model call: model, duration, tokens, stop reason, tools and error class. Target: full traces of calls, tools and errors.
 
-- **MCP server：** 把只读工具（画像、方案比较、数字解释）开放给用户自己的 agent。待考察／拓展。现在就让工具定义和 MCP 兼容：名字、JSON schema、只读标记。
+### 3.13 External interfaces
 
-## 4. 风险
+An MCP server exposing the read-only tools is to be explored; tool definitions are already compatible.
 
-| 风险 | 对策 |
+## 4. Risks
+
+| Risk | Response |
 |---|---|
-| 汇报时模型出错或太慢 | 退回规则流程；录制回放兜底 |
-| 服务商之间的兼容差异 | 请求只用通用字段；换服务商前先跑冒烟 |
-| 切 ES 模块带来回归 | engine 测试，加主要流程冒烟 |
-| 模型写错数字 | 数字校验；目标是数字引用 |
-| 范围膨胀 | 里程碑和优先级；时间不够先砍 P1 |
-| 公开接口被刷 | 访问码、限流、花费上限 |
-# Net worth and asset records (2026-11-05)
-
-新增 `src/legacy/assets.ts`：用户手动记录储蓄、投资账户、持仓、实物资产和实际贷款本金；数据保存在原有浏览器状态的 `profile.assetBook`。旧存档无需重置，缺失本金和估值日期保留为未知。现有 checking / ef / edu / retire 余额仍是唯一数据源，资产模块以动态记录读取；核心账户的元数据不复制余额用于计算。投资账户按总余额或持仓加现金计算，二者互斥；外币使用用户填写且有日期的 CAD 汇率，实物资产按持有比例计入。贷款按实际未偿本金扣除，不用月供乘期数代替。
-
-额外账户以 CAD 金额分配给应急金、教育、退休或共享购买资金池，总额不能超过该资产的本人权益。应急金和购买资金要求用户标明可立即使用；实物资产不参与现金流计划。`goalBalance` / `extraFunding` 让已有 engine、目标卡、购买模拟和压力测试读取同一份资金分配，不新增月供或自动转账。分配是规划 earmark；不估算提现税费或注册账户可用额度。自定义混合投资账户的压力情景按账户比例分摊冲击，现金和 GIC 保持不变；未知配置用整体投资冲击，不能当成预测。
-
-`asset-analysis.ts` 输出只读净资产、数据缺口、目标资金和原有无增长假设下的计算。整体购买资料不完整时，应急金显示基础时间线，不宣称已检查确认计划。`asset-ui.js` 提供共享资产管理对话框、编辑、归档/恢复、目标分配、更新记录和月度复盘提醒；通过左侧 My assets 或右侧 Net worth & assets 打开。保存会触发现有 Qwen Agent 调用 `get_asset_analysis` 生成更新总结；无模型时仍可查看确定性结果。模型不能写资产或自行调整计划，修改计划仍走原有确认工具。
-
-这一阶段没有银行连接、行情自动更新、GIC 自动计息或新闻情绪模型。日期与来源、代码/交易所/数量/价格为后续接入行情保留。`get_asset_analysis` 将用户字段作为数据处理，保留项目原有金额验证与快照过期提示。
+| The model fails or is slow | Fall back to rule-based flows; replay for demos |
+| Provider incompatibilities | Send only common fields; smoke-test before switching |
+| The model writes a wrong number | Number check today, number references as the target |
+| Abuse of the public endpoint | Access code, rate limits, spending cap |

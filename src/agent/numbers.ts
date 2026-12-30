@@ -1,12 +1,12 @@
-/* 小小的我 —— 数字校验（事后校验，技术契约第 1、9 节）
- * 模型写出的每个金额，都要在这一轮的工具结果或用户这句话里找得到；允许写法不同（$1,800、1800 dollars、$1.8k）。
- * 以后换成数字引用（calcRef，D-08），这里就只做兜底。
+/* Monetra — number check (after the fact; technical contract §1 and §9)
+ * Every amount the model writes must appear in this turn's tool results or the user's message; notation may differ ($1,800, 1800 dollars, $1.8k).
+ * Once numbers are written by reference (calcRef, D-08), this becomes the safety net.
  */
 
 export interface Amount {
   raw: string;
   value: number;
-  /** 写法的精度：$1.8k 只精确到 100，$1,800 精确到 1 元 */
+  /** Precision of the notation: $1.8k is good to 100, $1,800 to 1 dollar */
   tol: number;
 }
 
@@ -27,7 +27,7 @@ function parse(int: string, frac: string | undefined, unit: string | undefined):
   return { value, tol: unit ? step / 2 : Math.max(step / 2, 0.005) };
 }
 
-/** 文字里的金额（带正负号） */
+/** Amounts in text, with sign */
 export function amountsIn(text: string): Amount[] {
   const out: Amount[] = [];
   for (const m of text.matchAll(MONEY)) {
@@ -43,7 +43,7 @@ export function amountsIn(text: string): Amount[] {
 const NOT_MONEY = /(^|_)(age|months?|years?|n|id|count|index|rank|version)(_|$)/;
 const PER = /per_(month|year)/;
 
-/** 工具结果（JSON）里的金额：数值字段（不含计数、年龄、月数等），以及字符串里写着的金额，比如 "Short $600 by Apr 2027" */
+/** Amounts in a tool result (JSON): numeric fields (not counts, ages or months), plus amounts written inside strings, such as "Short $600 by Apr 2027" */
 export function numbersIn(x: unknown, into: Set<number> = new Set()): Set<number> {
   if (typeof x === 'number' && Number.isFinite(x)) into.add(x);
   else if (typeof x === 'string') for (const a of amountsIn(x)) into.add(a.value);
@@ -54,7 +54,7 @@ export function numbersIn(x: unknown, into: Set<number> = new Set()): Set<number
   return into;
 }
 
-/** 用户这句话里的数：用户说 "400 a month" 也算出处，所以不要求带货币符号；前面有负号的记为负数 */
+/** Numbers in the user's message: "400 a month" counts as a source, so no currency sign is needed; a leading minus makes it negative */
 export function numbersInText(texts: string[], into: Set<number> = new Set()): Set<number> {
   for (const t of texts) {
     for (const m of t.matchAll(new RegExp(String.raw`${SIGN}(${NUM})(?:\.(\d+))?`, 'g'))) {
@@ -65,7 +65,7 @@ export function numbersInText(texts: string[], into: Set<number> = new Set()): S
   return into;
 }
 
-/** 找不到出处的金额（去重后的原文）。
+/** Amounts with no source (original text, deduplicated).
  * A negative amount needs a negative source; a positive one may match either sign, since "$700 over budget"
  * describes a remainder of −700. */
 export function unverified(texts: string[], sources: Set<number>): string[] {

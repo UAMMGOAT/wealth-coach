@@ -1,5 +1,5 @@
-/* 小小的我 · Demo —— 对话里的卡片（方案卡、购买清单、现金流、报税清单……）
- * 卡片读的是共享画像的最新数据，所以改了任何数字，卡片会跟着变。
+/* Monetra — cards in the conversation (plan cards, purchase list, cash flow, tax checklist…)
+ * Cards read the latest shared profile, so changing any number updates them.
  */
 'use strict';
 
@@ -57,7 +57,7 @@ export const Cards = (() => {
     }
   }
 
-  /* ---------- 备用金 ---------- */
+  /* ---------- Emergency fund ---------- */
   function efNumbers(e) {
     const r = e.refs;
     return `<div class="kv3">
@@ -92,7 +92,7 @@ export const Cards = (() => {
     </div>`;
   };
 
-  /* ---------- 购买清单：共用同一笔钱 ---------- */
+  /* ---------- Purchase list: sharing the same money ---------- */
   R.purchases = (c, t, m) => {
     const s = Store.s, items = Engine.ordered(s), ready = inspectFinancialData(s).status === 'ready';
     if (inspectProfile(s.profile).status !== 'ready') return `<div class="card">${$t('dataQuality.incomplete')}</div>`;
@@ -143,8 +143,8 @@ export const Cards = (() => {
   </div>`;
   };
 
-  /* ---------- 方案对比 ---------- */
-  // c.assume：AI 比较时用的假设（补问里用户说的优先级），只用来算这张卡，确认方案时才写进状态
+  /* ---------- Plan comparison ---------- */
+  // c.assume: assumptions the AI compared under (priorities the user gave when asked); only used to draw this card, and saved when the plan is confirmed
   function assumeLine(s, a) {
     if (!a) return '';
     if (a.urgency === 'wait') return $t('card.sc.assumeWait');
@@ -312,7 +312,7 @@ export const Cards = (() => {
     </div>`;
   };
 
-  /* ---------- 等待确认 ---------- */
+  /* ---------- Waiting for confirmation ---------- */
   const DONE = $t('card.done');
   // The same amounts as fundParams, as links to their explanation (sc.fund, and sc.<id>.fundFirst while the cut lasts)
   function fundLinks(s, sc, x, cx) {
@@ -374,7 +374,7 @@ export const Cards = (() => {
   const staleActions = (t, m) => `<p class="card-note" role="status">${$t('card.stale.note')}</p>
       <div class="card-actions">${btn($t('card.stale.btn'), A(t, m, 'stale-refresh'), 'btn-sm btn-primary')}</div>`;
 
-  /* ---------- 调整建议（带“对整个计划的影响”） ---------- */
+  /* ---------- Suggested change (with its effect on the whole plan) ---------- */
   R.adjust = (c, t, m) => {
     const done = c.done, AD = $t('card.adjust');
     const checkInOnly = c.group === 'review' && !c.changes.length;
@@ -390,7 +390,7 @@ export const Cards = (() => {
     </div>`;
   };
 
-  /* ---------- 小步骤（就是右边的任务） ---------- */
+  /* ---------- Small steps (the tasks on the right) ---------- */
   R.steps = (c) => {
     const tasks = c.ids.map(id => Store.s.tasks.find(x => x.id === id)).filter(Boolean);
     return `<div class="card">${head('🪜', $t('card.steps'))}
@@ -400,7 +400,7 @@ export const Cards = (() => {
     </div>`;
   };
 
-  /* ---------- 月度复盘 ---------- */
+  /* ---------- Monthly review ---------- */
   R.review = (c) => {
     const r = Engine.review(Store.s, c.budgets, c.alloc), RV = $t('card.review');
     const rows = r.rows.map(x => ({ key: x.id, label: x.name, value: x.actual, ref: x.budget, note: x.note }));
@@ -454,7 +454,7 @@ export const Cards = (() => {
     </div>`;
   };
 
-  /* ---------- 报税：资料清单 ---------- */
+  /* ---------- Taxes: document checklist ---------- */
   const DS = $t('card.tax.status');
   const DOC_ST = { missing: [DS.missing, 'st-warn'], pending: [DS.pending, 'st-info'], extracted: [DS.extracted, 'st-serious'], verified: [DS.verified, 'st-good'], na: [DS.na, 'st-muted'] };
   function docRow(d, t, m) {
@@ -497,11 +497,11 @@ export const Cards = (() => {
   };
   R.taxDraft = (c, t, m) => {
     const T = Store.s.tax, doc = id => T.docs.find(d => d.id === id), D = $t('card.draft');
-    // 按位置取值：顺序见 data.js 的 TAX_DOCS（文字随语言变，位置不变）
+    // Read by position: the order is TAX_DOCS in data.ts (text may change, positions don't)
     const field = (id, i) => { const f = (doc(id).fields || [])[i]; return f ? f[1] : 0; };
     const ok = id => doc(id).status === 'verified';
     const t4 = ok('t4');
-    const est = (id, i) => Math.round(field(id, i) * 1.2);   // 1–10 月 → 全年
+    const est = (id, i) => Math.round(field(id, i) * 1.2);   // Jan–Oct → full year
     const me = t4 ? field('t4', 0) : est('pay1', 0);
     const meTax = t4 ? field('t4', 1) : est('pay1', 1);
     const pa = t4 ? field('t4', 2) : est('pay2', 0);
@@ -529,7 +529,7 @@ export const Cards = (() => {
     </div>`;
   };
 
-  /* ---------- 六类规划 ---------- */
+  /* ---------- Six planning areas ---------- */
   R.category = (c) => {
     const s = Store.s, cat = DATA.CATEGORIES.find(x => x.key === c.key);
     const known = cat.need.filter(([, f]) => f(s)).length;
@@ -560,7 +560,7 @@ export const Cards = (() => {
     </div>`;
   };
 
-  /* ---------- 按用途放钱 ---------- */
+  /* ---------- Money by purpose ---------- */
   R.strategy = () => {
     const rows = Engine.strategyRows(Store.s), ST = $t('card.strategy');
     return `<div class="card card-wide">${head('🧭', ST.title, ST.sub)}
@@ -571,7 +571,7 @@ export const Cards = (() => {
     </div>`;
   };
 
-  /* ---------- 提醒 ---------- */
+  /* ---------- Reminders ---------- */
   R.reminders = () => {
     const list = Store.s.tasks.filter(k => k.status === 'todo').sort((a, b) => a.due.localeCompare(b.due)), RM = $t('card.rem');
     return `<div class="card">${head('📅', RM.title, $t('card.rem.count', { n: list.length }))}
@@ -583,7 +583,7 @@ export const Cards = (() => {
     </div>`;
   };
 
-  /* ---------- 共享财务画像 ---------- */
+  /* ---------- Shared financial profile ---------- */
   R.profile = () => {
     const s = Store.s, p = s.profile, cf = Engine.cashflow(p), a = p.accounts, names = p.accountNames, PR = $t('card.profile');
     const debts = p.debts.filter(d => d.months > 0), mk = refMaker(s);

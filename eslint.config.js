@@ -3,10 +3,9 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  // zh.js 已冻结、页面不加载（见 src/legacy/i18n.js 开头）
-  { ignores: ['dist/', 'coverage/', 'src/legacy/locales/zh.js'] },
+  { ignores: ['dist/', 'coverage/', '.claude/'] },
   {
-    // demo 转来的 JS：先只查未定义的变量（漏写的 import）
+    // JS from the original demo: for now only check undefined variables (missing imports)
     files: ['src/legacy/**/*.js'],
     languageOptions: { sourceType: 'module', globals: globals.browser },
     rules: { 'no-undef': 'error' },
@@ -14,6 +13,6 @@ export default tseslint.config(
   {
     files: ['**/*.ts'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
-    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+    languageOptions: { globals: { ...globals.browser, ...globals.node }, parserOptions: { tsconfigRootDir: import.meta.dirname } },
   },
 );

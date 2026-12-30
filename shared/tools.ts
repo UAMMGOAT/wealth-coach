@@ -1,9 +1,9 @@
-/* 小小的我 —— 教练的工具定义（ARCHITECTURE 2.5）
- * 只有这一份：服务端发给模型，前端按名字执行（src/agent/tools.ts）。
- * 输入用 zod 写，同一份定义生成三样东西：发给模型的 JSON schema、前端处理函数的类型、运行时校验。
- * 级别（技术契约第 3 节）：auto 只读、计算；propose 只贴确认卡，写入要用户在卡片上点了才发生。
- * 所以这些工具都不写数据（readOnly）。名字、JSON schema 和只读标记能原样转成 MCP 的工具格式（ARCHITECTURE 3.13）。
- * 改这个文件要另一个人审（CODEOWNERS）。
+/* Monetra — the coach's tool definitions (ARCHITECTURE 2.5)
+ * The only copy: the server sends them to the model, the frontend runs them by name (src/agent/tools.ts).
+ * Inputs are written in zod; one definition gives the JSON schema for the model, the handler types and the runtime validation.
+ * Levels (technical contract §3): auto reads and calculates; propose only posts a confirmation card, and nothing is written until the user taps it.
+ * So none of these tools write data (readOnly). Names, JSON schemas and the read-only flag map directly to MCP's tool format (ARCHITECTURE 3.13).
+ * Changes to this file need a second reviewer (CODEOWNERS).
  */
 import { z } from 'zod';
 
@@ -22,7 +22,7 @@ const priority = {
   rather_wait: z.boolean().optional().describe('True if the user would rather wait than save less or buy a cheaper option'),
 };
 
-// 改动：一个扁平的对象，用 field 区分。模型对扁平结构比 oneOf 更稳
+// A change: one flat object, told apart by field. Models handle a flat shape more reliably than oneOf
 const CHANGE_FIELDS = [
   'purchase_price', 'purchase_month', 'purchase_monthly_cost', 'purchase_name', 'purchase_flexible', 'add_purchase', 'remove_purchase',
   'education_target', 'retirement_age', 'monthly_saving', 'spending', 'debt_payment', 'emergency_fund_months',
@@ -164,16 +164,16 @@ export const isToolName = (n: unknown): n is ToolName => typeof n === 'string' &
 type JsonSchema = { type: 'object'; [k: string]: unknown };
 function jsonSchema(s: z.ZodObject): JsonSchema {
   const out = { ...z.toJSONSchema(s) } as JsonSchema;
-  delete out.$schema;   // 有的兼容接口不认这个字段
+  delete out.$schema;   // some compatible APIs don't accept this field
   return out;
 }
 
-/** 发给模型的格式（Anthropic Messages API 的 tools） */
+/** Format sent to the model (tools in the Anthropic Messages API) */
 export function modelTools(): { name: ToolName; description: string; input_schema: JsonSchema }[] {
   return TOOL_NAMES.map(name => ({ name, description: TOOLS[name].description, input_schema: jsonSchema(TOOLS[name].input) }));
 }
 
-/** MCP 的工具格式。以后做 MCP server 时，把只读、和界面无关的那几个开放出去 */
+/** MCP tool format. A future MCP server would expose the read-only tools that don't depend on the UI */
 export function mcpTools() {
   return TOOL_NAMES.map(name => ({
     name,
@@ -183,7 +183,7 @@ export function mcpTools() {
   }));
 }
 
-/** 校验模型传来的参数；出错时返回给模型看的说明 */
+/** Validate the arguments from the model; on failure, return an explanation the model can read */
 export function parseToolInput<N extends ToolName>(name: N, raw: unknown):
   { ok: true; input: ToolInput<N> } | { ok: false; error: string } {
   const r = TOOLS[name].input.safeParse(raw ?? {});

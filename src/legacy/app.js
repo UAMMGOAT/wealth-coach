@@ -1,5 +1,5 @@
 import { AssetsUI } from './asset-ui';
-/* 小小的我 · Demo —— 入口：渲染、事件、任务与提醒、积分 */
+/* Monetra — entry: rendering, events, tasks and reminders, points */
 'use strict';
 
 import { $t, I18N } from './i18n';
@@ -18,8 +18,8 @@ import { inspectProfile, parseFinancialInput } from './data-contract';
 import { applyAll, draftChanges, draftValue, parseAbout, withAll } from './wishes';
 import { actionVersion, DEMO_OWNER, dispatchAction } from './domain-actions';
 
-// 只在页面里用、不需要保存的界面状态
-// draft：右栏里还没确认的画像改动（路径 → 新值），确认后才写进共享画像
+// UI state used only on this page and not saved
+// draft: unconfirmed profile edits from the right panel (path → new value), written to the shared profile only after confirming
 export const UI = { avatar: { x: 300, dir: 1, walking: false, bubble: null }, mtab: 'coach', side: 'plan', avatarEdit: false, profileEdit: false, wishEdit: false, showDone: false, allAreas: false, pointsRules: false, shopOpen: false, panelCustomize: false, draft: {} };
 
 export const App = (() => {
@@ -50,7 +50,7 @@ export const App = (() => {
     render();
   }
 
-  /* ---------- 积分 ---------- */
+  /* ---------- Points ---------- */
   function points(delta, reason, key) {
     const s = S();
     if (key && s.awarded[key]) return false;
@@ -68,7 +68,7 @@ export const App = (() => {
     return true;
   }
 
-  /* ---------- 任务与提醒 ---------- */
+  /* ---------- Tasks and reminders ---------- */
   function addTask(o) {
     const id = U.uid('k');
     Store.set(s => {
@@ -82,7 +82,7 @@ export const App = (() => {
   }
   const nextDue = (iso, rep) => { const d = new Date(iso); if (rep === 'weekly') d.setDate(d.getDate() + 7); else d.setMonth(d.getMonth() + 1); return d.toISOString(); };
   const TASK_POINTS = 10;
-  // 返回 true 表示已经完成；购买类任务要先请用户确认实际花了多少，返回 false
+  // Returns true when done; purchase tasks first ask what was actually spent, and return false
   function completeTask(id) {
     const k = S().tasks.find(x => x.id === id);
     if (!k) return false;
@@ -108,7 +108,7 @@ export const App = (() => {
     finishTask(k);
     return true;
   }
-  // rec：用户确认的购买记录 { amount, date, monthly }。这里只记账，不发起任何转账
+  // rec: the purchase record the user confirmed { amount, date, monthly }. This only records it; no transfer is made
   function finishTask(k, rec) {
     const occurrence = k.due;
     let bought = null;
@@ -116,7 +116,7 @@ export const App = (() => {
       k.history.push({ a: 'done', at: new Date().toISOString(), due: k.due });
       if (k.repeat === 'monthly' || k.repeat === 'weekly') { k.due = nextDue(k.due, k.repeat); k.notified = false; }
       else { k.status = 'done'; k.doneAt = new Date().toISOString(); }
-      // 用户确认买到了：按记录从支票账户余额里减去实际金额，后续费用记入固定账单，这一项退出购买计划
+      // The user confirmed the purchase: take the actual amount off the chequing balance, add ongoing costs to the bills, and drop the item from the purchase plan
       const p = rec && k.link && k.link.purchase && s.purchases.find(x => x.id === k.link.purchase);
       // One record per purchase: the chequing balance is only reduced once (STATE-01)
       if (p && !p.bought && p.status !== 'dropped' && claimOnce(s, `bought:${p.id}`, 'record-purchase', { ref: p.id })) {
@@ -137,7 +137,7 @@ export const App = (() => {
     }
     if (k.repeat !== 'none') U.toast($t('app.nextTime', { when: U.fmtDT(k.due) }));
   }
-  // 标记“买到了”之前，先请用户确认实际金额、日期和之后每月的费用
+  // Before marking something as bought, ask for the actual amount, the date and the monthly cost afterwards
   function purchaseDialog(k, p) {
     const dlg = $('dlg'), D = $t('app.buy');
     const today = new Date();
@@ -153,7 +153,7 @@ export const App = (() => {
     </form>`;
     dlg.returnValue = '';
     dlg.onclose = () => {
-      if (dlg.returnValue !== 'ok') { render(); return; }   // 没确认：勾选框恢复原样
+      if (dlg.returnValue !== 'ok') { render(); return; }   // not confirmed: restore the checkbox
       const f = new FormData(dlg.querySelector('form'));
       const amount = parseFinancialInput(String(f.get('amount') ?? ''));
       const monthly = parseFinancialInput(String(f.get('monthly') ?? ''));
@@ -175,7 +175,7 @@ export const App = (() => {
     });
   }
 
-  // 网页开着时才会弹提醒
+  // Reminders pop up only while the page is open
   function tick() {
     const now = Date.now();
     const due = S().tasks.filter(k => k.status === 'todo' && k.kind === 'reminder' && !k.notified && new Date(k.due).getTime() <= now);
@@ -198,7 +198,7 @@ export const App = (() => {
     const fmt = iso => { const d = new Date(iso); return `${d.getFullYear()}${U.pad(d.getMonth() + 1)}${U.pad(d.getDate())}T${U.pad(d.getHours())}${U.pad(d.getMinutes())}00`; };
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
     const e = t => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//Monetra//Wealth Coach Demo//${I18N.lang.toUpperCase()}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Monetra//Wealth Coach Demo//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
     for (const k of todo) {
       L.push('BEGIN:VEVENT', `UID:${k.id}@monetra.demo`, `DTSTAMP:${stamp}`, `DTSTART:${fmt(k.due)}`, 'DURATION:PT15M',
         `SUMMARY:${e(k.title)}`, `DESCRIPTION:${e($t('app.ics.desc'))}`);
@@ -234,7 +234,7 @@ export const App = (() => {
     dlg.showModal();
   }
 
-  /* ---------- 点击动作 ---------- */
+  /* ---------- Click actions ---------- */
   const ROOM_OPEN = { ef: 'emergency', edu: 'cat-edu', retire: 'cat-retire', tax: 'tax' };
   const domainHandlers = {
     open_matter: a => Coach.open(a.matterId, a.payload),
@@ -277,7 +277,6 @@ export const App = (() => {
       Store.clear();
       location.reload();
     },
-    lang: el => I18N.set(el.dataset.lang),
     mtab: el => showTab(el.dataset.tab),
     'attachment-pick': () => AttachmentComposer.pick(),
     'attachment-remove': el => AttachmentComposer.remove(el.dataset.id),
@@ -363,7 +362,7 @@ export const App = (() => {
     return n;
   }
 
-  /* ---------- 右栏改动：先预览，确认后才生效 ---------- */
+  /* ---------- Right-panel edits: preview first, apply after confirming ---------- */
   function setDraft(path, v) {
     if (v === draftValue(S(), path)) delete UI.draft[path];
     else UI.draft[path] = v;

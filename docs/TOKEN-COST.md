@@ -1,50 +1,36 @@
-# AI 教练的 token 消耗（#88）
+# Token cost of the AI coach (#88)
 
-**结论：** 单轮对话里，大头是每次请求都重发的系统提示词和工具定义，不是快照或对话历史。先开服务商的上下文缓存，再减少每轮的请求次数；按事项拆工具、拆快照省得少，还会打断缓存，暂不做。长对话里历史才会变成大头，到时再收紧截断上限。
+**Summary:** in short conversations most input is the system prompt and tool definitions, which are sent again with every request. Turn on provider caching first, then reduce requests per turn. Splitting tools by topic saves less and breaks the cache.
 
-下面的估算用 2026-11-04 Qwen 那次评测的记录（`docs/eval-results/2026-11-05-qwen3.7-plus.json`），按约 4 个字符一个 token 折算，只用来比较各部分的大小。准确的 token 数要用这个 PR 加的统计再跑一次 `npm run eval`（见最后一节）。
+These are estimates from the 2026-11-04 Qwen evaluation run at about 4 characters per token. They compare parts with each other and are not exact counts.
 
-## 现在每次请求发了什么
+| Part | Characters | About, in tokens |
+|---|---|---|
+| System prompt | 5,584 | 1,400 |
+| 8 tool definitions (at the time) | 8,752 | 2,200 |
+| Conversation history | 0 to about 120,000 | 0 to about 30,000 |
+| `get_financial_snapshot` result (average) | 2,372 | 600 |
 
-| 部分 | 大小（字符） | 约合 token | 说明 |
+The 20 cases took at most about 54 model requests, 2.7 per case. The prompt and tool definitions were about **88%** of input, and every extra tool round sends them again.
+
+## Options
+
+| Option | Estimated saving | Risk | Decision |
 |---|---|---|---|
-| 系统提示词 | 5,584 | 1,400 | 每次请求都发 |
-| 8 个工具的定义 | 8,752 | 2,200 | 每次请求都发；其中 `propose_change` 2,830、`preview_change` 2,677，两个都带一整份 `change` 的 schema |
-| 对话历史 | 0 起，上限约 120,000 | 0 起，上限约 30,000 | `trimHistory` 按 `LIMITS.bodyBytes × 0.6` 截；评测每题都从空对话开始 |
-| 工具结果（进历史） | `get_financial_snapshot` 平均 2,372；`list_purchases` 1,076；`preview_change` 1,468 | 600、270、370 | 快照在 20 题里调了 14 次 |
+| Provider context caching | 60–80% of input cost in short conversations | Low; the first request after a prompt change misses | First |
+| Short snapshot in the opening `[app]` line, saving a round | About a third for common questions | May repeat tool results; needs an evaluation rerun | After caching |
+| Shorter tool schemas | 15–20% of the fixed part | More bad arguments; needs a rerun | With the previous one |
+| Tighter history limit | Long conversations only | The model loses early context | Once long conversations are measured |
+| Tools by topic, or splitting the snapshot | Small | Separate caches per topic, or more rounds | Not now |
 
-20 道题估算约 54 次模型请求（按每个工具调用一轮算，是上限），平均每题 2.7 次；估算输入约 88 万字符，其中系统提示词和工具定义约占 **88%**。每多一轮工具调用，就要把这 14,000 多个字符再发一遍。
+## Caching by provider
 
-## 各个方向
+| Provider | How | Notes (checked 2026-11-05) |
+|---|---|---|
+| Qwen | Implicit by default; `cache_control` on the `system` block switches to explicit | Hits cost about 20% (implicit) or 10% (explicit) of the input price, explicit writes 125%; valid for 5 minutes; at least 1,024 tokens |
+| DeepSeek | Automatic; ignores `cache_control` | Hits are reported in `cache_read_input_tokens`; `input_tokens` leaves them out |
+| Claude | Explicit `cache_control` | Prefix order is tools, system, messages |
 
-| 方向 | 能省多少（估算） | 代价 | 风险 | 建议 |
-|---|---|---|---|---|
-| **1. 服务商的上下文缓存** | 固定部分命中时按约 10%–20% 计价，单轮输入费用约省六到八成 | 小：`system` 改成带 `cache_control` 的文本块，服务端一处 | 低。改提示词或工具定义后第一次请求不命中 | **先做** |
-| **2. 少一轮工具调用**：开场 `[app]` 行附上精简的财务摘要，模型不必先调快照 | 常见问题从 3 次请求降到 2 次，约省三分之一 | 中：`[app]` 行加摘要，提示词改一句；数字校验已经把用户这一轮的文字算作出处 | 摘要可能和工具结果重复；要重跑评测确认数字题不退步 | 做完 1 后评估 |
-| **3. 精简工具定义**：`change` 的字段说明写短，或两个工具共用一份 | 固定部分约省 15%–20% | 小 | 中：说明写短，模型填错参数的可能变大，要重跑评测 | 可以和 2 一起做 |
-| **4. 收紧历史截断** | 只影响长对话：后期每次请求最多省约 2 万 token | 小：改 `trimHistory` 的上限 | 中：截掉的早期对话模型就看不到了；D-18 要求只追加、不改写，所以只截不摘要 | 等有长对话的实测再定 |
-| 5. 按事项只发相关工具 | 每个事项省一部分工具定义 | 中 | 高：每个事项的固定前缀不同，缓存要分别建立；模型需要的工具可能不在 | 不做 |
-| 6. 精简快照、拆成小工具 | 每次快照最多省约 600 token | 中 | 高：拆小以后模型要多调几次，每多一轮就多发一遍固定部分，反而更贵 | 不做 |
-| 7. 简单问题由规则直接回答 | 视比例而定 | 中：要判断哪些是“简单问题” | 中：判断错了会答非所问；按钮、卡片、建议问题本来就走规则 | 不做 |
+Sources: [Alibaba Cloud context cache](https://www.alibabacloud.com/help/en/model-studio/user-guide/context-cache), [DeepSeek Anthropic API](https://api-docs.deepseek.com/guides/anthropic_api).
 
-## 各家的缓存
-
-| 服务商 | 怎么缓存 | 命中价格 | 要注意 |
-|---|---|---|---|
-| Qwen（阿里云百炼，`qwen3.7-plus`） | 隐式缓存默认开着、关不掉；在 `system` 文本块上加 `cache_control` 改用显式缓存 | 隐式约为输入价的 20%；显式约 10%，写入按 125% 计 | 显式缓存有效 5 分钟，命中一次重新计时；至少 1,024 token 才缓存；两种二选一 |
-| DeepSeek（Anthropic 兼容接口） | 忽略 `cache_control`；命中会在 `cache_read_input_tokens` 里报出来 | 待核实（官方另有 Context Caching 说明） | `input_tokens` 不含命中部分，总输入要把三项加起来 |
-| Claude | `cache_control` 显式缓存 | 待核实（按官方价格表） | 前缀顺序是工具、系统提示词、对话 |
-
-因为 Qwen 的隐式缓存一直开着，现在的实际费用可能已经比上面的估算低。基线要把命中数一起记下来才看得出来，所以这个 PR 先把它们记下来。
-
-来源（2026-11-05 查阅）：[阿里云百炼 Context Cache](https://www.alibabacloud.com/help/en/model-studio/user-guide/context-cache)、[DeepSeek Anthropic API](https://api-docs.deepseek.com/guides/anthropic_api)。
-
-## 记基线
-
-这个 PR 让评测记下每题的模型请求次数、输入和输出 token、缓存命中和写入，写进结果文件的 `tokens` 和每题的 `usage`，跑完在终端打一行总数。服务端也把服务商报的缓存命中和写入透传回来，日志里写 `cached=`。
-
-用有 key 的机器跑一次 `npm run eval`，把总数填进下表，再定先开哪几个开发 issue（提议见 DECISIONS 的 D-25）。
-
-| 日期 | 模型 | 题数 | 请求次数 | 输入 | 缓存命中 | 缓存写入 | 输出 |
-|---|---|---|---|---|---|---|---|
-| 待跑 | | | | | | | |
+`npm run eval` records requests, input and output tokens and cache hits per case, and the server logs `cached=`.

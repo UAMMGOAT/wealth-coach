@@ -1,13 +1,13 @@
-/* 小小的我 —— /api/coach 的请求和回答，前端和服务端共用
- * 消息是 Anthropic Messages API 格式的子集：服务端只放行下面这几种块，其余的一律拒绝。
- * 系统提示词和工具定义固定在服务端，前端只发对话。
+/* Monetra — request and reply types for /api/coach, shared by browser and server
+ * Messages are a subset of the Anthropic Messages API: the server lets only the blocks below through and rejects the rest.
+ * The system prompt and tool definitions are fixed on the server; the frontend sends only the conversation.
  */
 
 export interface TextBlock { type: 'text'; text: string }
 export interface ToolUseBlock { type: 'tool_use'; id: string; name: string; input: unknown }
-/** DeepSeek 不认 is_error，所以错误也写进 content 的文字里 */
+/** DeepSeek ignores is_error, so errors are also written into the content text */
 export interface ToolResultBlock { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean }
-/** 思考块原样带回（Qwen 的 signature 是空字符串） */
+/** Thinking blocks are sent back unchanged (Qwen's signature is an empty string) */
 export interface ThinkingBlock { type: 'thinking'; thinking: string; signature: string }
 export interface RedactedThinkingBlock { type: 'redacted_thinking'; data: string }
 
@@ -31,11 +31,11 @@ export interface CoachReply {
 export type CoachErrorType = 'not_configured' | 'forbidden' | 'bad_request' | 'auth' | 'rate_limited' | 'timeout' | 'upstream';
 export interface CoachError { error: { type: CoachErrorType; message: string } }
 
-/** GET /api/coach：页面据此决定自由输入走模型还是规则流程 */
+/** GET /api/coach: tells the page whether free text goes to the model or the rule-based flow */
 export interface CoachStatus {
   enabled: boolean;
   model: string | null;
-  /** 前端工具循环最多几轮（LLM_MAX_TOOL_ROUNDS，默认 6） */
+  /** Most rounds the browser's tool loop may take (LLM_MAX_TOOL_ROUNDS, default 6) */
   maxToolRounds: number;
   /** #16: 'replay' means replies come from a recorded run, and the page says so; 'record' means this run is being recorded */
   replay?: 'record' | 'replay' | null;
@@ -44,8 +44,8 @@ export interface CoachStatus {
 }
 
 export const LIMITS = {
-  bodyBytes: 200_000,   // 一次请求的大小
-  messages: 80,         // 对话条数
-  userText: 2_000,      // 用户一次输入的字数
-  blockText: 20_000,    // 其他文字块、思考块、工具结果
+  bodyBytes: 200_000,   // size of one request
+  messages: 80,         // messages in the conversation
+  userText: 2_000,      // characters in one user input
+  blockText: 20_000,    // other text blocks, thinking blocks and tool results
 };

@@ -1,5 +1,5 @@
 import { ATTACHMENT_LIMITS, type AttachmentInput, type AttachmentReply } from '../../shared/attachments';
-/* 小小的我 —— 浏览器这边调用 /api/coach */
+/* Monetra — the browser's calls to /api/coach */
 import type { CoachError, CoachErrorType, CoachMessage, CoachReply, CoachStatus } from '../../shared/coach-api';
 
 export type FailReason = CoachErrorType | 'network' | 'loop';
@@ -30,7 +30,7 @@ function accessCode(): string | null {
 const accessHeaders = (): Record<string, string> => { const c = accessCode(); return c ? { [ACCESS_HEADER]: c } : {}; };
 const OFF: CoachStatus = { enabled: false, model: null, maxToolRounds: 6 };
 
-/** 页面打开时问一次：接口不在、没配 key，都按“没开”处理 */
+/** Asked once when the page opens: a missing endpoint or key both count as "off" */
 export async function getStatus(): Promise<CoachStatus> {
   try {
     const r = await fetch(ENDPOINT, { headers: accessHeaders(), signal: AbortSignal.timeout(5_000) });
@@ -42,7 +42,7 @@ export async function getStatus(): Promise<CoachStatus> {
   }
 }
 
-/** 发一轮对话。服务端自己 45 秒超时，这里多等一点 */
+/** Send one turn. The server times out at 45 seconds, so wait a little longer here */
 export async function callCoach(messages: CoachMessage[], timeoutMs = 60_000): Promise<CoachReply> {
   let r: Response;
   try {

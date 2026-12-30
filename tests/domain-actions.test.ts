@@ -71,6 +71,8 @@ describe('non-chat entry points share business flows', () => {
     Coach.act('purchase', 'task_now', id);
     await flush('purchase');
     expect(card('purchase', 'scenarios')).toBeDefined();
+    // Snoozing counts from now once a task is overdue, so keep "now" before the due date
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-12T12:00:00.000Z'));
     const before = new Date(Store.s.tasks[0].due).getTime();
     click('task-snooze', { id });
     expect(new Date(Store.s.tasks[0].due).getTime() - before).toBe(864e5);
